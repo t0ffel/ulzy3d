@@ -1,9 +1,10 @@
 """Openwork link chain with print-in-place hinges and a snap box clasp.
 
 Chain(section) builds a flat bracelet from an ornament section grid
-('#' = solid, '.' = cut through, rows top -> bottom). Each link is one
-section; the grid cell size MODULE (and so link length and width) is derived
-so the closed bracelet fits WRIST with EASE to spare.
+('#' = solid, '.' = cut through, rows top -> bottom). Each of the `links`
+links is one section (odd links mirrored left-right if mirror_odd); the grid
+cell size MODULE (and so link length and width) is derived so the closed
+bracelet fits WRIST with EASE to spare.
 
 Links are joined by print-in-place barrel hinges, flush with the link faces:
 the left piece carries two outer knuckles plus a fixed pin, the right piece a
@@ -29,7 +30,7 @@ class Chain:
     # sizing: MODULE (and so link length) is derived from these, see __init__
     WRIST = 170.0          # mm, wrist circumference (average adult woman ~150-170)
     EASE = 12.0            # mm, slack: largest circle fitting inside the worn ring minus WRIST
-    LINKS = 6              # ornament links; clasp (box + tongue) adds about one more
+    LINKS = 6              # default ornament links; clasp (box + tongue) adds about one more
     T = 3.0                # mm, thickness of everything
 
     # hinge (axis at mid-thickness; knuckles trimmed flush to z = 0..T)
@@ -54,7 +55,6 @@ class Chain:
     WIN_Z = (0.4, CAV_TOP) # mm, window z-range in the side walls
 
     D = KNUCKLE_R + EDGE_GAP             # piece edge -> hinge axis
-    SEGMENTS = LINKS + 1                 # rigid pieces around the wrist (clasp ~ one link)
     ZC = T / 2                           # hinge axis height
     CAV_L = BOX_LEN - END_WALL           # cavity length
     TONGUE_T = CAV_TOP - FIT
@@ -62,9 +62,12 @@ class Chain:
     BARB_X = TONGUE_L - 0.4 - BARB_LEN   # catch face, measured from box mouth when closed
     WIN_X = (BARB_X - 0.15, BARB_X + BARB_LEN + 0.3)
 
-    def __init__(self, section, name="bracelet"):
+    def __init__(self, section, name="bracelet", links=LINKS, mirror_odd=False):
         assert len({len(r) for r in section}) == 1, "ragged section grid"
         self.name = name
+        self.LINKS = links
+        self.SEGMENTS = links + 1                    # rigid pieces around the wrist (clasp ~ one link)
+        self.MIRROR_ODD = mirror_odd
         self.SECTION = section
         self.NROWS = len(section)
         self.NCOLS = len(section[0])
@@ -125,17 +128,19 @@ class Chain:
         k = self.knuckle(xc, x_edge + 0.1, SEG + gap, W - SEG - gap)
         return k - self.rod(xc, -1, W + 1, self.PIN_HOLE_R)
 
-    def tile(self):
-        """Openwork section: only the ornament strokes, x 0..L, y 0..W, z 0..T."""
+    def tile(self, mirror=False):
+        """Openwork section: only the ornament strokes, x 0..L, y 0..W, z 0..T.
+        mirror flips the section left-right."""
         t, m = None, self.MODULE
-        for k, h, col, n in rects(self.SECTION):
+        section = [row[::-1] for row in self.SECTION] if mirror else self.SECTION
+        for k, h, col, n in rects(section):
             y1 = self.W - k * m
             b = self.box(col * m, (col + n) * m, y1 - h * m, y1, 0, self.T)
             t = b if t is None else t + b
         return t
 
-    def link(self, x0):
-        return (Pos(x0, 0, 0) * self.tile() + self.outer_knuckles(x0 + self.L)
+    def link(self, x0, mirror=False):
+        return (Pos(x0, 0, 0) * self.tile(mirror) + self.outer_knuckles(x0 + self.L)
                 + self.middle_knuckle(x0)).clean()
 
     def clasp_box(self, x1):
@@ -174,7 +179,8 @@ class Chain:
 
     def build(self):
         pieces = [self.clasp_box(-2 * self.D)]
-        pieces += [self.link(i * self.PITCH) for i in range(self.LINKS)]
+        pieces += [self.link(i * self.PITCH, mirror=self.MIRROR_ODD and i % 2 == 1)
+                   for i in range(self.LINKS)]
         pieces.append(self.clasp_tongue(self.LINKS * self.PITCH))
         return pieces
 

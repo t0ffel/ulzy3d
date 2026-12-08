@@ -1,16 +1,14 @@
 """Every bracelet: parameter sanity, geometry, print-in-place hinges and clasp."""
 import pytest
-from build123d import Pos, Rot
+from build123d import Plane, Pos, Rot, mirror
 
 from buryad.bracelets import BRACELETS
-from buryad.chain import Chain
 
-B1, B2 = BRACELETS["bracelet1"], BRACELETS["bracelet2"]
+B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
 
 MIN_XY_WALL = 1.2     # mm, ~3 perimeters with a 0.4 mm nozzle
 MIN_Z_WALL = 0.4      # mm, 2 layers at 0.2 mm
 MIN_GAP = 0.2         # mm, smallest print-in-place clearance that won't fuse
-BEND_DEG = 360 / (Chain.LINKS + 1)  # bend per hinge to close the ring (clasp is rigid)
 WRIST_RANGE = (160, 220)        # mm, plausible closed circumference
 
 
@@ -96,8 +94,9 @@ def hinge_xs(b):
     return xs
 
 
-@pytest.mark.parametrize("angle", [BEND_DEG + 5, -(BEND_DEG + 5)])
-def test_hinges_bend_enough_to_close_ring(b, pieces, angle):
+@pytest.mark.parametrize("sign", [+1, -1])
+def test_hinges_bend_enough_to_close_ring(b, pieces, sign):
+    angle = sign * (360 / b.SEGMENTS + 5)  # bend per hinge to close the ring (clasp is rigid)
     for i, xc in enumerate(hinge_xs(b)):
         turn = Pos(xc, 0, b.ZC) * Rot(0, angle, 0) * Pos(-xc, 0, -b.ZC)
         moved = turn * pieces[i + 1]
@@ -206,3 +205,15 @@ def test_bracelet2_is_lighter():
     v1 = sum(p.volume for p in B1.build())
     v2 = sum(p.volume for p in B2.build())
     assert v2 < 0.9 * v1
+
+
+def test_bracelet3_links_are_half_of_bracelet1():
+    assert B3.L == pytest.approx(B1.L / 2, rel=0.05)
+
+
+def test_bracelet3_alternates_mirrored_links():
+    """Odd links carry the left-right mirror of the spiral, rebuilding the band."""
+    plain, flipped = B3.tile(), B3.tile(mirror=True)
+    assert (plain - flipped).volume > 1, "mirror changed nothing"
+    back = mirror(flipped, Plane.YZ.offset(B3.L / 2))
+    assert (plain - back).volume < 1e-6 and (back - plain).volume < 1e-6

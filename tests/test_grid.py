@@ -7,12 +7,13 @@ from buryad.bracelets import BRACELETS
 from buryad.grid import rects
 from conftest import cells
 
-B1, B2 = BRACELETS["bracelet1"], BRACELETS["bracelet2"]
+B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
 
 
 @pytest.mark.parametrize("grid", [
     B1.SECTION,
     B2.SECTION,
+    B3.SECTION,
     ["#"],
     ["###", "###"],
     ["...", "..."],
@@ -57,3 +58,12 @@ def test_bracelet2_is_the_background_of_bracelet1():
     inside = {(k, j) for k in range(1, len(s1) - 1) for j in range(1, len(s1[0]) - 1)}
     assert {(k + 1, j + 1) for k, j in cells(s2)} == cells(s1, ".") & inside
     assert {(k + 1, j + 1) for k, j in cells(s2, ".")} == cells(s1) & inside
+
+
+def test_bracelet3_mirrored_halves_rebuild_ornament2():
+    """A link and its mirror, sharing the middle bar, give one ornament #2 period
+    (except the middle bar's bottom cell, closed for the hinge)."""
+    from buryad.ornaments import ORNAMENT2
+    period = [a + b[::-1][1:] for a, b in zip(B3.SECTION, B3.SECTION)]
+    assert [r[:-1] for r in period] == [
+        r[:7] + ("#" if k == 7 else r[7]) + r[8:] for k, r in enumerate(ORNAMENT2)]
