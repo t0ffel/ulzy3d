@@ -20,15 +20,28 @@ assets/                 reference images of the ornaments
 src/buryad/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
-  chain.py              Chain: links, hinges, box clasp, wrist sizing from a section grid
+  chain.py              Chain: links, hinges, wrist sizing from a section grid
+  clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              P2S plate layout + 3MF export
   cli.py                `buryad` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD
-  test_chain.py         geometry, hinges, clasp simulation, for every bracelet
+  test_chain.py         geometry, hinges, clasp closure, for every bracelet
+  test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
+  printing.py           print limits the tests check against
   test_cli.py           end-to-end exports and plate layout
 ```
 
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
+
+Clasps: bracelet1 snap box, bracelet2 T-bar toggle, bracelet3 fold-over latch. Pick one
+with `Chain(section, clasp=ToggleClasp)`; the links resize so the closed ring still fits
+the wrist. New clasp: subclass `Clasp` (start/end pieces, `reach`, `length`) and add its
+mechanics tests to `test_clasps.py`.
+
+- **Toggle**: push the T-bar up into the ring's pocket from the wrist side (window faces
+  out). To open, slacken the bracelet and push the bar down through the window.
+- **Fold-over latch**: fold the lever down into the catch until the teeth click. To open,
+  lift the end of the lever.
