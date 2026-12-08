@@ -3,21 +3,49 @@ import pytest
 from build123d import Plane, Pos, Rot, mirror
 
 from buryad.bracelets import BRACELETS
+from buryad.chain import Chain
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
 
+LAYER = 0.2           # mm, layer height the model is designed for
 MIN_XY_WALL = 1.2     # mm, ~3 perimeters with a 0.4 mm nozzle
-MIN_Z_WALL = 0.4      # mm, 2 layers at 0.2 mm
-MIN_GAP = 0.2         # mm, smallest print-in-place clearance that won't fuse
+MIN_Z_WALL = 0.4      # mm, 2 layers: unloaded horizontal skins
+LOAD_Z_WALL = 3 * LAYER  # mm, load-bearing horizontal skins (knuckle, strip under window)
+MIN_GAP = 0.2         # mm, smallest in-plane print-in-place clearance that won't fuse
+PIN_CLEARANCE = 0.35  # mm, radial: a horizontal pin needs > 1.5 layers above and below
+RELEASE_RECESS = 0.1  # mm, barb tip may sit at most this far inside the box wall
+CHAMFER_NZ = (0.3, 0.95)  # |normal.Z| of a sloped (chamfer) face
 WRIST_RANGE = (160, 220)        # mm, plausible closed circumference
 
 
 # ---------------------------------------------------------------- unit tests
 
 def test_hinge_parameters(b):
-    assert b.PIN_HOLE_R - b.PIN_R >= MIN_GAP
     assert b.EDGE_GAP >= MIN_GAP and b.AXIAL_GAP >= MIN_GAP
-    assert b.ZC - b.PIN_HOLE_R >= MIN_Z_WALL, "knuckle wall above/below hole too thin"
+
+
+def test_pin_clearance_survives_layer_quantisation(b):
+    assert b.PIN_HOLE_R - b.PIN_R >= PIN_CLEARANCE, "pin will fuse to the hole roof"
+
+
+def test_knuckle_skin_is_load_bearing(b):
+    assert b.ZC - b.PIN_HOLE_R >= LOAD_Z_WALL, f"knuckle skin {b.ZC - b.PIN_HOLE_R:.2f} mm"
+
+
+def test_barbs_reachable_from_outside(b):
+    recess = b.FIT + b.SIDE_WALL - b.BARB_H
+    assert recess <= RELEASE_RECESS, f"barb tip {recess:.2f} mm inside the wall"
+
+
+def test_derived_constants_follow_subclass_overrides():
+    class Thick(Chain):
+        T = 4.0
+        BOX_LEN = 20.0
+    c = Thick(B1.SECTION)
+    assert c.ZC == pytest.approx(c.T / 2), "hinge axis stays at old mid-thickness"
+    assert c.CAV_L == pytest.approx(c.BOX_LEN - c.END_WALL), "clasp cavity ignores BOX_LEN"
+    assert c.BARB_X == pytest.approx(c.TONGUE_L - 0.4 - c.BARB_LEN)
+    assert c.WIN_Z[1] == c.CAV_TOP
 
 
 def test_clasp_parameters(b):
@@ -33,7 +61,7 @@ def test_printable_walls(b):
     for name in ("MODULE", "SIDE_WALL", "END_WALL", "PRONG_W"):
         assert getattr(b, name) >= MIN_XY_WALL, name
     assert b.T - b.CAV_TOP >= MIN_Z_WALL, "box roof too thin"
-    assert b.WIN_Z[0] >= MIN_Z_WALL, "strip under window too thin"
+    assert b.WIN_Z[0] >= LOAD_Z_WALL, f"strip under window {b.WIN_Z[0]} mm"
 
 
 def test_closed_length_fits_a_wrist(b):
@@ -181,10 +209,27 @@ def test_assembly_latches_relaxed(assembly):
 
 def test_assembly_flex_is_safe_for_pla(b, assembly):
     deflection = max(need for _, need in assembly)
-    length = b.TONGUE_L - b.ROOT
-    strain = 1.5 * deflection * b.PRONG_W / length ** 2  # cantilever tip load
+    lever = b.BARB_X - b.ROOT  # the box pushes on the barb, not on the prong tip
+    strain = 1.5 * deflection * b.PRONG_W / lever ** 2  # cantilever, point load at barb
     assert deflection <= b.BARB_H + 1e-6
-    assert strain <= PLA_MAX_STRAIN, f"prong strain {strain:.1%} would crack PLA"
+    assert strain <= PLA_MAX_STRAIN, f"prong strain {strain:.1%} at barb would crack PLA"
+
+
+def test_barbs_reach_box_outline(b, pieces):
+    """Closed tongue's barbs reach the box's outer faces, so fingers can press them."""
+    x0 = b.LINKS * b.PITCH + b.NECK
+    barbs = pieces[-1] & b.box(x0 + b.BARB_X, x0 + b.BARB_X + b.BARB_LEN, -1, b.W + 1, *b.BARB_Z)
+    bb = barbs.bounding_box()
+    assert bb.min.Y <= RELEASE_RECESS and bb.max.Y >= b.W - RELEASE_RECESS, \
+        f"barbs span y {bb.min.Y:.2f}..{bb.max.Y:.2f}, box is 0..{b.W:.2f}"
+
+
+def test_top_and_bottom_outline_chamfered(pieces):
+    for i, p in enumerate(pieces):
+        sloped = [f for f in p.faces() if f.geom_type.name == "PLANE"
+                  and CHAMFER_NZ[0] < abs(f.normal_at().Z) < CHAMFER_NZ[1]]
+        ups = sum(f.normal_at().Z > 0 for f in sloped)
+        assert ups and len(sloped) - ups, f"piece {i}: no chamfer on top or bottom outline"
 
 
 def test_clasp_releases_when_barbs_pressed(b, pieces):

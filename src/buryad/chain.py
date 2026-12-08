@@ -17,11 +17,14 @@ Box clasp (all PLA, printed in place with the chain):
   tongue -- hinged to the last link; a fork of two prongs with outward
             barbs. Push it into the box: the prongs flex inward (in the print
             plane, so PLA layers are not loaded) and the barbs click into the
-            windows. Release: squeeze both barbs through the windows and pull.
+            windows. The barb tips sit flush with the outside of the box, so
+            pinching both windows with two fingers releases it; then pull.
+
+Every piece has its top and bottom outline chamfered (CHAMFER) for comfort.
 """
 import math
 
-from build123d import Box, Cylinder, Polygon, Pos, Rot, extrude
+from build123d import Axis, Box, Cylinder, GeomType, Polygon, Pos, Rot, extrude
 
 from .grid import rects
 
@@ -31,36 +34,30 @@ class Chain:
     WRIST = 170.0          # mm, wrist circumference (average adult woman ~150-170)
     EASE = 12.0            # mm, slack: largest circle fitting inside the worn ring minus WRIST
     LINKS = 6              # default ornament links; clasp (box + tongue) adds about one more
-    T = 3.0                # mm, thickness of everything
+    T = 3.6                # mm, thickness of everything (leaves 0.65 mm knuckle skins)
+    CHAMFER = 0.3          # mm, on the top and bottom outline of every piece (comfort)
 
     # hinge (axis at mid-thickness; knuckles trimmed flush to z = 0..T)
     KNUCKLE_R = 1.9        # mm, knuckle radius before trimming
     EDGE_GAP = 0.4         # mm, clearance between knuckle and neighbouring piece
     AXIAL_GAP = 0.4        # mm, clearance between knuckle segments
-    PIN_R = 0.8            # mm, pin radius
-    PIN_HOLE_R = 1.05      # mm, print-in-place hole around pin
+    PIN_R = 0.75           # mm, pin radius
+    PIN_HOLE_R = 1.15      # mm, print-in-place hole around pin (0.4 radial: 2 layers above the pin)
 
     # box clasp
-    BOX_LEN = 16.0         # mm, box length (chain direction)
+    BOX_LEN = 21.0         # mm, box length (chain direction); long box -> long, gentle prongs
     SIDE_WALL = 1.2        # mm, box side walls
     END_WALL = 1.2         # mm, box closed end
-    CAV_TOP = 1.9          # mm, cavity height (open underside); roof is CAV_TOP..T
+    CAV_TOP = 2.3          # mm, cavity height (open underside); roof is CAV_TOP..T
     FIT = 0.2              # mm, clearance tongue <-> cavity (sides and top)
     NECK = 2.0             # mm, full-thickness plate between tongue hinge and tongue
     ROOT = 2.5             # mm, solid tongue before the fork
-    PRONG_W = 1.8          # mm, prong width (stiffness of the snap)
-    BARB_H = 0.8           # mm, barb height = prong deflection when snapping
+    PRONG_W = 1.3          # mm, prong width (stiffness of the snap)
+    BARB_H = FIT + SIDE_WALL  # mm, barb height = prong deflection when snapping; the tip is
+                              # flush with the box outside, so pressing both windows releases
     BARB_LEN = 2.5         # mm, barb ramp length
-    BARB_Z = (0.5, 1.6)    # mm, barb z-range (window holds it vertically too)
-    WIN_Z = (0.4, CAV_TOP) # mm, window z-range in the side walls
-
-    D = KNUCKLE_R + EDGE_GAP             # piece edge -> hinge axis
-    ZC = T / 2                           # hinge axis height
-    CAV_L = BOX_LEN - END_WALL           # cavity length
-    TONGUE_T = CAV_TOP - FIT
-    TONGUE_L = CAV_L - 0.3
-    BARB_X = TONGUE_L - 0.4 - BARB_LEN   # catch face, measured from box mouth when closed
-    WIN_X = (BARB_X - 0.15, BARB_X + BARB_LEN + 0.3)
+    BARB_Z = (1.0, 2.0)    # mm, barb z-range (window holds it vertically too)
+    WIN_BOTTOM = 0.9       # mm, window starts here: solid strip below it in the box side
 
     def __init__(self, section, name="bracelet", links=LINKS, mirror_odd=False):
         assert len({len(r) for r in section}) == 1, "ragged section grid"
@@ -68,6 +65,15 @@ class Chain:
         self.LINKS = links
         self.SEGMENTS = links + 1                    # rigid pieces around the wrist (clasp ~ one link)
         self.MIRROR_ODD = mirror_odd
+        # derived here, not in the class body, so subclass overrides propagate
+        self.D = self.KNUCKLE_R + self.EDGE_GAP             # piece edge -> hinge axis
+        self.ZC = self.T / 2                                # hinge axis height
+        self.CAV_L = self.BOX_LEN - self.END_WALL           # cavity length
+        self.TONGUE_T = self.CAV_TOP - self.FIT
+        self.TONGUE_L = self.CAV_L - 0.3
+        self.BARB_X = self.TONGUE_L - 0.4 - self.BARB_LEN   # catch face, from box mouth when closed
+        self.WIN_X = (self.BARB_X - 0.15, self.BARB_X + self.BARB_LEN + 0.3)
+        self.WIN_Z = (self.WIN_BOTTOM, self.CAV_TOP)        # window z-range in the side walls
         self.SECTION = section
         self.NROWS = len(section)
         self.NCOLS = len(section[0])
@@ -139,9 +145,16 @@ class Chain:
             t = b if t is None else t + b
         return t
 
+    def soften(self, part):
+        """Chamfer the straight edges of a piece's top and bottom outline (z = 0 and
+        z = max). Only removes material, so clearances can only grow."""
+        s = part.solid()
+        levels = s.edges().filter_by(GeomType.LINE).group_by(Axis.Z)
+        return s.chamfer(self.CHAMFER, None, levels[0] + levels[-1])
+
     def link(self, x0, mirror=False):
-        return (Pos(x0, 0, 0) * self.tile(mirror) + self.outer_knuckles(x0 + self.L)
-                + self.middle_knuckle(x0)).clean()
+        return self.soften((Pos(x0, 0, 0) * self.tile(mirror) + self.outer_knuckles(x0 + self.L)
+                            + self.middle_knuckle(x0)).clean())
 
     def clasp_box(self, x1):
         """Box ending at x1 (right edge, hinged to the first link); mouth faces -x."""
@@ -149,7 +162,7 @@ class Chain:
         b = self.box(x0, x1, 0, W, 0, self.T)
         b -= self.box(x0 - 1, x0 + self.CAV_L, self.SIDE_WALL, W - self.SIDE_WALL, -1, self.CAV_TOP)
         b -= self.box(x0 + self.WIN_X[0], x0 + self.WIN_X[1], -1, W + 1, *self.WIN_Z)
-        return (b + self.outer_knuckles(x1)).clean()
+        return self.soften((b + self.outer_knuckles(x1)).clean())
 
     def barb(self, x_catch, y_edge, side):
         """Ramp barb on a prong edge: vertical catch face at x_catch, ramp toward +x."""
@@ -175,7 +188,7 @@ class Chain:
             if barbs:
                 prong += self.barb(m + self.BARB_X, edge, side)
             t += Pos(0, -side * squeeze, 0) * prong
-        return (t + self.middle_knuckle(x0)).clean()
+        return self.soften((t + self.middle_knuckle(x0)).clean())
 
     def build(self):
         pieces = [self.clasp_box(-2 * self.D)]
