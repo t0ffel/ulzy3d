@@ -38,7 +38,8 @@ class Chain:
     CHAMFER = 0.3          # mm, on the top and bottom outline of every piece (comfort)
 
     # hinge (axis at mid-thickness; knuckles trimmed flush to z = 0..T)
-    KNUCKLE_R = 1.9        # mm, knuckle radius before trimming
+    KNUCKLE_R = 2.35       # mm, knuckle radius before trimming; leaves a 1.2 mm wall beyond
+                           # the pin hole, where the pin pulls under wrist tension
     EDGE_GAP = 0.4         # mm, clearance between knuckle and neighbouring piece
     AXIAL_GAP = 0.4        # mm, clearance between knuckle segments
     PIN_R = 0.75           # mm, pin radius
@@ -102,6 +103,10 @@ class Chain:
         """Inverse of ring_perimeter: circumference of the largest circle inside the ring."""
         apothem = perimeter / (2 * self.SEGMENTS * math.tan(math.pi / self.SEGMENTS))
         return 2 * math.pi * (apothem - self.T / 2)
+
+    def hinge_axes(self):
+        """x of every hinge axis, box -> tongue, in the flat (as printed) layout."""
+        return [k * self.PITCH - self.D for k in range(self.LINKS + 1)]
 
     def closed_length(self):
         """Circumference when closed: links, the two clasp hinges, neck and box."""
