@@ -5,11 +5,38 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Show all bracelets (OCP viewer)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "buryad",
+            "args": ["show"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Show one bracelet (OCP viewer)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "buryad",
+            "args": ["show", "${input:bracelet}"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
             "name": "Python Debugger: Current File",
             "type": "debugpy",
             "request": "launch",
             "program": "${file}",
             "console": "integratedTerminal"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "bracelet",
+            "type": "pickString",
+            "description": "Bracelet to show",
+            "options": ["bracelet1", "bracelet2"],
+            "default": "bracelet1"
         }
     ]
 }

@@ -5,7 +5,7 @@
 ```
 make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
 make export     # build/<name>.stl + .step per bracelet
-make show-bracelet1   # OCP CAD Viewer
+make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one)
 make test
 uv run buryad --help
 ```

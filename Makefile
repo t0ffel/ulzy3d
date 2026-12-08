@@ -2,7 +2,7 @@ RUN := uv run buryad
 BUILD := build
 SRC := $(wildcard src/buryad/*.py)
 
-.PHONY: all plate export list show-% test clean
+.PHONY: all plate export list show show-% test clean
 
 all: plate
 
@@ -20,7 +20,10 @@ export: $(SRC)
 list:
 	$(RUN) list
 
-## make show-bracelet1 -> OCP CAD Viewer
+## make show -> all bracelets in OCP CAD Viewer; make show-bracelet1 -> one
+show:
+	$(RUN) show
+
 show-%:
 	$(RUN) show $*
 

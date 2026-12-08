@@ -4,7 +4,7 @@
   buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, bracelets side by side
                                         (default: all, build/bracelets_p2s.3mf)
   buryad export [NAME...] [--dir DIR]   STL + STEP per bracelet (default: all, build/)
-  buryad show NAME                      open in OCP CAD Viewer
+  buryad show [NAME...]                 OCP CAD Viewer, side by side (default: all)
 """
 import argparse
 from pathlib import Path
@@ -49,14 +49,20 @@ def cmd_export(args):
 
 
 def cmd_show(args):
+    from build123d import Pos
     from ocp_vscode import show
 
-    (chain,) = _chains([args.name])
-    pieces = chain.build()
-    colors = (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2] for i in range(chain.LINKS)]
-              + ["sienna"])
-    show(*pieces, names=chain.piece_names(), colors=colors)
-    print(chain.summary())
+    from .plate import GAP
+
+    shapes, names, colors, y = [], [], [], 0.0
+    for chain in _chains(args.names):  # side by side along +y, as on the plate
+        shapes += [Pos(0, y, 0) * p for p in chain.build()]
+        names += [f"{chain.name}/{n}" for n in chain.piece_names()]
+        colors += (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2]
+                                 for i in range(chain.LINKS)] + ["sienna"])
+        y += chain.W + GAP
+        print(chain.summary())
+    show(*shapes, names=names, colors=colors)
 
 
 def main(argv=None):
@@ -77,8 +83,8 @@ def main(argv=None):
     p.add_argument("--dir", default="build", help="output directory")
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("show", help="open a bracelet in OCP CAD Viewer")
-    p.add_argument("name", choices=list(BRACELETS))
+    p = sub.add_parser("show", help="open bracelets in OCP CAD Viewer, side by side")
+    p.add_argument("names", nargs="*", help="bracelets (default: all)")
     p.set_defaults(func=cmd_show)
 
     args = ap.parse_args(argv)
