@@ -15,7 +15,7 @@ The two ends close with a pluggable clasp (clasps.py; BoxClasp by default):
 Chain(section, clasp=ToggleClasp). The clasp adds a start piece before the
 first link and an end piece after the last.
 
-Every piece has its top and bottom outline chamfered (CHAMFER) for comfort.
+Every piece has its top and bottom outline chamfered (CHAMFER, BED_CHAMFER) for comfort.
 """
 import math
 
@@ -31,7 +31,8 @@ class Chain:
     EASE = 12.0            # mm, slack: largest circle fitting inside the worn ring minus WRIST
     LINKS = 6              # default ornament links; the clasp adds about one more
     T = 3.6                # mm, thickness of everything (leaves 0.65 mm knuckle skins)
-    CHAMFER = 0.3          # mm, on the top and bottom outline of every piece (comfort)
+    CHAMFER = 0.3          # mm, on the top outline of every piece (comfort)
+    BED_CHAMFER = 0.2      # mm, on the bottom outline: keeps >= 2 lines of bed contact
 
     # hinge (axis at mid-thickness; knuckles trimmed flush to z = 0..T)
     KNUCKLE_R = 2.35       # mm, knuckle radius before trimming; leaves a 1.2 mm wall beyond
@@ -54,11 +55,9 @@ class Chain:
         self.SECTION = section
         self.NROWS = len(section)
         self.NCOLS = len(section[0])
-        # closed length = LINKS * (NCOLS * MODULE + 2D) + clasp span; solve for MODULE
-        self.MODULE = round(
-            (self.ring_perimeter(self.WRIST + self.EASE) - self.LINKS * 2 * self.D
-             - self.clasp.span()) / (self.LINKS * self.NCOLS),
-            2)                                       # mm, grid cell size (stroke and gap width)
+        # MODULE (grid cell size: stroke and gap width) is solved so the worn ring
+        # leaves EASE around WRIST; link pitch = NCOLS * MODULE + 2D
+        self.MODULE = round(self._solve_module(self.WRIST + self.EASE), 2)
         self.L = self.NCOLS * self.MODULE            # link length (chain direction, x)
         self.W = self.NROWS * self.MODULE            # link width (y)
         self.YC = self.W / 2
@@ -68,16 +67,94 @@ class Chain:
 
     # ------------------------------------------------------------ sizing
 
-    def ring_perimeter(self, inner_fit):
-        """Hinge-axis perimeter of a SEGMENTS-gon whose inner faces touch a circle of
-        circumference inner_fit (the links are flat, so the worn ring is a polygon)."""
-        apothem = inner_fit / (2 * math.pi) + self.T / 2
-        return 2 * self.SEGMENTS * apothem * math.tan(math.pi / self.SEGMENTS)
+    def ring_sides(self, pitch=None):
+        """Hinge-to-hinge length of every rigid piece of the closed ring: the links,
+        then the closed clasp (one rigid segment)."""
+        assert self.clasp.SEGMENTS == 1, "ring model assumes a one-segment clasp"
+        return [self.PITCH if pitch is None else pitch] * self.LINKS + [self.clasp.span()]
 
-    def inner_fit(self, perimeter):
-        """Inverse of ring_perimeter: circumference of the largest circle inside the ring."""
-        apothem = perimeter / (2 * self.SEGMENTS * math.tan(math.pi / self.SEGMENTS))
-        return 2 * math.pi * (apothem - self.T / 2)
+    @staticmethod
+    def _ring(sides):
+        """Worn ring: the hinge axes on one circle (the shape a loose chain takes),
+        centred on the origin. Returns the hinge points, side i joining point i to
+        point i + 1. A side longer than all the rest together cannot close."""
+        big = max(sides)
+        if 2 * big >= sum(sides):
+            raise ValueError(f"one piece ({big:.1f} mm) longer than all the others")
+
+        def halves(R):  # half-angle each side subtends at the centre
+            return [math.asin(min(1.0, s / (2 * R))) for s in sides]
+
+        # centre inside the ring iff the sides close a full turn at R = big / 2;
+        # otherwise the longest side's chord passes on the far side of the centre
+        inside = sum(halves(big / 2)) >= math.pi
+        lo, hi = big / 2, sum(sides)
+        for _ in range(100):
+            R = (lo + hi) / 2
+            h = halves(R)
+            # too small a circle: the sides more than close (inside), or the others
+            # fall short of the long side's arc (outside)
+            small = sum(h) > math.pi if inside else sum(h) < 2 * max(h)
+            lo, hi = (R, hi) if small else (lo, R)
+        h = halves(R)
+        if not inside:
+            k = sides.index(big)
+            h[k] = math.pi - h[k]
+        pts, a = [], 0.0
+        for hk in h:
+            pts.append((R * math.cos(a), R * math.sin(a)))
+            a += 2 * hk
+        return pts
+
+    @staticmethod
+    def _edges(pts):
+        """(unit direction, inward normal, start point) of every side, counter-clockwise."""
+        out = []
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            n = math.hypot(x1 - x0, y1 - y0)
+            u = ((x1 - x0) / n, (y1 - y0) / n)
+            out.append((u, (-u[1], u[0]), (x0, y0)))
+        return out
+
+    def inner_fit(self, sides=None):
+        """Circumference of the largest circle inside the worn ring (the links are
+        flat, so the ring is a polygon; inner faces are T/2 inside the hinge axes).
+        The ring is symmetric about the clasp's middle, so that circle's centre lies
+        on the clasp's normal through the ring centre."""
+        sides = self.ring_sides() if sides is None else sides
+        pts = self._ring(sides)
+        edges = self._edges(pts)
+        axis = edges[-1][1]  # clasp is the last side
+
+        def clearance(x):  # distance from centre + x * axis to the nearest side
+            c = (x * axis[0], x * axis[1])
+            return min((c[0] - p[0]) * n[0] + (c[1] - p[1]) * n[1] for _, n, p in edges)
+
+        R = math.hypot(*pts[0])
+        lo, hi = -R, R
+        for _ in range(100):  # clearance is concave in x
+            m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+            lo, hi = (m1, hi) if clearance(m1) < clearance(m2) else (lo, m2)
+        return 2 * math.pi * (clearance((lo + hi) / 2) - self.T / 2)
+
+    def hinge_turns(self):
+        """Bend (deg) at every hinge of the worn ring; the hinges beside a clasp
+        longer or shorter than a link bend differently from the rest."""
+        edges = self._edges(self._ring(self.ring_sides()))
+        return [math.degrees(math.atan2(u0[0] * u1[1] - u0[1] * u1[0],
+                                        u0[0] * u1[0] + u0[1] * u1[1]))
+                for (u0, _, _), (u1, _, _) in zip(edges, edges[1:] + edges[:1])]
+
+    def _solve_module(self, fit):
+        """MODULE whose ring has inner_fit == fit (inner_fit grows with MODULE)."""
+        lo, hi = 0.01, 50.0
+        for _ in range(100):
+            m = (lo + hi) / 2
+            if self.inner_fit(self.ring_sides(self.NCOLS * m + 2 * self.D)) < fit:
+                lo = m
+            else:
+                hi = m
+        return (lo + hi) / 2
 
     def hinge_axes(self):
         """x of every hinge axis (piece i <-> i+1 of build()), clasp start -> end, flat."""
@@ -126,11 +203,18 @@ class Chain:
         return t
 
     def soften(self, part):
-        """Chamfer the straight edges of a piece's top and bottom outline (z = 0 and
-        z = max). Only removes material, so clearances can only grow."""
+        """Chamfer the straight edges of a piece's top outline (CHAMFER) and bottom
+        outline (BED_CHAMFER, smaller: thin strokes keep their grip on the bed).
+        Only removes material, so clearances can only grow."""
         s = part.solid()
-        levels = s.edges().filter_by(GeomType.LINE).group_by(Axis.Z)
-        return s.chamfer(self.CHAMFER, None, levels[0] + levels[-1])
+        for level, size in ((-1, self.CHAMFER), (0, self.BED_CHAMFER)):
+            edges = s.edges().filter_by(GeomType.LINE).group_by(Axis.Z)[level]
+            # a knuckle meets top and bottom at an obtuse angle: nothing to soften,
+            # and a chamfer there leaves a near-flat lip on the first layer
+            round_ = [e for f in s.faces() if f.geom_type == GeomType.CYLINDER
+                      for e in f.edges()]
+            s = s.chamfer(size, None, [e for e in edges if not any(e.is_same(r) for r in round_)])
+        return s
 
     def link(self, x0, mirror=False):
         return self.soften((Pos(x0, 0, 0) * self.tile(mirror) + self.outer_knuckles(x0 + self.L)
@@ -154,4 +238,4 @@ class Chain:
         return (f"{self.name}: {self.LINKS} links + {self.clasp.LABEL}, "
                 f"link {self.L:.1f} x {self.W:.1f} mm, module {self.MODULE} mm, "
                 f"closed length {self.closed_length():.0f} mm, fits wrist {self.WRIST:.0f} mm "
-                f"with {self.inner_fit(self.closed_length()) - self.WRIST:.0f} mm ease")
+                f"with {self.inner_fit() - self.WRIST:.0f} mm ease")

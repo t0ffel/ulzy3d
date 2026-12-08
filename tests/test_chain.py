@@ -1,13 +1,15 @@
 """Every bracelet: parameter sanity, geometry, print-in-place hinges, clasp closure.
 
 Clasp-specific mechanics (snap, toggle, latch) are in test_clasps.py."""
+import math
+
 import pytest
 from build123d import Compound, Kind, Plane, Pos, Rot, mirror, offset, section
 
 from buryad.bracelets import BRACELETS
 from buryad.chain import Chain
 from buryad.clasps import BoxClasp, LatchClasp, ToggleClasp
-from printing import LAYER, LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
+from printing import LAYER, LOAD_Z_WALL, MIN_BED_CONTACT, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
 
@@ -40,7 +42,7 @@ def test_clasp_is_pluggable_and_sizes_the_chain():
     """Same section, different clasps: the links absorb the clasp's length."""
     chains = [Chain(B1.SECTION, clasp=k) for k in (BoxClasp, ToggleClasp, LatchClasp)]
     for c in chains:
-        assert c.closed_length() == pytest.approx(chains[0].closed_length(), abs=1.0)
+        assert c.inner_fit() == pytest.approx(chains[0].inner_fit(), abs=1.0)
         assert c.closed_length() == pytest.approx(c.LINKS * c.PITCH + c.clasp.span())
     assert chains[1].L > chains[0].L, "shorter clasp, longer links"
 
@@ -55,13 +57,35 @@ def test_closed_length_fits_a_wrist(b):
 
 def test_sized_for_wrist(b):
     """Worn ring (flat links -> polygon) leaves EASE around a WRIST-sized circle."""
-    slack = b.inner_fit(b.closed_length()) - b.WRIST
+    slack = b.inner_fit() - b.WRIST
     assert slack == pytest.approx(b.EASE, abs=1.0)
     assert 8 <= slack <= 25, "too tight to slip on, or loose enough to fall off"
 
 
-def test_ring_perimeter_roundtrip(b):
-    assert b.inner_fit(b.ring_perimeter(170.0)) == pytest.approx(170.0)
+def test_ring_model_matches_regular_polygon():
+    """All sides equal: the ring is a regular polygon around the wrist circle."""
+    n, s = B1.SEGMENTS, 25.0
+    apothem = s / (2 * math.tan(math.pi / n))
+    assert B1.inner_fit([s] * n) == pytest.approx(2 * math.pi * (apothem - B1.T / 2))
+    assert B1.hinge_turns() and sum(B1.hinge_turns()) == pytest.approx(360)
+
+
+@pytest.mark.parametrize("sides", [[17.8] * 10 + [22.3], [32.5] * 6 + [15.9],
+                                   [10.0] * 4 + [35.0]])  # last: centre outside the ring
+def test_ring_closes_with_every_side_its_length(sides):
+    pts = Chain._ring(sides)
+    for i, s in enumerate(sides):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % len(pts)]
+        assert math.hypot(x1 - x0, y1 - y0) == pytest.approx(s)
+
+
+def test_odd_clasp_fits_less_than_regular():
+    """Same perimeter, one side longer or shorter: the wrist circle shrinks."""
+    n, s = B3.SEGMENTS, 18.0
+    regular = B3.inner_fit([s] * n)
+    for d in (5.0, -5.0):
+        sides = [s - d / (n - 1)] * (n - 1) + [s + d]
+        assert B3.inner_fit(sides) < regular - 0.1
 
 
 # ------------------------------------------------------------ geometry tests
@@ -103,7 +127,7 @@ def test_non_neighbours_are_apart(pieces):
 
 @pytest.mark.parametrize("sign", [+1, -1])
 def test_hinges_bend_enough_to_close_ring(b, pieces, sign):
-    angle = sign * (360 / b.SEGMENTS + 5)  # bend per hinge to close the ring (clasp is rigid)
+    angle = sign * (max(b.hinge_turns()) + 5)  # worst bend per hinge when worn
     for i, xc in enumerate(b.hinge_axes()):
         turn = Pos(xc, 0, b.ZC) * Rot(0, angle, 0) * Pos(-xc, 0, -b.ZC)
         moved = turn * pieces[i + 1]
@@ -214,7 +238,7 @@ def thin_walls(b, pieces):
     (round, so narrow near its top and bottom) and the chamfered layers.
     Returns [(piece, z, x, y)]."""
     axes = b.hinge_axes()
-    zs = [z for z in layer_zs(b) if b.CHAMFER + LAYER < z < b.T - b.CHAMFER - LAYER]
+    zs = [z for z in layer_zs(b) if b.BED_CHAMFER + LAYER < z < b.T - b.CHAMFER - LAYER]
     bad = []
     for i, p in enumerate(pieces):
         for z in zs:
@@ -228,6 +252,13 @@ def thin_walls(b, pieces):
 def test_walls_are_printable_in_every_layer(b, pieces):
     bad = thin_walls(b, pieces)
     assert not bad, f"thin walls (piece, z, x, y): {bad[:10]}"
+
+
+def test_first_layer_grips_the_bed(b, pieces):
+    """The chamfered bottom outline still leaves every stroke >2 lines on the bed."""
+    bad = [(i, round(f.center().X, 2), round(f.center().Y, 2)) for i, p in enumerate(pieces)
+           for f in thin_regions(layer_slice(p, 0.01), MIN_BED_CONTACT)]
+    assert not bad, f"narrow first layer (piece, x, y): {bad[:10]}"
 
 
 def test_thin_wall_check_catches_small_knuckle():
@@ -246,15 +277,19 @@ def test_clasp_choice():
     assert isinstance(B3.clasp, LatchClasp)
 
 
-def test_bracelet2_same_length_as_bracelet1():
-    assert B2.closed_length() == pytest.approx(B1.closed_length(), abs=0.5)
+def test_bracelet2_same_fit_as_bracelet1():
+    """Same wrist fit; bracelet2 is longer, since its short clasp flattens the ring
+    less than bracelet1's link-long box."""
+    assert B2.inner_fit() == pytest.approx(B1.inner_fit(), abs=0.5)
+    assert B2.closed_length() > B1.closed_length()
 
 
 def test_bracelet2_is_lighter():
     """The negative uses less material, overall and per mm of link (its shorter
-    toggle clasp makes its links, and so its strokes, bigger than bracelet1's)."""
+    toggle clasp makes its links, and so its strokes, bigger than bracelet1's, and
+    the ring longer: a short clasp flattens it less)."""
     p1, p2 = B1.build(), B2.build()
-    assert sum(p.volume for p in p2) < 0.97 * sum(p.volume for p in p1)
+    assert sum(p.volume for p in p2) < sum(p.volume for p in p1)
     v1, v2 = (sum(p.volume for p in ps[1:-1]) / (b.LINKS * b.L) for b, ps in ((B1, p1), (B2, p2)))
     assert v2 < 0.95 * v1
 
