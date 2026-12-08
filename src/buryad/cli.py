@@ -59,7 +59,7 @@ def cmd_show(args):
         shapes += [Pos(0, y, 0) * p for p in chain.build()]
         names += [f"{chain.name}/{n}" for n in chain.piece_names()]
         colors += (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2]
-                                 for i in range(chain.LINKS)] + ["sienna"])
+                                 for i in range(chain.LINKS)] + ["sienna"])  # clasp: sienna
         y += chain.W + GAP
         print(chain.summary())
     show(*shapes, names=names, colors=colors)

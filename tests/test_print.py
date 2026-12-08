@@ -4,10 +4,10 @@ from build123d import Box, Pos, Rot
 
 from buryad.bracelets import BRACELETS
 from buryad.printcheck import overhangs
+from printing import LAYER
 
 B1 = BRACELETS["bracelet1"]
 
-LAYER = 0.2             # mm, layer height the model is designed for
 MAX_SLOPE_DEG = 45.0    # sloped faces: at most this far from vertical without support
 MAX_BRIDGE = 15.0       # mm, PLA with part cooling bridges this cleanly
 MAX_CANTILEVER = 1.5    # mm, flat overhang held on one side (~4 line widths) before it droops
@@ -40,11 +40,11 @@ def spans(found, kind):
 
 
 def test_check_sees_cavity_roof_bridge(b1_overhangs):
-    assert spans(b1_overhangs["box"], "bridge") == [pytest.approx(B1.CAV_W, abs=0.01)]
+    assert spans(b1_overhangs["box"], "bridge") == [pytest.approx(B1.clasp.CAV_W, abs=0.01)]
 
 
 def test_check_sees_barb_cantilevers(b1_overhangs):
-    assert spans(b1_overhangs["tongue"], "cantilever") == [pytest.approx(B1.BARB_H, abs=0.01)]
+    assert spans(b1_overhangs["tongue"], "cantilever") == [pytest.approx(B1.clasp.BARB_H, abs=0.01)]
 
 
 def test_check_sees_hinge_pin_and_hole(b1_overhangs):
