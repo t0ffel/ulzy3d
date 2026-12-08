@@ -24,6 +24,7 @@ src/buryad/
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              P2S plate layout + 3MF export
+  printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
   cli.py                `buryad` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD
@@ -31,6 +32,7 @@ tests/
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
   printing.py           print limits the tests check against
   test_cli.py           end-to-end exports and plate layout
+  test_print.py         overhangs and bridges within printable limits, no printer
 ```
 
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;

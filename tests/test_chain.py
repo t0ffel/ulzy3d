@@ -2,12 +2,12 @@
 
 Clasp-specific mechanics (snap, toggle, latch) are in test_clasps.py."""
 import pytest
-from build123d import Plane, Pos, Rot, mirror
+from build123d import Compound, Kind, Plane, Pos, Rot, mirror, offset, section
 
 from buryad.bracelets import BRACELETS
 from buryad.chain import Chain
 from buryad.clasps import BoxClasp, LatchClasp, ToggleClasp
-from printing import LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
+from printing import LAYER, LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
 
@@ -104,7 +104,7 @@ def test_non_neighbours_are_apart(pieces):
 @pytest.mark.parametrize("sign", [+1, -1])
 def test_hinges_bend_enough_to_close_ring(b, pieces, sign):
     angle = sign * (360 / b.SEGMENTS + 5)  # bend per hinge to close the ring (clasp is rigid)
-    for i, xc in enumerate(b.hinge_xs()):
+    for i, xc in enumerate(b.hinge_axes()):
         turn = Pos(xc, 0, b.ZC) * Rot(0, angle, 0) * Pos(-xc, 0, -b.ZC)
         moved = turn * pieces[i + 1]
         assert (pieces[i] & moved).volume < 1e-6, f"hinge {i} jams at {angle:.0f} deg"
@@ -126,6 +126,116 @@ def test_top_and_bottom_outline_chamfered(pieces):
                   and CHAMFER_NZ[0] < abs(f.normal_at().Z) < CHAMFER_NZ[1]]
         ups = sum(f.normal_at().Z > 0 for f in sloped)
         assert ups and len(sloped) - ups, f"piece {i}: no chamfer on top or bottom outline"
+
+
+# ------------------------------------------------------ layer-by-layer checks
+#
+# Slice the printed plate at every layer centre, as a slicer would, and check
+# the real geometry rather than the parameters that should produce it.
+
+THIN_AREA = 0.3   # mm^2, thin regions smaller than this are corner rounding, not walls
+
+
+PHASES = (0.0, LAYER / 2)  # mm, shift of the layer grid: other first-layer heights
+
+
+def layer_zs(b, phase=0.0):
+    zs = [phase + (k + 0.5) * LAYER for k in range(round(b.T / LAYER) + 1)]
+    return [z for z in zs if z < b.T]
+
+
+def layer_slice(part, z):
+    """Cross-section at height z, moved down to z = 0 so slices can be compared."""
+    return Pos(0, 0, -z) * section(part, section_by=Plane.XY.offset(z))
+
+
+def thin_regions(sketch, width):
+    """Parts of a slice narrower than width: the slice minus its morphological
+    opening (shrink by width/2, grow back). Corner rounding is filtered by area."""
+    r = width / 2 - 0.01
+    out = []
+    for f in sketch.faces():
+        try:
+            rest = (f - offset(offset(f, -r, kind=Kind.ARC), r, kind=Kind.ARC)).faces()
+        except Exception:  # shrinking erased the whole face
+            rest = [f]
+        out += [g for g in rest if g.area > THIN_AREA]
+    return out
+
+
+def one_layer_gaps(b, pieces):
+    """Voids exactly one layer tall between two neighbouring pieces (one below,
+    the other above), at every layer-grid phase: a slicer bridges them shut and
+    the print-in-place parts fuse (e.g. pin to hole). One-layer voids inside a
+    single piece only round off its outline and are not reported.
+    Returns [(z, x, y, mm^2)]."""
+    found = []
+    for phase in PHASES:
+        zs = layer_zs(b, phase)
+        per_piece = [[layer_slice(p, z) for p in pieces] for z in zs]
+        union = []
+        for row in per_piece:
+            s = row[0]
+            for q in row[1:]:
+                s = s + q
+            union.append(s)
+        for k in range(len(zs) - 2):
+            for i in range(len(pieces)):
+                for j in (i - 1, i + 1):
+                    if not 0 <= j < len(pieces):
+                        continue
+                    # drop edges where the slices only touch
+                    both = (per_piece[k][i] & per_piece[k + 2][j]).faces()
+                    if not both:
+                        continue
+                    for f in (Compound(both) - union[k + 1]).faces():
+                        if f.area > 0.01:
+                            c = f.center()
+                            found.append((round(zs[k + 1], 2), round(c.X, 2),
+                                          round(c.Y, 2), round(f.area, 3)))
+    return found
+
+
+def test_no_one_layer_gaps(b, pieces):
+    gaps = one_layer_gaps(b, pieces)
+    assert not gaps, f"one-layer gaps would fuse (z, x, y, mm^2): {gaps}"
+
+
+def test_one_layer_gap_check_catches_tight_pin(b):
+    """Negative control: the old 0.25 mm pin clearance must be caught."""
+    class Tight(Chain):
+        PIN_R = b.PIN_HOLE_R - 0.25
+    tight = Tight(b.SECTION, links=b.LINKS, mirror_odd=b.MIRROR_ODD)
+    assert one_layer_gaps(tight, tight.build()[:2])
+
+
+def thin_walls(b, pieces):
+    """Walls narrower than MIN_XY_WALL in any layer, except the pin itself
+    (round, so narrow near its top and bottom) and the chamfered layers.
+    Returns [(piece, z, x, y)]."""
+    axes = b.hinge_axes()
+    zs = [z for z in layer_zs(b) if b.CHAMFER + LAYER < z < b.T - b.CHAMFER - LAYER]
+    bad = []
+    for i, p in enumerate(pieces):
+        for z in zs:
+            for f in thin_regions(layer_slice(p, z), MIN_XY_WALL):
+                x = f.center().X
+                if not any(abs(x - a) <= b.PIN_R + 0.05 for a in axes):
+                    bad.append((i, round(z, 2), round(x, 2), round(f.center().Y, 2)))
+    return bad
+
+
+def test_walls_are_printable_in_every_layer(b, pieces):
+    bad = thin_walls(b, pieces)
+    assert not bad, f"thin walls (piece, z, x, y): {bad[:10]}"
+
+
+def test_thin_wall_check_catches_small_knuckle():
+    """Negative control: the old 1.9 mm knuckle left 0.75 mm beyond the pin hole."""
+    class Small(Chain):
+        KNUCKLE_R = 1.9
+    small = Small(B1.SECTION)
+    assert thin_walls(small, small.build()[1:2])
 
 
 # ------------------------------------------------------ bracelet-specific
@@ -150,7 +260,8 @@ def test_bracelet2_is_lighter():
 
 
 def test_bracelet3_links_are_half_of_bracelet1():
-    assert B3.L == pytest.approx(B1.L / 2, rel=0.05)
+    # roughly: bracelet3 has more hinges, each eating 2D of the same circumference
+    assert B3.L == pytest.approx(B1.L / 2, rel=0.1)
 
 
 def test_bracelet3_alternates_mirrored_links():
