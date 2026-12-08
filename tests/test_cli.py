@@ -7,7 +7,7 @@ import zipfile
 from collections import Counter
 
 import pytest
-from build123d import Box, Compound, Pos
+from build123d import Box, Compound, Pos, Rot
 
 from buryad import plate
 from buryad.bracelets import BRACELETS
@@ -90,12 +90,30 @@ def test_plate_bracelets_side_by_side_apart(placed):
             assert s.distance_to(t) >= MIN_PLATE_GAP
 
 
+def piece_spacing(shape):
+    """Sorted distances between every pair of piece centres: unchanged by moving
+    or turning the whole bracelet, changed if any piece moves on its own."""
+    cs = [p.center() for p in shape.solids()]
+    return sorted((a - b).length for i, a in enumerate(cs) for b in cs[i + 1:])
+
+
 def test_plate_keeps_print_in_place_clearances(placed):
-    """Layout only translates: each bracelet keeps its built shape."""
+    """Layout moves (and maybe turns) each bracelet as one rigid body, so its
+    pieces keep their relative positions and hence the hinge clearances."""
     for name, s in placed.items():
         built = Compound(BRACELETS[name].build())
-        assert s.volume == pytest.approx(built.volume, rel=1e-6)
-        assert plate.size(s) == pytest.approx(plate.size(built), abs=1e-6)
+        assert len(s.solids()) == len(built.solids()), name
+        assert s.volume == pytest.approx(built.volume, rel=1e-6), name
+        assert piece_spacing(s) == pytest.approx(piece_spacing(built), abs=1e-6), name
+
+
+def test_piece_spacing_survives_turning_but_catches_a_moved_piece():
+    """Negative control for piece_spacing."""
+    pieces = [Box(1, 1, 1), Pos(3, 0, 0) * Box(1, 1, 1), Pos(0, 5, 0) * Box(1, 1, 1)]
+    turned = Rot(0, 0, 90) * Compound(pieces)
+    moved = Compound(pieces[:2] + [Pos(0.5, 0, 0) * pieces[2]])
+    assert piece_spacing(turned) == pytest.approx(piece_spacing(Compound(pieces)))
+    assert piece_spacing(moved) != pytest.approx(piece_spacing(Compound(pieces)))
 
 
 def test_place_on_bed_rejects_oversize():
