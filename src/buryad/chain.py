@@ -20,36 +20,9 @@ Box clasp (all PLA, printed in place with the chain):
 """
 import math
 
-from build123d import (
-    Box, Compound, Cylinder, Polygon, Pos, Rot, export_step, export_stl, extrude,
-)
+from build123d import Box, Cylinder, Polygon, Pos, Rot, extrude
 
-
-def rects(grid):
-    """Greedy decomposition of '#' cells into (row, nrows, col, ncols) blocks."""
-    runs = {}
-    for k, row in enumerate(grid):
-        j = 0
-        while j < len(row):
-            if row[j] == "#":
-                n = 0
-                while j + n < len(row) and row[j + n] == "#":
-                    n += 1
-                runs.setdefault(k, []).append((j, n))
-                j += n
-            else:
-                j += 1
-    out, used = [], set()
-    for k in sorted(runs):
-        for run in runs[k]:
-            if (k, run) in used:
-                continue
-            h = 1
-            while run in runs.get(k + h, []):
-                used.add((k + h, run))
-                h += 1
-            out.append((k, h, *run))
-    return out
+from .grid import rects
 
 
 class Chain:
@@ -89,8 +62,9 @@ class Chain:
     BARB_X = TONGUE_L - 0.4 - BARB_LEN   # catch face, measured from box mouth when closed
     WIN_X = (BARB_X - 0.15, BARB_X + BARB_LEN + 0.3)
 
-    def __init__(self, section):
+    def __init__(self, section, name="bracelet"):
         assert len({len(r) for r in section}) == 1, "ragged section grid"
+        self.name = name
         self.SECTION = section
         self.NROWS = len(section)
         self.NCOLS = len(section[0])
@@ -210,29 +184,13 @@ class Chain:
         mouth = -2 * self.D - self.BOX_LEN
         return Pos(self.LINKS * self.PITCH + self.NECK - mouth, 0, 0) * box_, tongue
 
-    # -------------------------------------------------------------- CLI
+    # ------------------------------------------------------------ report
 
-    def main(self, argv=None, name="bracelet", doc=__doc__):
-        import argparse
+    def piece_names(self):
+        return ["box"] + [f"link{i}" for i in range(self.LINKS)] + ["tongue"]
 
-        ap = argparse.ArgumentParser(description=doc.splitlines()[0])
-        ap.add_argument("--no-show", action="store_true", help="skip OCP CAD Viewer")
-        ap.add_argument("--out", default=name, help="output path stem")
-        args = ap.parse_args(argv)
-
-        pieces = self.build()
-        chain = Compound(children=pieces)
-        export_stl(chain, f"{args.out}.stl", tolerance=0.01, angular_tolerance=0.1)
-        export_step(chain, f"{args.out}.step")
-        print(f"{len(pieces)} pieces ({self.LINKS} links + box + tongue), "
-              f"link {self.L:.1f} x {self.W:.1f} mm, module {self.MODULE} mm, "
-              f"closed length {self.closed_length():.0f} mm, "
-              f"fits wrist {self.WRIST:.0f} mm with "
-              f"{self.inner_fit(self.closed_length()) - self.WRIST:.0f} mm ease")
-        if not args.no_show:
-            from ocp_vscode import show
-
-            names = ["box"] + [f"link{i}" for i in range(self.LINKS)] + ["tongue"]
-            colors = (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2]
-                                    for i in range(self.LINKS)] + ["sienna"])
-            show(*pieces, names=names, colors=colors)
+    def summary(self):
+        return (f"{self.name}: {self.LINKS} links + box + tongue, "
+                f"link {self.L:.1f} x {self.W:.1f} mm, module {self.MODULE} mm, "
+                f"closed length {self.closed_length():.0f} mm, fits wrist {self.WRIST:.0f} mm "
+                f"with {self.inner_fit(self.closed_length()) - self.WRIST:.0f} mm ease")

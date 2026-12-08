@@ -1,0 +1,89 @@
+"""buryad command line.
+
+  buryad list                           bracelets and their sizes
+  buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, bracelets side by side
+                                        (default: all, build/bracelets_p2s.3mf)
+  buryad export [NAME...] [--dir DIR]   STL + STEP per bracelet (default: all, build/)
+  buryad show NAME                      open in OCP CAD Viewer
+"""
+import argparse
+from pathlib import Path
+
+from .bracelets import BRACELETS
+
+
+def _chains(names):
+    unknown = [n for n in names if n not in BRACELETS]
+    if unknown:
+        raise SystemExit(f"unknown bracelet(s): {', '.join(unknown)}; "
+                         f"choose from {', '.join(BRACELETS)}")
+    return [BRACELETS[n] for n in (names or BRACELETS)]
+
+
+def cmd_list(args):
+    for chain in BRACELETS.values():
+        print(chain.summary())
+
+
+def cmd_plate(args):
+    from .plate import export_3mf, size
+
+    placed = export_3mf({c.name: c.build() for c in _chains(args.names)}, args.out)
+    for name, shape in placed.items():
+        x, y, z = size(shape)
+        print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm")
+    print(f"{args.out}: {len(placed)} object(s), centred on P2S plate")
+
+
+def cmd_export(args):
+    from build123d import Compound, export_step, export_stl
+
+    out_dir = Path(args.dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for chain in _chains(args.names):
+        shape = Compound(children=chain.build())
+        stem = out_dir / chain.name
+        export_stl(shape, f"{stem}.stl", tolerance=0.01, angular_tolerance=0.1)
+        export_step(shape, f"{stem}.step")
+        print(f"{stem}.stl, {stem}.step -- {chain.summary()}")
+
+
+def cmd_show(args):
+    from ocp_vscode import show
+
+    (chain,) = _chains([args.name])
+    pieces = chain.build()
+    colors = (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2] for i in range(chain.LINKS)]
+              + ["sienna"])
+    show(*pieces, names=chain.piece_names(), colors=colors)
+    print(chain.summary())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="buryad", description=__doc__.splitlines()[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 epilog="\n".join(__doc__.splitlines()[2:]))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("list", help="bracelets and their sizes").set_defaults(func=cmd_list)
+
+    p = sub.add_parser("plate", help="P2S-ready 3MF with bracelets side by side")
+    p.add_argument("names", nargs="*", help="bracelets (default: all)")
+    p.add_argument("--out", default="build/bracelets_p2s.3mf", help="output .3mf")
+    p.set_defaults(func=cmd_plate)
+
+    p = sub.add_parser("export", help="STL + STEP per bracelet")
+    p.add_argument("names", nargs="*", help="bracelets (default: all)")
+    p.add_argument("--dir", default="build", help="output directory")
+    p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("show", help="open a bracelet in OCP CAD Viewer")
+    p.add_argument("name", choices=list(BRACELETS))
+    p.set_defaults(func=cmd_show)
+
+    args = ap.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,31 +1,28 @@
-PY := uv run python
+RUN := uv run buryad
 BUILD := build
+SRC := $(wildcard src/buryad/*.py)
 
-.PHONY: all p2s bracelet1 bracelet2 test clean
+.PHONY: all plate export list show-% test clean
 
-all: bracelet1 bracelet2 p2s
+all: plate
 
-## Print-ready 3MF for Bambu Lab P2S: open in Bambu Studio, choose PLA, slice
-p2s: $(BUILD)/bracelet1_p2s.3mf $(BUILD)/bracelet2_p2s.3mf
+## Print-ready 3MF for Bambu Lab P2S, all bracelets side by side:
+## open in Bambu Studio, choose PLA, slice
+plate: $(BUILD)/bracelets_p2s.3mf
 
-$(BUILD)/bracelet1_p2s.3mf: bracelet1.py chain.py bambu.py
-	$(PY) bambu.py bracelet1 --out $@
+$(BUILD)/bracelets_p2s.3mf: $(SRC)
+	$(RUN) plate --out $@
 
-$(BUILD)/bracelet2_p2s.3mf: bracelet2.py bracelet1.py chain.py bambu.py
-	$(PY) bambu.py bracelet2 --out $@
+## STL + STEP per bracelet
+export: $(SRC)
+	$(RUN) export --dir $(BUILD)
 
-## STL + STEP (no viewer)
-bracelet1: $(BUILD)/bracelet1.stl
+list:
+	$(RUN) list
 
-$(BUILD)/bracelet1.stl $(BUILD)/bracelet1.step &: bracelet1.py chain.py
-	@mkdir -p $(BUILD)
-	$(PY) bracelet1.py --no-show --out $(BUILD)/bracelet1
-
-bracelet2: $(BUILD)/bracelet2.stl
-
-$(BUILD)/bracelet2.stl $(BUILD)/bracelet2.step &: bracelet2.py bracelet1.py chain.py
-	@mkdir -p $(BUILD)
-	$(PY) bracelet2.py --no-show --out $(BUILD)/bracelet2
+## make show-bracelet1 -> OCP CAD Viewer
+show-%:
+	$(RUN) show $*
 
 test:
 	uv run pytest

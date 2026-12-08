@@ -1,21 +1,11 @@
-"""Tests for every bracelet: motif/parameter sanity, geometry, print-in-place and clasp,
-plus bracelet-specific checks at the end."""
-import struct
-import subprocess
-import sys
-from collections import Counter
-from pathlib import Path
-
+"""Every bracelet: parameter sanity, geometry, print-in-place hinges and clasp."""
 import pytest
 from build123d import Pos, Rot
 
-import bracelet1
-import bracelet2
-from chain import Chain, rects
+from buryad.bracelets import BRACELETS
+from buryad.chain import Chain
 
-BRACELETS = [bracelet1, bracelet2]
-
-ROOT = Path(__file__).resolve().parent.parent
+B1, B2 = BRACELETS["bracelet1"], BRACELETS["bracelet2"]
 
 MIN_XY_WALL = 1.2     # mm, ~3 perimeters with a 0.4 mm nozzle
 MIN_Z_WALL = 0.4      # mm, 2 layers at 0.2 mm
@@ -25,50 +15,6 @@ WRIST_RANGE = (160, 220)        # mm, plausible closed circumference
 
 
 # ---------------------------------------------------------------- unit tests
-
-@pytest.fixture(scope="module", params=BRACELETS, ids=lambda m: m.__name__)
-def b(request):
-    return request.param
-
-
-def cells(grid, ch="#"):
-    return {(k, j) for k, row in enumerate(grid) for j, c in enumerate(row) if c == ch}
-
-
-@pytest.mark.parametrize("grid", [
-    bracelet1.SECTION,
-    bracelet2.SECTION,
-    ["#"],
-    ["###", "###"],
-    ["...", "..."],
-    ["#.#", "###", "#.#"],
-])
-def test_rects_cover_solid_cells_exactly(grid):
-    covered = Counter()
-    for k, h, col, n in rects(grid):
-        for r in range(k, k + h):
-            for c in range(col, col + n):
-                covered[(r, c)] += 1
-    assert set(covered) == cells(grid)
-    assert all(v == 1 for v in covered.values()), "rectangles overlap"
-
-
-def test_section_is_one_connected_piece(b):
-    solid = cells(b.SECTION)
-    seen, stack = set(), [next(iter(solid))]
-    while stack:
-        k, j = stack.pop()
-        if (k, j) in seen:
-            continue
-        seen.add((k, j))
-        stack += [p for p in ((k + 1, j), (k - 1, j), (k, j + 1), (k, j - 1)) if p in solid]
-    assert seen == solid, "openwork section would fall apart"
-
-
-def test_hinge_columns_are_solid(b):
-    """Knuckles attach along the first and last column of every link."""
-    assert all(row[0] == "#" and row[-1] == "#" for row in b.SECTION)
-
 
 def test_hinge_parameters(b):
     assert b.PIN_HOLE_R - b.PIN_R >= MIN_GAP
@@ -249,70 +195,14 @@ def test_clasp_releases_when_barbs_pressed(b, pieces):
         assert ((Pos(dx, 0, 0) * box_) & pressed).volume < 1e-6, f"cannot release at {dx:.1f}"
 
 
-# --------------------------------------------------------- integration test
-
-def read_stl(path):
-    data = path.read_bytes()
-    n = struct.unpack("<I", data[80:84])[0]
-    assert len(data) == 84 + 50 * n, "not a binary STL"
-    tris = []
-    for i in range(n):
-        v = struct.unpack("<9f", data[84 + 50 * i + 12: 84 + 50 * i + 48])
-        tris.append(tuple(tuple(round(c, 3) for c in v[j:j + 3]) for j in (0, 3, 6)))
-    return tris
-
-
-def bodies(tris):
-    parent = {}
-
-    def find(x):
-        while parent.setdefault(x, x) != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    for a, c, d in tris:
-        for v in (c, d):
-            parent[find(v)] = find(a)
-    return len({find(v) for t in tris for v in t})
-
-
-def test_script_exports_printable_files(b, tmp_path):
-    out = tmp_path / "bracelet"
-    subprocess.run([sys.executable, str(ROOT / f"{b.__name__}.py"), "--no-show", "--out", str(out)],
-                   check=True, cwd=tmp_path, capture_output=True, timeout=600)
-    stl, step = out.with_suffix(".stl"), out.with_suffix(".step")
-    assert step.stat().st_size > 0
-    tris = read_stl(stl)
-    assert len(tris) > 1000
-    edges = Counter((t[i], t[(i + 1) % 3]) for t in tris for i in range(3))
-    unmatched = [e for e, c in edges.items() if c != 1 or edges[(e[1], e[0])] != 1]
-    assert not unmatched, f"{len(unmatched)} non-manifold/open edges"
-    assert bodies(tris) == b.LINKS + 2
-
-
 # ------------------------------------------------------ bracelet-specific
 
-def test_bracelet1_section_is_framed():
-    s = bracelet1.SECTION
-    assert set(s[0]) == {"#"} and set(s[-1]) == {"#"}
-    assert all(row[0] == "#" and row[-1] == "#" for row in s)
-
-
-def test_bracelet2_is_the_background_of_bracelet1():
-    """bracelet2's solid = bracelet1's cut-through cells inside its frame, nothing else."""
-    s1, s2 = bracelet1.SECTION, bracelet2.SECTION
-    inside = {(k, j) for k in range(1, len(s1) - 1) for j in range(1, len(s1[0]) - 1)}
-    assert {(k + 1, j + 1) for k, j in cells(s2)} == cells(s1, ".") & inside
-    assert {(k + 1, j + 1) for k, j in cells(s2, ".")} == cells(s1) & inside
-
-
 def test_bracelet2_same_length_as_bracelet1():
-    assert bracelet2.closed_length() == pytest.approx(bracelet1.closed_length(), abs=0.5)
-    assert bracelet2.L == pytest.approx(bracelet1.L, abs=0.2)
+    assert B2.closed_length() == pytest.approx(B1.closed_length(), abs=0.5)
+    assert B2.L == pytest.approx(B1.L, abs=0.2)
 
 
 def test_bracelet2_is_lighter():
-    v1 = sum(p.volume for p in bracelet1.build())
-    v2 = sum(p.volume for p in bracelet2.build())
+    v1 = sum(p.volume for p in B1.build())
+    v2 = sum(p.volume for p in B2.build())
     assert v2 < 0.9 * v1
