@@ -161,18 +161,19 @@ def middle_knuckle(x_edge):
     return k - rod(xc, -1, W + 1, PIN_HOLE_R)
 
 
-def tile():
+def tile(section=SECTION):
     """Openwork section: only the ornament strokes, x 0..L, y 0..W, z 0..T."""
     t = None
-    for k, h, col, n in rects(SECTION):
+    for k, h, col, n in rects(section):
         y1 = W - k * MODULE
         b = box(col * MODULE, (col + n) * MODULE, y1 - h * MODULE, y1, 0, T)
         t = b if t is None else t + b
     return t
 
 
-def link(x0):
-    return (Pos(x0, 0, 0) * tile() + outer_knuckles(x0 + L) + middle_knuckle(x0)).clean()
+def link(x0, section=SECTION):
+    return (Pos(x0, 0, 0) * tile(section) + outer_knuckles(x0 + L)
+            + middle_knuckle(x0)).clean()
 
 
 def clasp_box(x1):
@@ -211,9 +212,11 @@ def clasp_tongue(x0, barbs=True, squeeze=0.0):
     return (t + middle_knuckle(x0)).clean()
 
 
-def build():
+def build(section=SECTION):
+    """Box, LINKS links with the given section grid (NROWS x NCOLS), tongue."""
+    assert len(section) == NROWS and all(len(r) == NCOLS for r in section), "grid size"
     pieces = [clasp_box(-2 * D)]
-    pieces += [link(i * PITCH) for i in range(LINKS)]
+    pieces += [link(i * PITCH, section) for i in range(LINKS)]
     pieces.append(clasp_tongue(LINKS * PITCH))
     return pieces
 
@@ -230,15 +233,15 @@ def closed_clasp(pieces):
     return Pos(LINKS * PITCH + NECK - mouth, 0, 0) * box_, tongue
 
 
-def main(argv=None):
+def main(argv=None, section=SECTION, name="bracelet1", doc=__doc__):
     import argparse
 
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=doc.splitlines()[0])
     ap.add_argument("--no-show", action="store_true", help="skip OCP CAD Viewer")
-    ap.add_argument("--out", default="bracelet1", help="output path stem")
+    ap.add_argument("--out", default=name, help="output path stem")
     args = ap.parse_args(argv)
 
-    pieces = build()
+    pieces = build(section)
     chain = Compound(children=pieces)
     export_stl(chain, f"{args.out}.stl", tolerance=0.01, angular_tolerance=0.1)
     export_step(chain, f"{args.out}.step")
