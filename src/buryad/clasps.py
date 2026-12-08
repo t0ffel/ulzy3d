@@ -129,11 +129,15 @@ class BoxClasp(Clasp):
         return c.soften((b + c.outer_knuckles(x1)).clean())
 
     def barb(self, x_catch, y_edge, side):
-        """Ramp barb on a prong edge: vertical catch face at x_catch, ramp toward +x."""
-        pts = [(x_catch, y_edge - side * 0.1), (x_catch, y_edge + side * self.BARB_H),
-               (x_catch + self.BARB_LEN, y_edge - side * 0.1)]
-        b = extrude(Polygon(*pts, align=None), self.BARB_Z[1] - self.BARB_Z[0])  # dir follows winding
-        return Pos(0, 0, self.BARB_Z[0] - b.bounding_box().min.Z) * b
+        """Ramp barb on a prong edge: vertical catch face at x_catch, standing
+        BARB_H proud of the edge, ramping back to it over BARB_LEN toward +x.
+        Its root runs back through the prong, so it fuses to it by volume."""
+        e, s, x1 = y_edge, side, x_catch + self.BARB_LEN
+        root = e - s * self.PRONG_W
+        plan = Polygon((x_catch, root), (x_catch, e + s * self.BARB_H), (x1, e), (x1, root),
+                       align=None)
+        b = extrude(plan, self.BARB_Z[1] - self.BARB_Z[0], dir=(0, 0, 1))
+        return Pos(0, 0, self.BARB_Z[0]) * b
 
     def end(self, x0, barbs=True, squeeze=0.0):
         """Tongue starting at x0 (left edge, hinged to the last link).
@@ -145,10 +149,12 @@ class BoxClasp(Clasp):
         YC, TW, TT = c.YC, self.TONGUE_W, self.TONGUE_T
         t = c.box(x0, x0 + self.NECK, 0, c.W, 0, c.T)
         m = x0 + self.NECK  # meets the box mouth when closed
-        t += c.box(m - 0.1, m + self.ROOT, YC - TW / 2, YC + TW / 2, 0, TT)
+        # root and prongs start at x0, inside the neck (and the root): they fuse
+        # by overlapping volume, never by touching faces
+        t += c.box(x0, m + self.ROOT, YC - TW / 2, YC + TW / 2, 0, TT)
         for side in (+1, -1):
             edge = YC + side * TW / 2
-            prong = c.box(m + self.ROOT - 0.01, m + self.TONGUE_L,
+            prong = c.box(x0, m + self.TONGUE_L,
                           *sorted((edge, edge - side * self.PRONG_W)), 0, TT)
             if barbs:
                 prong += self.barb(m + self.BARB_X, edge, side)
@@ -223,7 +229,8 @@ class ToggleClasp(Clasp):
         t = c.box(x0, x0 + self.NECK, 0, c.W, 0, c.T)
         m = x0 + self.NECK                                   # meets the ring mouth when closed
         b = m + self.BAR_X
-        t += c.box(m - 0.1, b + 0.1, c.YC - self.STEM_W / 2, c.YC + self.STEM_W / 2, 0, self.BAR_T)
+        # stem runs from inside the neck through the bar: fused by overlap
+        t += c.box(x0, b + self.BAR_W, c.YC - self.STEM_W / 2, c.YC + self.STEM_W / 2, 0, self.BAR_T)
         t += c.box(b, b + self.BAR_W, *self.BAR_Y, 0, self.BAR_T)
         return c.soften((t + c.middle_knuckle(x0)).clean())
 
@@ -296,7 +303,8 @@ class LatchClasp(Clasp):
         m = x0 + self.ROOT
         for side in (+1, -1):
             edge = c.YC + side * self.FORK_W / 2
-            prong = c.box(m - 0.1, m + self.PRONG_L, *sorted((edge, edge - side * self.PRONG_W)),
+            # from x0, inside the root plate: fused by overlap
+            prong = c.box(x0, m + self.PRONG_L, *sorted((edge, edge - side * self.PRONG_W)),
                           0, c.T)
             if teeth:
                 prong += self.diamond(m + self.TOOTH_X, m + self.PRONG_L, edge, c.ZC, self.TOOTH)

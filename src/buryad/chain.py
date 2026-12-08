@@ -18,8 +18,9 @@ first link and an end piece after the last.
 Every piece has its top and bottom outline chamfered (CHAMFER, BED_CHAMFER) for comfort.
 """
 import math
+from functools import cached_property
 
-from build123d import Axis, Box, Cylinder, GeomType, Pos, Rot
+from build123d import Box, Cylinder, GeomType, Pos, Rot
 
 from .clasps import BoxClasp
 from .grid import rects
@@ -194,21 +195,27 @@ class Chain:
     def tile(self, mirror=False):
         """Openwork section: only the ornament strokes, x 0..L, y 0..W, z 0..T.
         mirror flips the section left-right."""
-        t, m = None, self.MODULE
+        m = self.MODULE
         section = [row[::-1] for row in self.SECTION] if mirror else self.SECTION
-        for k, h, col, n in rects(section):
-            y1 = self.W - k * m
-            b = self.box(col * m, (col + n) * m, y1 - h * m, y1, 0, self.T)
-            t = b if t is None else t + b
-        return t
+        boxes = [self.box(col * m, (col + n) * m, self.W - (k + h) * m, self.W - k * m, 0, self.T)
+                 for k, h, col, n in rects(section)]
+        return boxes[0].fuse(*boxes[1:])  # one boolean, not one per box
 
     def soften(self, part):
-        """Chamfer the straight edges of a piece's top outline (CHAMFER) and bottom
-        outline (BED_CHAMFER, smaller: thin strokes keep their grip on the bed).
-        Only removes material, so clearances can only grow."""
+        """Chamfer the edges of a piece's top outline (CHAMFER) and bottom outline
+        (BED_CHAMFER, smaller: thin strokes keep their grip on the bed). Only
+        removes material, so clearances can only grow.
+
+        Outline edges are picked by where they lie (flat in the z = min or z = max
+        plane), not by grouping edge centres, so any edge type in those planes is
+        caught. Horizontal edges at intermediate heights (tongue/prong tops, barbs,
+        windows) sit inside other pieces when worn and are deliberately left sharp."""
         s = part.solid()
-        for level, size in ((-1, self.CHAMFER), (0, self.BED_CHAMFER)):
-            edges = s.edges().filter_by(GeomType.LINE).group_by(Axis.Z)[level]
+        for top, size in ((True, self.CHAMFER), (False, self.BED_CHAMFER)):
+            bb, tol = s.bounding_box(), 1e-4
+            z = bb.max.Z if top else bb.min.Z
+            edges = [e for e in s.edges() for eb in [e.bounding_box()]
+                     if eb.size.Z < tol and abs(eb.min.Z - z) < tol]
             # a knuckle meets top and bottom at an obtuse angle: nothing to soften,
             # and a chamfer there leaves a near-flat lip on the first layer
             round_ = [e for f in s.faces() if f.geom_type == GeomType.CYLINDER
@@ -221,12 +228,19 @@ class Chain:
                             + self.middle_knuckle(x0)).clean())
 
     def build(self):
-        """Flat chain: clasp start piece, links, clasp end piece, along +x."""
+        """Flat chain: clasp start piece, links, clasp end piece, along +x.
+
+        Built once per chain and cached (a new list each call; transforms such
+        as Pos() * piece return new shapes, so callers cannot alter the cache)."""
+        return list(self._pieces)
+
+    @cached_property
+    def _pieces(self):
         pieces = [self.clasp.start(-2 * self.D)]
         pieces += [self.link(i * self.PITCH, mirror=self.MIRROR_ODD and i % 2 == 1)
                    for i in range(self.LINKS)]
         pieces.append(self.clasp.end(self.LINKS * self.PITCH))
-        return pieces
+        return tuple(pieces)
 
     # ------------------------------------------------------------ report
 

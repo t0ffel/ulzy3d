@@ -197,12 +197,7 @@ def one_layer_gaps(b, pieces):
     for phase in PHASES:
         zs = layer_zs(b, phase)
         per_piece = [[layer_slice(p, z) for p in pieces] for z in zs]
-        union = []
-        for row in per_piece:
-            s = row[0]
-            for q in row[1:]:
-                s = s + q
-            union.append(s)
+        union = [row[0].fuse(*row[1:]) for row in per_piece]  # one boolean per layer
         for k in range(len(zs) - 2):
             for i in range(len(pieces)):
                 for j in (i - 1, i + 1):
