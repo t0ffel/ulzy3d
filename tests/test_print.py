@@ -1,6 +1,8 @@
 """Printability without a printer: overhangs and bridges of the flat-printed pieces."""
+import math
+
 import pytest
-from build123d import Box, Pos, Rot
+from build123d import Box, Cylinder, Pos, Rot
 
 from buryad.bracelets import BRACELETS
 from buryad.printcheck import overhangs
@@ -71,7 +73,27 @@ def test_flags_long_bridge():
     assert problems(overhangs(arch, LAYER))
 
 
+def wedge(deg):
+    """Block whose +x side overhangs outward, deg from vertical."""
+    return box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, deg, 0) * Box(12, 20, 30)
+
+
+def test_slope_is_measured_from_vertical():
+    for deg in (30, 60):
+        assert spans(overhangs(wedge(deg), LAYER), "slope") == [pytest.approx(deg)]
+
+
 def test_flags_shallow_slope():
-    wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 30, 0) * Box(12, 20, 30)
-    found = overhangs(wedge, LAYER)
-    assert problems(found), [str(o) for o in found]
+    assert problems(overhangs(wedge(60), LAYER))
+    assert not problems(overhangs(wedge(30), LAYER))
+
+
+def test_trimmed_knuckle_is_a_slope_not_a_pin():
+    """A horizontal cylinder cut off by the bed is judged by its steepest printed
+    point; its true bottom in the air makes it a pin."""
+    knuckle = Pos(0, 0, 1.8) * Rot(90, 0, 0) * Cylinder(2.35, 5) & box(-3, 3, -3, 3, 0, 3.6)
+    found = overhangs(knuckle, LAYER)
+    assert {o.kind for o in found} == {"slope"}  # one face each side of the seam
+    assert max(o.span for o in found) == pytest.approx(math.degrees(math.asin(1.6 / 2.35)))
+    rod = Pos(0, 0, 3) * Rot(90, 0, 0) * Cylinder(1, 5)
+    assert [o.kind for o in overhangs(rod, LAYER)] == ["pin"]

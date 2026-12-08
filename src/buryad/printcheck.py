@@ -5,9 +5,11 @@ layer is classified:
 
   bridge     -- horizontal face held by walls on opposite sides; span = wall to wall
   cantilever -- horizontal face held on one side only; span = reach from the wall
-  pin        -- convex horizontal cylinder in the air (a hinge pin); span = its length
+  pin        -- convex horizontal cylinder whose bottom is in the air (a hinge pin);
+                span = its length
   hole       -- concave horizontal cylinder (roof of a horizontal hole); span = radius
-  slope      -- flat face sloping down; span = angle from vertical in degrees
+  slope      -- flat face sloping down, or a convex horizontal cylinder cut off above
+                its bottom (a trimmed knuckle); span = worst angle from vertical, deg
   other      -- anything else looking down (spline, sphere, ...): always suspect
 
 A face is held at a point of its outline where the neighbouring face goes on
@@ -106,6 +108,12 @@ def _min_nz(face):
                for u in np.linspace(0.05, 0.95, 7) for v in np.linspace(0.05, 0.95, 7))
 
 
+def _from_vertical(down):
+    """Angle from vertical (deg) of a surface whose normal points down by `down`
+    (= -normal.Z): 0 = vertical wall, 90 = flat ceiling."""
+    return math.degrees(math.asin(min(1.0, down)))
+
+
 def overhangs(piece, layer=0.2):
     """All downward-looking faces of a flat-printed piece above its first layer."""
     found = []
@@ -122,15 +130,20 @@ def overhangs(piece, layer=0.2):
                 what, span = _flat_span(piece, f, bb.min.Z)
                 found.append(Overhang(what, bb.min.Z, span, f))
             else:
-                found.append(Overhang("slope", bb.min.Z, math.degrees(math.acos(-nz)), f))
+                found.append(Overhang("slope", bb.min.Z, _from_vertical(-nz), f))
         elif kind == GeomType.CYLINDER:
             direction, convex = _cylinder(f)
             if abs(direction.Z) > 1 - 1e-6:
                 continue  # vertical walls
             if convex:
-                if bb.min.Z <= layer + 1e-6:
-                    continue  # its underside rests on the bed (trimmed knuckle)
-                found.append(Overhang("pin", bb.min.Z, max(bb.size.X, bb.size.Y), f))
+                zc, r = f.axis_of_rotation.position.Z, f.radius
+                if bb.min.Z > zc - r + 1e-3:
+                    # cut off above its bottom: steepest where it is lowest (and printed)
+                    z = max(bb.min.Z, layer)
+                    if z < zc:
+                        found.append(Overhang("slope", bb.min.Z, _from_vertical((zc - z) / r), f))
+                elif bb.min.Z > layer + 1e-6:
+                    found.append(Overhang("pin", bb.min.Z, max(bb.size.X, bb.size.Y), f))
             else:
                 found.append(Overhang("hole", bb.min.Z, f.radius, f))
         elif _min_nz(f) < -0.1:
