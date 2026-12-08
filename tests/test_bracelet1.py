@@ -85,6 +85,17 @@ def test_closed_length_fits_a_wrist():
     assert WRIST_RANGE[0] <= b.closed_length() <= WRIST_RANGE[1]
 
 
+def test_sized_for_wrist():
+    """Worn ring (flat links -> polygon) leaves EASE around a WRIST-sized circle."""
+    slack = b.inner_fit(b.closed_length()) - b.WRIST
+    assert slack == pytest.approx(b.EASE, abs=1.0)
+    assert 8 <= slack <= 25, "too tight to slip on, or loose enough to fall off"
+
+
+def test_ring_perimeter_roundtrip():
+    assert b.inner_fit(b.ring_perimeter(170.0)) == pytest.approx(170.0)
+
+
 # ------------------------------------------------------------ geometry tests
 
 @pytest.fixture(scope="module")

@@ -20,6 +20,8 @@ Usage: uv run python bracelet1.py [--no-show] [--out STEM]
        -> bracelet1.stl, bracelet1.step, shown in OCP CAD Viewer
 Tests: uv run pytest
 """
+import math
+
 from ocp_vscode import show
 from build123d import (
     Box, Compound, Cylinder, Polygon, Pos, Rot, export_step, export_stl, extrude,
@@ -38,8 +40,10 @@ MOTIF = [
 ]
 SECTION = [row + row[0] for row in MOTIF]
 
+# sizing: MODULE (and so link length) is derived from these, see below
+WRIST = 170.0          # mm, wrist circumference (average adult woman ~150-170)
+EASE = 12.0            # mm, slack: largest circle fitting inside the worn ring minus WRIST
 LINKS = 6              # ornament links; clasp (box + tongue) adds about one more
-MODULE = 1.7           # mm, grid cell size (stroke and gap width)
 T = 3.0                # mm, thickness of everything
 
 # hinge (axis at mid-thickness; knuckles trimmed flush to z = 0..T)
@@ -65,10 +69,29 @@ WIN_Z = (0.4, CAV_TOP) # mm, window z-range in the side walls
 
 NROWS = len(SECTION)
 NCOLS = len(SECTION[0])
+D = KNUCKLE_R + EDGE_GAP             # piece edge -> hinge axis
+SEGMENTS = LINKS + 1                 # rigid pieces around the wrist (clasp ~ one link)
+
+
+def ring_perimeter(inner_fit):
+    """Hinge-axis perimeter of a SEGMENTS-gon whose inner faces touch a circle of
+    circumference inner_fit (the links are flat, so the worn ring is a polygon)."""
+    apothem = inner_fit / (2 * math.pi) + T / 2
+    return 2 * SEGMENTS * apothem * math.tan(math.pi / SEGMENTS)
+
+
+def inner_fit(perimeter):
+    """Inverse of ring_perimeter: circumference of the largest circle inside the ring."""
+    apothem = perimeter / (2 * SEGMENTS * math.tan(math.pi / SEGMENTS))
+    return 2 * math.pi * (apothem - T / 2)
+
+
+# closed length = LINKS * (NCOLS * MODULE + 2D) + 4D + NECK + BOX_LEN; solve for MODULE
+MODULE = round((ring_perimeter(WRIST + EASE) - LINKS * 2 * D - 4 * D - NECK - BOX_LEN)
+               / (LINKS * NCOLS), 2)  # mm, grid cell size (stroke and gap width)
 L = NCOLS * MODULE                   # link length (chain direction, x)
 W = NROWS * MODULE                   # link width (y)
 YC = W / 2
-D = KNUCKLE_R + EDGE_GAP             # piece edge -> hinge axis
 PITCH = L + 2 * D
 ZC = T / 2                           # hinge axis height
 SEG = (W - 2 * AXIAL_GAP) / 3        # knuckle segment length
@@ -220,7 +243,8 @@ def main(argv=None):
     export_stl(chain, f"{args.out}.stl", tolerance=0.01, angular_tolerance=0.1)
     export_step(chain, f"{args.out}.step")
     print(f"{len(pieces)} pieces ({LINKS} links + box + tongue), "
-          f"link {L:.1f} x {W:.1f} mm, closed length {closed_length():.0f} mm")
+          f"link {L:.1f} x {W:.1f} mm, closed length {closed_length():.0f} mm, "
+          f"fits wrist {WRIST:.0f} mm with {inner_fit(closed_length()) - WRIST:.0f} mm ease")
     if not args.no_show:
         names = ["box"] + [f"link{i}" for i in range(LINKS)] + ["tongue"]
         colors = (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2] for i in range(LINKS)]
