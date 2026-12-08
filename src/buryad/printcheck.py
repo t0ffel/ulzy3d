@@ -1,13 +1,15 @@
 """Printability without a printer: find the overhangs of a piece printed flat.
 
-Every face that looks down (outward normal below horizontal) above the first
-layer is classified:
+Every face that looks down (outward normal below horizontal) and reaches above
+the first layer is classified:
 
   bridge     -- horizontal face held by walls on opposite sides; span = wall to wall
   cantilever -- horizontal face held on one side only; span = reach from the wall
-  pin        -- convex horizontal cylinder in the air (a hinge pin); span = its length
+  pin        -- convex horizontal cylinder wholly above the bed (a hinge pin);
+                span = its length
   hole       -- concave horizontal cylinder (roof of a horizontal hole); span = radius
-  slope      -- flat face sloping down; span = angle from vertical in degrees
+  slope      -- face sloping down (flat, or a cylinder rising from the bed);
+                span = steepest angle from vertical in degrees
   other      -- anything else looking down (spline, sphere, ...): always suspect
 
 A face is held at a point of its outline where the neighbouring face goes on
@@ -91,13 +93,18 @@ def _flat_span(piece, face, z):
 
 
 def _cylinder(face):
-    """(axis direction, is_convex) of a cylindrical face."""
+    """(axis, is_convex) of a cylindrical face; axis.position lies on the axis."""
     axis = face.axis_of_rotation
     p = face.position_at(0.5, 0.5)
     n = face.normal_at(p)
     radial = p - axis.position
     radial -= axis.direction * radial.dot(axis.direction)
-    return axis.direction, n.dot(radial) > 0
+    return axis, n.dot(radial) > 0
+
+
+def _from_vertical(nz):
+    """Overhang angle (deg from vertical) of a surface whose normal has this Z."""
+    return math.degrees(math.asin(min(1.0, -nz)))
 
 
 def _min_nz(face):
@@ -107,12 +114,14 @@ def _min_nz(face):
 
 
 def overhangs(piece, layer=0.2):
-    """All downward-looking faces of a flat-printed piece above its first layer."""
+    """All downward-looking faces of a flat-printed piece above its first layer
+    (sliced at layer centres, so faces below 1.5 x layer never print as overhangs)."""
     found = []
+    z2 = 1.5 * layer  # slicers cut at layer centres: below z2 everything is first layer
     for f in piece.faces():
         bb = f.bounding_box()
-        if bb.max.Z <= layer + 1e-6:
-            continue  # printed on the bed
+        if bb.max.Z <= z2 + 1e-6:
+            continue  # printed as part of the first layer, on the bed
         kind = f.geom_type
         if kind == GeomType.PLANE:
             nz = f.normal_at().Z
@@ -122,15 +131,20 @@ def overhangs(piece, layer=0.2):
                 what, span = _flat_span(piece, f, bb.min.Z)
                 found.append(Overhang(what, bb.min.Z, span, f))
             else:
-                found.append(Overhang("slope", bb.min.Z, math.degrees(math.acos(-nz)), f))
+                found.append(Overhang("slope", bb.min.Z, _from_vertical(nz), f))
         elif kind == GeomType.CYLINDER:
-            direction, convex = _cylinder(f)
-            if abs(direction.Z) > 1 - 1e-6:
+            axis, convex = _cylinder(f)
+            if abs(axis.direction.Z) > 1 - 1e-6:
                 continue  # vertical walls
             if convex:
-                if bb.min.Z <= layer + 1e-6:
-                    continue  # its underside rests on the bed (trimmed knuckle)
-                found.append(Overhang("pin", bb.min.Z, max(bb.size.X, bb.size.Y), f))
+                if axis.position.Z - f.radius > layer + 1e-6:  # whole underside in the air
+                    found.append(Overhang("pin", bb.min.Z, max(bb.size.X, bb.size.Y), f))
+                    continue
+                # trimmed by the bed (knuckle): grows up from it, steepest at its lowest
+                # point that is sliced above the first layer
+                nz = (max(bb.min.Z, z2) - axis.position.Z) / f.radius
+                if nz < 0:
+                    found.append(Overhang("slope", bb.min.Z, _from_vertical(nz), f))
             else:
                 found.append(Overhang("hole", bb.min.Z, f.radius, f))
         elif _min_nz(f) < -0.1:

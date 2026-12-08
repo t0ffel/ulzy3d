@@ -72,6 +72,12 @@ def test_flags_long_bridge():
 
 
 def test_flags_shallow_slope():
-    wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 30, 0) * Box(12, 20, 30)
+    wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 60, 0) * Box(12, 20, 30)
     found = overhangs(wedge, LAYER)
-    assert problems(found), [str(o) for o in found]
+    assert spans(found, "slope") == [pytest.approx(60.0)], [str(o) for o in found]
+    assert problems(found)
+
+
+def test_accepts_45_degree_slope():
+    wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 45, 0) * Box(12, 20, 30)
+    assert not problems(overhangs(wedge, LAYER))
