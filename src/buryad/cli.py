@@ -4,6 +4,8 @@
   buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, bracelets side by side
                                         (default: all, build/bracelets_p2s.3mf)
   buryad export [NAME...] [--dir DIR]   STL + STEP per bracelet (default: all, build/)
+  buryad soyombo [--out PATH]           Soyombo twist fidget, one P2S-ready 3MF
+                                        (default: build/soyombo.3mf)
   buryad show [NAME...]                 OCP CAD Viewer, side by side (default: all)
 """
 import argparse
@@ -33,6 +35,17 @@ def cmd_plate(args):
         x, y, z = size(shape)
         print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm")
     print(f"{args.out}: {len(placed)} object(s), centred on P2S plate")
+
+
+def cmd_soyombo(args):
+    from .plate import BED_X, BED_Y
+    from .soyombo import wedges, write_3mf
+
+    parts = wedges()
+    write_3mf(parts, args.out)
+    size = Path(args.out).stat().st_size / 1e6
+    print(f"{args.out}: {len(parts)} wedges, {size:.1f} MB, centred on "
+          f"{BED_X:.0f} x {BED_Y:.0f} P2S plate")
 
 
 def cmd_export(args):
@@ -77,6 +90,10 @@ def main(argv=None):
     p.add_argument("names", nargs="*", help="bracelets (default: all)")
     p.add_argument("--out", default="build/bracelets_p2s.3mf", help="output .3mf")
     p.set_defaults(func=cmd_plate)
+
+    p = sub.add_parser("soyombo", help="Soyombo twist fidget as a P2S-ready 3MF")
+    p.add_argument("--out", default="build/soyombo.3mf", help="output .3mf")
+    p.set_defaults(func=cmd_soyombo)
 
     p = sub.add_parser("export", help="STL + STEP per bracelet")
     p.add_argument("names", nargs="*", help="bracelets (default: all)")

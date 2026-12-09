@@ -1,3 +1,6 @@
+import re, zipfile
+from buryad.cli import main
+from buryad.plate import BED_X, BED_Y
 import numpy as np
 from buryad import soyombo as s
 from printing import MIN_BED_CONTACT, MIN_XY_WALL
@@ -79,3 +82,14 @@ def test_tongue_blocks_radial_slide():
     u, n = _seam_axes()
     s0, s1 = s.wedge_section(0), s.wedge_section(1)
     assert (s0.translate(tuple(u)) ^ s1).area() > 0.5  # 1 mm along the seam: head hits pocket
+
+
+def test_3mf_one_object_on_bed(tmp_path):
+    out = tmp_path / "nested" / "soyombo.3mf"
+    main(["soyombo", "--out", str(out)])
+    with zipfile.ZipFile(out) as z:
+        xml = z.read("3D/3dmodel.model").decode()
+    assert xml.count("<object ") == 1 and xml.count("<item ") == 1
+    v = np.array(re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', xml), float)
+    assert abs(v[:, 2].min()) < 1e-6
+    assert np.allclose((v[:, :2].min(0) + v[:, :2].max(0)) / 2, (BED_X / 2, BED_Y / 2), atol=0.1)

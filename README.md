@@ -4,6 +4,7 @@
 
 ```
 make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
+make soyombo    # build/soyombo.3mf: Soyombo twist fidget
 make export     # build/<name>.stl + .step per bracelet
 make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one)
 make test
@@ -25,6 +26,7 @@ src/buryad/
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              P2S plate layout + 3MF export
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
+  soyombo.py            Soyombo twist fidget (manifold3d) + 3MF writer
   cli.py                `buryad` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD

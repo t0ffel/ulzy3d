@@ -1,9 +1,13 @@
 """Soyombo (flame / sun / moon) print-in-place twist fidget: 12 jointed spiral wedges
 clipped by a revolved outer body."""
+import zipfile
 from functools import cache
+from pathlib import Path
 
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold
+
+from .plate import BED_X, BED_Y
 
 HEIGHT = 56.0       # mm, overall height
 N_WEDGES = 12
@@ -150,3 +154,42 @@ def wedges() -> list[Manifold]:
     return [Manifold.extrude(wedge_section(k), HEIGHT, n_divisions=int(HEIGHT * 2),
                              twist_degrees=HEIGHT * TWIST_RATE) ^ b
             for k in range(N_WEDGES)]
+
+
+_CONTENT_TYPES = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                  '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+                  '</Types>')
+_RELS = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+         '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
+         'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+
+
+def write_3mf(parts: list[Manifold], path: str | Path, name: str = "soyombo") -> None:
+    """One 3MF object holding all parts as disjoint shells, z-min 0, XY-centred on the bed."""
+    verts, tris, off = [], [], 0
+    for m in parts:
+        mesh = m.to_mesh()
+        verts.append(np.asarray(mesh.vert_properties[:, :3], float))
+        tris.append(np.asarray(mesh.tri_verts, np.int64) + off)
+        off += len(verts[-1])
+    v, t = np.vstack(verts), np.vstack(tris)
+    lo, hi = v.min(0), v.max(0)
+    v = v - [(lo[0] + hi[0]) / 2 - BED_X / 2, (lo[1] + hi[1]) / 2 - BED_Y / 2, lo[2]]
+    vx = "\n".join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in v)
+    tx = "\n".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in t)
+    model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+             '<model unit="millimeter" xml:lang="en-US" '
+             'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+             f'<metadata name="Title">{name}</metadata><resources>'
+             f'<object id="1" name="{name}" type="model"><mesh><vertices>\n{vx}\n</vertices>'
+             f'<triangles>\n{tx}\n</triangles></mesh></object></resources>'
+             '<build><item objectid="1"/></build></model>')
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", _CONTENT_TYPES)
+        z.writestr("_rels/.rels", _RELS)
+        z.writestr("3D/3dmodel.model", model)
