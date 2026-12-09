@@ -1,12 +1,13 @@
 """Soyombo (flame / sun / moon) print-in-place twist fidget: 12 jointed spiral wedges
-clipped by a revolved outer body."""
+clipped by a revolved outer body, built on `ScrewSlideJoint`."""
 import zipfile
-from functools import cache
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold
+from manifold3d import CrossSection, Manifold
 
+from .joints import ScrewSlideJoint
 from .plate import BED_X, BED_Y
 
 HEIGHT = 56.0       # mm, overall height
@@ -22,7 +23,24 @@ HEAD_W, HEAD_L = 3.6, 1.6   # mm, head width x length before shrink: shoulder, t
 HEAD_S = 0.8        # mm, square shoulder at the head's base: sharp barbs would round off
 SEGMENTS = 128      # segments per full circle
 MAX_EDGE = 1.0      # mm, longest section edge: long edges sag between twisted slices
-SEAM_R0 = JOINT_R + HEAD_W / 2 + GAP  # mm, joint's outer edge; plain seams widen past it
+
+JOINT = ScrewSlideJoint(
+    height=HEIGHT,
+    n_wedges=N_WEDGES,
+    twist_rate=TWIST_RATE,
+    hole_r=HOLE_R,
+    sector_r=SECTOR_R,
+    gap=GAP,
+    joint_r=JOINT_R,
+    neck_w=NECK_W,
+    neck_l=NECK_L,
+    head_w=HEAD_W,
+    head_l=HEAD_L,
+    head_s=HEAD_S,
+    segments=SEGMENTS,
+    max_edge=MAX_EDGE,
+)
+SEAM_R0 = JOINT.seam_r0
 
 # (r, z) control points: moon bowl, rim, groove, sun, flame.
 PROFILE = [(14, 0), (17.5, 4), (21.5, 10), (23.5, 16), (24, 20),   # moon bowl -> rim
@@ -52,108 +70,98 @@ def _catmull_rom(pts: np.ndarray, per_seg: int = 64, alpha: float = 0.5) -> np.n
     return np.vstack(out)
 
 
+class TwistFidget:
+    """Revolved silhouette sliced into interlocking spiral wedges by a `ScrewSlideJoint`."""
+
+    def __init__(self, name: str, profile_spec, joint: ScrewSlideJoint,
+                 revolve_segments: int = 128):
+        self.name = name
+        if callable(profile_spec):
+            self.PROFILE = None
+            self._profile_fn = profile_spec
+        else:
+            self.PROFILE = list(profile_spec)
+            self._profile_fn = None
+        self.joint = joint
+        self.revolve_segments = revolve_segments
+
+    @property
+    def HEIGHT(self) -> float:
+        return self.joint.height
+
+    def profile(self, n: int = 200) -> np.ndarray:
+        """(r, z) outline resampled to ~n points by arc length."""
+        if self._profile_fn is not None:
+            return self._profile_fn(n)
+        curve = _catmull_rom(np.array(self.PROFILE, dtype=float))
+        seg = np.linalg.norm(np.diff(curve, axis=0), axis=1)
+        u = np.concatenate([[0.0], np.cumsum(seg)])
+        s = np.linspace(0.0, u[-1], n)
+        pts = np.column_stack([np.interp(s, u, curve[:, 0]), np.interp(s, u, curve[:, 1])])
+        pts[0], pts[-1] = curve[0], curve[-1]
+        pts[:, 0] = np.maximum(pts[:, 0], 0.0)
+        return pts
+
+    @cached_property
+    def _body(self) -> Manifold:
+        outline = self.profile()
+        poly = np.vstack([[0.0, 0.0], outline, [0.0, self.HEIGHT]])
+        return Manifold.revolve(CrossSection([poly]), self.revolve_segments)
+
+    def body(self) -> Manifold:
+        """The profile revolved about z (solid, includes the axis)."""
+        return self._body
+
+    def wedge_section(self, k: int) -> CrossSection:
+        return self.joint.wedge_section(k)
+
+    def screw(self, m: Manifold, dz: float) -> Manifold:
+        return self.joint.screw(m, dz)
+
+    @cached_property
+    def _wedges(self) -> tuple[Manifold, ...]:
+        return tuple(self.joint.build_wedges(self._body))
+
+    def wedges(self) -> list[Manifold]:
+        """The interlocking wedges: each section twisted up the full height, clipped by body()."""
+        return list(self._wedges)
+
+    def joints(self):
+        """Bound ScrewSlideJoint carrying built-in 2D/3D verification contracts."""
+        return [
+            self.joint.bind(
+                name=f"{self.name}/spiral_dovetails",
+                resolve=lambda: ((self._wedges,), {}),
+            )
+        ]
+
+
+SOYOMBO = TwistFidget("soyombo", PROFILE, JOINT, revolve_segments=SEGMENTS)
+FIDGETS = {"soyombo": SOYOMBO}
+
+
 def profile(n: int = 200) -> np.ndarray:
-    """Smooth (r, z) outline through PROFILE, resampled to n points by arc length."""
-    curve = _catmull_rom(np.array(PROFILE, dtype=float))
-    seg = np.linalg.norm(np.diff(curve, axis=0), axis=1)
-    u = np.concatenate([[0.0], np.cumsum(seg)])
-    s = np.linspace(0.0, u[-1], n)
-    pts = np.column_stack([np.interp(s, u, curve[:, 0]), np.interp(s, u, curve[:, 1])])
-    pts[0], pts[-1] = curve[0], curve[-1]
-    pts[:, 0] = np.maximum(pts[:, 0], 0.0)
-    return pts
+    return SOYOMBO.profile(n)
 
 
 def body() -> Manifold:
-    """The profile revolved about z (solid, includes the axis)."""
-    outline = profile()
-    poly = np.vstack([[0.0, 0.0], outline, [0.0, HEIGHT]])
-    return Manifold.revolve(CrossSection([poly]), 128)
-
-
-def _sector(k: int) -> np.ndarray:
-    """Annular sector HOLE_R..SECTOR_R spanning angles [k, k+1] * 360/N_WEDGES."""
-    step = 360 / N_WEDGES
-    a = np.radians(np.linspace(k * step, (k + 1) * step, int(np.ceil(SEGMENTS / N_WEDGES)) + 1))
-    ring = np.column_stack([np.cos(a), np.sin(a)])
-    return np.vstack([SECTOR_R * ring, HOLE_R * ring[::-1]])
-
-
-def _tongue(k: int) -> CrossSection:
-    """Arrowhead tongue on sector k's leading seam, protruding into sector k+1."""
-    a = np.radians((k + 1) * 360 / N_WEDGES)
-    u = np.array([np.cos(a), np.sin(a)])     # along the seam
-    n = np.array([-np.sin(a), np.cos(a)])    # across it, into sector k+1
-
-    def poly(pts):
-        return np.array([JOINT_R * u + du * u + dn * n for du, dn in pts])
-
-    neck = poly([(-NECK_W / 2, -0.5), (NECK_W / 2, -0.5),       # starts inside sector k
-                 (NECK_W / 2, NECK_L), (-NECK_W / 2, NECK_L)])
-    w, s = HEAD_W / 2, NECK_L + HEAD_S
-    head = poly([(-w, NECK_L), (w, NECK_L), (w, s), (0, NECK_L + HEAD_L), (-w, s)])
-    return CrossSection([neck, head])
-
-
-def _refine(sec: CrossSection, max_len: float) -> CrossSection:
-    """Split every edge longer than max_len (collinear points are kept)."""
-    polys = []
-    for p in sec.to_polygons():
-        out = []
-        for a, b in zip(p, np.roll(p, -1, axis=0)):
-            m = int(np.ceil(np.linalg.norm(b - a) / max_len))
-            out.append(a + (b - a) * (np.arange(m) / m)[:, None])
-        polys.append(np.vstack(out))
-    return CrossSection(polys)
-
-
-def _tilt(r: float | np.ndarray) -> float | np.ndarray:
-    """1 / cos of a radial seam's tilt from vertical at radius r: a twisted seam leans by
-    atan(r * twist), so a horizontal gap g is only g / _tilt(r) across."""
-    return np.sqrt(1 + (r * np.radians(TWIST_RATE)) ** 2)
-
-
-def _seam(deg: float) -> CrossSection:
-    """Strip along the radial seam at angle deg beyond SEAM_R0 whose half-width
-    GAP/2 * _tilt(r) keeps the twisted seam's true (normal) gap at GAP out to the rim.
-
-    It starts at the shrink width used inside SEAM_R0, so the seam has no step; inside
-    SEAM_R0 the tongue crosses the seam, so the strip can't run there.
-    """
-    a = np.radians(deg)
-    u, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
-    r = np.linspace(SEAM_R0, SECTOR_R + 1, 64)[:, None]
-    h = GAP / 2 * _tilt(r)
-    return CrossSection(np.vstack([r * u - h * n, (r * u + h * n)[::-1]]))  # CCW
+    return SOYOMBO.body()
 
 
 def wedge_section(k: int) -> CrossSection:
-    """Wedge k's 2D section: cell of an exact partition, shrunk all round by
-    GAP/2 * _tilt(SEAM_R0) so every gap inside the joint's outer edge is >= GAP in 3D,
-    and the plain radial seams beyond it by more, see _seam.
-
-    Edges are split to MAX_EDGE: a twisted extrusion triangulates each edge's band between
-    slices, and a long radial edge bulges ~ length * slice_twist / 4 into the gap.
-    """
-    step = 360 / N_WEDGES
-    cell = (CrossSection(_sector(k)) + _tongue(k)) - _tongue((k - 1) % N_WEDGES)
-    sec = cell.offset(-GAP / 2 * _tilt(SEAM_R0), JoinType.Round, quality=SEGMENTS)
-    sec = sec - _seam(k * step) - _seam((k + 1) * step)
-    return _refine(sec, MAX_EDGE)
+    return SOYOMBO.wedge_section(k)
 
 
 def screw(m: Manifold, dz: float) -> Manifold:
-    """Screw motion along the wedges' spiral: dz up, dz * TWIST_RATE degrees about z."""
-    return m.translate((0, 0, dz)).rotate((0, 0, dz * TWIST_RATE))
+    return SOYOMBO.screw(m, dz)
 
 
-@cache
 def wedges() -> list[Manifold]:
-    """The 12 wedges: each section twisted up the full height, clipped by body()."""
-    b = body()
-    return [Manifold.extrude(wedge_section(k), HEIGHT, n_divisions=int(HEIGHT * 2),
-                             twist_degrees=HEIGHT * TWIST_RATE) ^ b
-            for k in range(N_WEDGES)]
+    return SOYOMBO.wedges()
+
+
+def joints():
+    return SOYOMBO.joints()
 
 
 _CONTENT_TYPES = ('<?xml version="1.0" encoding="UTF-8"?>\n'

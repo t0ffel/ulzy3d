@@ -1,0 +1,354 @@
+"""Verification contracts for composable joint primitives and automatic catalogue testing.
+
+Every registered assembly in `buryad.catalogue()` (bracelets and fidgets) exposes its
+mechanical joints via `.joints()`. Adding a new jewelry piece or fidget automatically
+runs all closed-form invariants and 3D/2D motion-trajectory simulations here.
+"""
+from dataclasses import replace
+
+import pytest
+from build123d import Cylinder, Pos
+
+from buryad.joints import (
+    DEFAULT_LIMITS,
+    CantileverSnap,
+    DiamondDetent,
+    RampBarb,
+    RevoluteHinge,
+    ScrewSlideJoint,
+    TBarJoint,
+    box,
+    cantilever_strain,
+    max_cantilever_deflection,
+    verify_all,
+)
+from buryad.soyombo import TwistFidget
+
+
+# ========================================== Automatic Catalogue Verification
+
+
+def test_every_catalogue_assembly_declares_joints(assembly):
+    joints = list(assembly.joints())
+    assert joints, f"{assembly} declared no joints"
+
+
+def test_catalogue_joint_invariants(bound_joint):
+    bound_joint.verify_invariants()
+
+
+def test_catalogue_joint_mechanics(bound_joint):
+    bound_joint.verify_mechanics()
+
+
+# =============================== Beam Deflection & Strain Formula Invariants
+
+
+def test_cantilever_beam_formulas_are_reciprocal():
+    width, lever = 1.3, 12.0
+    max_d = max_cantilever_deflection(width, lever, max_strain=0.02)
+    assert cantilever_strain(max_d, width, lever) == pytest.approx(0.02)
+    # Strain scales linearly with deflection & width, inversely with lever^2
+    s0 = cantilever_strain(1.0, width, lever)
+    assert cantilever_strain(2.0, width, lever) == pytest.approx(2 * s0)
+    assert cantilever_strain(1.0, 2 * width, lever) == pytest.approx(2 * s0)
+    assert cantilever_strain(1.0, width, 2 * lever) == pytest.approx(s0 / 4)
+
+
+def test_cantilever_beam_rejects_nonpositive_geometry():
+    with pytest.raises(ValueError):
+        cantilever_strain(1.0, 0.0, 10.0)
+    with pytest.raises(ValueError):
+        cantilever_strain(1.0, 1.3, 0.0)
+    with pytest.raises(ValueError):
+        max_cantilever_deflection(1.3, -5.0)
+
+
+# ====================== New Piece / Fidget Automatic Synthesis Verification
+
+
+class HingedSnapCuff:
+    """Standalone two-piece hinged snap cuff built purely from RevoluteHinge + CantileverSnap,
+    demonstrating that a brand-new jewelry piece gets full mechanical verification via verify_all."""
+    W = 12.0
+    T = 3.6
+    SIDE_WALL = 1.2
+    END_WALL = 1.4
+    FIT = 0.2
+    BOX_L = 20.0
+    CAV_TOP = 2.3
+    NECK = 2.0
+    ROOT = 2.5
+    PRONG_W = 1.25
+    BARB_LEN = 2.4
+    BARB_Z = (1.0, 2.0)
+    WIN_Z = (0.9, 2.3)
+
+    def __init__(self):
+        self.hinge = RevoluteHinge(thickness=self.T)
+        self.cav_l = self.BOX_L - self.END_WALL
+        self.cav_w = self.W - 2 * self.SIDE_WALL
+        self.tongue_w = self.cav_w - 2 * self.FIT
+        self.tongue_t = self.CAV_TOP - self.FIT
+        self.tongue_l = self.cav_l - 0.3
+        self.barb_h = self.FIT + self.SIDE_WALL
+        self.barb_x = self.tongue_l - 0.4 - self.BARB_LEN
+        self.win_x = (self.barb_x - 0.15, self.barb_x + self.BARB_LEN + 0.3)
+        self.barb = RampBarb(
+            height=self.barb_h,
+            length=self.BARB_LEN,
+            z_range=self.BARB_Z,
+            prong_w=self.PRONG_W,
+            fit=self.FIT,
+        )
+        self.snap = CantileverSnap(
+            prong_w=self.PRONG_W,
+            prong_l=self.tongue_l,
+            prong_t=self.tongue_t,
+            outer_w=self.tongue_w,
+            deflection=self.barb_h,
+            lever=self.barb_x - self.ROOT,
+            fit=self.FIT,
+            detent=self.barb,
+        )
+        self.hx = self.BOX_L + self.hinge.d
+        self.tongue_x0 = self.hx + self.hinge.d
+
+    def catch_piece(self):
+        b = box(0, self.BOX_L, 0, self.W, 0, self.T)
+        b -= box(-1, self.cav_l, self.SIDE_WALL, self.W - self.SIDE_WALL, -1, self.CAV_TOP)
+        b -= box(self.win_x[0], self.win_x[1], -1, self.W + 1, *self.WIN_Z)
+        return (b + self.hinge.outer_knuckles(self.BOX_L, self.W)).clean()
+
+    def tongue_piece(self, squeeze: float = 0.0):
+        x0 = self.tongue_x0
+        yc = self.W / 2
+        m = x0 + self.NECK
+        t = box(x0, m, 0, self.W, 0, self.T)
+        t += box(x0, m + self.ROOT, yc - self.tongue_w / 2, yc + self.tongue_w / 2, 0, self.tongue_t)
+        t += self.snap.fork(
+            x0, m, yc, z0=0.0,
+            tooth_fn=lambda side, edge: self.barb.barb(m + self.barb_x, edge, side),
+            squeeze=squeeze,
+        )
+        return (t + self.hinge.middle_knuckle(x0, self.W)).clean()
+
+    def joints(self):
+        catch = self.catch_piece()
+        tongue_0 = self.tongue_piece(0.0)
+        catch_closed = Pos(self.tongue_x0 + self.NECK, 0, 0) * catch
+        return [
+            self.hinge.bind(catch, tongue_0, axis_x=self.hx, max_angle=45.0, name="cuff/hinge"),
+            self.snap.bind(
+                catch_closed,
+                self.tongue_piece,
+                CantileverSnap.linear_trajectory(self.tongue_l + 0.5, step=0.5),
+                release_squeeze=self.barb_h,
+                retain_offsets=[(0.5, 0.0, 0.0), (0.0, 0.0, -0.4), (0.0, 0.0, 0.4)],
+                name="cuff/snap",
+            ),
+        ]
+
+
+def test_new_jewelry_piece_gets_full_simulation_automatically():
+    verify_all(HingedSnapCuff())
+
+
+def test_new_twist_fidget_gets_full_simulation_automatically():
+    bead_joint = ScrewSlideJoint(
+        height=24.0,
+        n_wedges=8,
+        twist_rate=2.0,
+        hole_r=2.0,
+        sector_r=20.0,
+        gap=0.4,
+        joint_r=8.5,
+    )
+    bead = TwistFidget(
+        "twist_bead",
+        [(13.5, 0), (16.5, 6), (17.5, 12), (16.0, 18), (13.5, 24)],
+        bead_joint,
+        revolve_segments=96,
+    )
+    verify_all(bead)
+
+
+# ========================================= Negative Controls: RevoluteHinge
+
+
+def test_revolute_hinge_invariants_catch_bad_parameters():
+    base = RevoluteHinge()
+    assert not base.check_invariants()
+
+    tight_pin = replace(base, pin_r=base.pin_hole_r - 0.20)
+    assert any("radial pin clearance" in e for e in tight_pin.check_invariants())
+
+    thin_skin = replace(base, thickness=2.8)  # zc=1.4 -> skin 0.25 < 0.6
+    assert any("knuckle skin" in e for e in thin_skin.check_invariants())
+
+    small_knuckle = replace(base, knuckle_r=1.9)  # wall 0.75 < 1.2
+    assert any("radial knuckle wall" in e for e in small_knuckle.check_invariants())
+
+    tight_gap = replace(base, edge_gap=0.1, axial_gap=0.1)
+    errs = tight_gap.check_invariants()
+    assert any("edge_gap" in e for e in errs) and any("axial_gap" in e for e in errs)
+
+
+def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():
+    h = RevoluteHinge()
+    w = 12.0
+    left = (box(0, 8, 0, w, 0, h.thickness) + h.outer_knuckles(8, w)).clean()
+    x_right = 8 + 2 * h.d
+    right = (box(x_right, x_right + 8, 0, w, 0, h.thickness) + h.middle_knuckle(x_right, w)).clean()
+    hx = 8 + h.d
+
+    # Valid baseline passes
+    h.verify(left, right, hx, max_angle=45.0)
+
+    # Obstructing tab over the hinge blocks rotation at 30 deg
+    blocked_left = (left + box(8, hx + 0.5, 0, 2.0, h.thickness, h.thickness + 2.0)).clean()
+    right_tall = (right + box(x_right - 0.3, x_right + 4, 0, 2.0, h.thickness, h.thickness + 2.0)).clean()
+    errs = h.check_mechanics(blocked_left, right_tall, hx, max_angle=45.0)
+    assert any("jams" in e for e in errs)
+
+    # Removing the pin breaks X/Z translational capture
+    seg = h.seg(w)
+    pinless_left = (
+        box(0, 8, 0, w, 0, h.thickness)
+        + h.knuckle(hx, 7.9, 0, seg)
+        + h.knuckle(hx, 7.9, w - seg, w)
+    ).clean()
+    errs_no_pin = h.check_mechanics(pinless_left, right, hx, max_angle=30.0)
+    assert any("not captured along +x" in e for e in errs_no_pin)
+
+
+# ========================== Negative Controls: CantileverSnap & Detents
+
+
+def test_cantilever_snap_invariants_catch_overstrain_and_detent_flaws():
+    detent = DiamondDetent(tooth_h=0.8, groove_gap=0.3, length=3.0, fit=0.2, thickness=3.6)
+    good = CantileverSnap(
+        prong_w=1.4, prong_l=11.0, prong_t=3.6, outer_w=9.0,
+        deflection=0.8, lever=9.5, fit=0.2, detent=detent,
+    )
+    assert not good.check_invariants()
+
+    # Short lever arm -> PLA bending strain > 2%
+    stiff = replace(good, lever=5.0)
+    assert any("strain" in e for e in stiff.check_invariants())
+
+    # Slot too narrow for both prongs to deflect inward simultaneously
+    cramped = replace(good, outer_w=4.0)  # slot = 4.0 - 2.8 = 1.2 < 2 * 0.8
+    assert any("slot_width" in e for e in cramped.check_invariants())
+
+    # Diamond groove gap too tight -> normal clearance < MIN_GAP
+    tight_detent = replace(detent, groove_gap=0.15)  # normal_gap = 0.106 < 0.2
+    assert any("normal gap" in e for e in replace(good, detent=tight_detent).check_invariants())
+
+    # Thin vertical lips above/below diamond groove
+    thin_lip_detent = replace(detent, thickness=3.0)  # 1.5 - 1.1 = 0.4 < 0.6
+    assert any("vertical lip" in e for e in replace(good, detent=thin_lip_detent).check_invariants())
+
+    # Shallow ramp barb won't engage past fit
+    bad_barb = RampBarb(height=0.15, length=2.5, z_range=(1.0, 2.0), prong_w=1.3, fit=0.2)
+    assert any("will not catch" in e for e in bad_barb.check_invariants())
+
+
+def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
+    cuff = HingedSnapCuff()
+    catch_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * cuff.catch_piece()
+    traj = CantileverSnap.linear_trajectory(cuff.tongue_l + 0.5, step=1.0)
+
+    # 1. Barbless prongs never flex and fail pull retention
+    x0 = cuff.tongue_x0
+    m = x0 + cuff.NECK
+    yc = cuff.W / 2
+
+    def barbless(sq: float):
+        t = box(x0, m, 0, cuff.W, 0, cuff.T)
+        t += cuff.snap.fork(x0, m, yc, z0=0.0, tooth_fn=None, squeeze=sq)
+        return t.clean()
+
+    errs_noflex = cuff.snap.check_mechanics(catch_closed, barbless, traj)
+    assert any("never deflect" in e for e in errs_noflex)
+    assert any("fails to retain" in e for e in errs_noflex)
+
+    # 2. Catch without side windows keeps prongs permanently squeezed when closed (no latch)
+    windowless = box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
+    windowless -= box(-1, cuff.cav_l, cuff.SIDE_WALL, cuff.W - cuff.SIDE_WALL, -1, cuff.CAV_TOP)
+    windowless_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * windowless
+    errs_nonlatch = cuff.snap.check_mechanics(windowless_closed, cuff.tongue_piece, traj)
+    assert any("fails to latch" in e for e in errs_nonlatch)
+
+    # 3. Solid plug inside cavity jams insertion altogether
+    jammed_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
+    errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj)
+    assert any("jams" in e for e in errs_jam)
+
+
+# =========================================== Negative Controls: TBarJoint
+
+
+def test_tbar_joint_invariants_and_mechanics():
+    j = TBarJoint(thickness=3.6, width=12.0)
+    assert not j.check_invariants()
+
+    ring = j.cut_pocket(box(0, j.pocket_len + 3.0, 0, j.width, 0, j.thickness), 0.0).clean()
+    toggle = (box(-2.0, 0.0, 0, j.width, 0, j.thickness) + j.build_tbar(-2.0, 0.0)).clean()
+    j.verify(ring, toggle, x_mouth_closed=0.0)
+
+    # Invariant failures: thin roof, narrow bearing, tiny window
+    assert any("roof thickness" in e for e in replace(j, roof_z=3.2).check_invariants())
+    assert any("bearing width" in e for e in replace(j, width=7.5).check_invariants())
+    assert any("release window" in e for e in replace(j, lip=4.0).check_invariants())
+
+    # Mechanics failure: floor across underside blocks drop-in insertion
+    blocked_ring = (ring + box(j.end_wall, j.end_wall + 2.0, 0, j.width, 0, 0.4)).clean()
+    assert any("jams" in e for e in j.check_mechanics(blocked_ring, toggle))
+
+    # Mechanics failure: full-width open top lets bar escape upward
+    roofless = (ring - box(-1, j.pocket_len + 1, 0, j.width, j.roof_z - 0.1, j.thickness + 1)).clean()
+    assert any("escapes upward" in e for e in j.check_mechanics(roofless, toggle))
+
+
+# ====================================== Negative Controls: ScrewSlideJoint
+
+
+def test_screw_slide_joint_invariants_catch_bad_dovetail():
+    base = ScrewSlideJoint(height=20.0, n_wedges=8)
+    assert not base.check_invariants()
+
+    # Sub-minimum clearance
+    assert any("min_gap" in e for e in replace(base, gap=0.1).check_invariants())
+
+    # Head no wider than neck -> won't hook slot shoulders
+    unhooked = replace(base, head_w=base.neck_w + 0.1)
+    assert any("no hooking shoulder" in e for e in unhooked.check_invariants())
+
+    # Thin tongue neck -> fails 2D morphological wall check
+    thin_neck = replace(base, neck_w=1.0, head_w=2.8)
+    assert any("morphological survival" in e for e in thin_neck.check_invariants())
+
+
+def test_screw_slide_joint_mechanics_catch_coarse_faceting_and_uncaptured_sectors():
+    # Coarse vertical slicing (2 divisions over 30 mm with 4.5 deg/mm twist -> 67.5 deg/slice)
+    # both shrinks 3D min_gap and binds on off-slice-grid screw motions.
+    coarse = ScrewSlideJoint(
+        height=30.0,
+        n_wedges=8,
+        twist_rate=4.5,
+        sector_r=16.0,
+        slices_per_mm=0.07,
+    )
+    errs = coarse.check_mechanics(coarse.build_wedges())
+    assert any("3D min_gap" in e for e in errs)
+    assert any("screw slide jams" in e for e in errs)
+
+    # Plain sectors with no dovetails fail 3D radial capture
+    plain = ScrewSlideJoint(height=20.0, n_wedges=6, neck_w=0.01, neck_l=0.01,
+                            head_w=0.02, head_l=0.01, head_s=0.005)
+    plain_wedges = [
+        plain.build_wedges()[k]
+        for k in range(plain.n_wedges)
+    ]
+    assert any("not captured radially" in e for e in plain.check_mechanics(plain_wedges))
