@@ -16,6 +16,7 @@ uv run buryad --help
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
 `buryad plate soyombo` writes the twist fidget: prints upright as exported, no supports.
+An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.6 mm.
 
 ## Layout
 
@@ -35,7 +36,7 @@ src/buryad/
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              meshes, P2S plate layout + 3MF writer (any models, mixed)
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
-  soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint)
+  soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint, moon frieze)
   cli.py                `buryad` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD

@@ -254,3 +254,52 @@ def test_three_tongues_peel_off_the_core_to_points():
     for k in range(1, 12):                        # tongues on 0, 4, 8 only; core elsewhere
         top = w[k].bounding_box()[5]
         assert top < s.HEIGHT - 3
+
+
+def _revolved_body():
+    poly = np.vstack([[0.0, 0.0], s.profile(), [0.0, s.HEIGHT]])
+    return Manifold.revolve(CrossSection([poly]), s.SEGMENTS)
+
+
+def test_moon_carries_uulen_khee_frieze():
+    f = s.moon_frieze()
+    assert len(f.decompose()) == 1                     # one unbroken cloud band
+    raised = f - _revolved_body()
+    assert raised.volume() > 100                       # stands proud of the dish
+    bb = np.ravel(raised.bounding_box())
+    assert bb[2] > 1.0                                 # clear of the bed ...
+    assert bb[5] < s.MOON_OUT[-1][1] - 1.5             # ... and below the horn
+    v = np.asarray(raised.to_mesh().vert_properties)[:, :3]
+    assert np.hypot(v[:, 0], v[:, 1]).max() < s.SUN_R  # inside the moon's widest radius
+    assert (s.body() - _revolved_body()).volume() > raised.volume() - 1  # part of the body
+
+
+def test_frieze_repeats_seamlessly_around_the_moon():
+    f = s.moon_frieze()
+    turned = f.rotate((0, 0, 360 / s.FRIEZE_N))
+    assert (f - turned).volume() < 0.02 * f.volume()   # n identical periods, no seam
+    assert (f - f.rotate((0, 0, 180 / s.FRIEZE_N))).volume() > 0.2 * f.volume()  # control
+
+
+def test_frieze_relief_height_and_stroke_width():
+    surf = s.moon_surface()
+    v = np.asarray(s.moon_frieze().to_mesh().vert_properties)[:, :3]
+    h = s.RevolvedSurface(s.profile(), closed_solid=True).project(v).h
+    assert 0.4 < h.max() <= s.FRIEZE_H + 1e-3          # a readable, shallow relief
+    cell = s.frieze_cell()
+    lo, hi = cell.bounds()[1], cell.bounds()[3]
+    scale = surf._s_to_v_and_scale(np.linspace(0, surf.arc_length, 400))
+    lam = scale[1][(scale[0] >= lo) & (scale[0] <= hi)].min()  # narrowest part of the band
+    thinnest = min(min(c.width) if isinstance(c.width, tuple) else c.width
+                   for c in s.uulen_khee(period=surf.u_period / s.FRIEZE_N).children)  # width ~ period
+    assert thinnest * lam >= 0.5                       # curl tips wider than a nozzle
+
+
+def test_frieze_walls_print_on_the_overhanging_dish():
+    assert s.FRIEZE_DROP > 45                          # raise direction steeper than 45 deg
+    d = s.frieze_dir(np.linspace(0, 2 * np.pi, 7))
+    assert np.allclose(np.linalg.norm(d, axis=1), 1)
+    dish = s._spline(s.MOON_OUT)
+    alpha = np.arctan2(np.diff(dish[:, 0]), np.diff(dish[:, 1]))  # lean from vertical
+    normal_rise = np.cos(np.radians(s.FRIEZE_DROP) - alpha)        # d . dish normal
+    assert normal_rise.min() > 0.75                    # raised mostly off the surface
