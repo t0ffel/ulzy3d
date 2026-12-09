@@ -11,30 +11,39 @@ from .joints import ScrewSlideJoint
 from .ornaments import ORNAMENT1
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
-# tip, the moon's floor, a short stem (neck) carrying the sun clear of the moon, and the
-# waist under the flame.
-SUN_R = 21.0                # mm, sun sphere radius = the moon's widest radius (horn tip)
-SUN_C = 24.2                # mm, sun centre height
+# tip, the moon's floor, a short stem carrying the sun clear of the moon, and the waist under
+# the flame. Moon, sun and flame get similar weight, as in the emblem.
+SUN_R = 17.5                # mm, sun sphere radius
+SUN_C = 24.0                # mm, sun centre height
 SUN_CONE = 42.0             # deg from vertical: the sun's underside below the latitude where
                             #   the sphere is this steep becomes a cone down to the stem
-STEM_R, STEM_H = 11.0, 3.0  # mm, stem between moon and sun: radius, height
-NECK_R = 7.0                # mm, waist between sun and flame, on the sun
-MOON_OUT = [(14, 0), (16.6, 3.6), (19.0, 7.4), (20.5, 10.6), (SUN_R, 12.7)]  # dish -> horn
-MOON_IN = [(SUN_R, 12.7), (16.0, 5.6)]      # horn tip -> under the sun (~2 mm clear) ->
-                                            #   the moon's floor at the stem
+STEM_R, STEM_H = 9.0, 2.5   # mm, stem between moon and sun: radius, height
+NECK_R = 6.0                # mm, waist between sun and flame, on the sun
+# Moon: outside a convex arc ~3 mm off the sun's lower half (a circle is <= 45 deg from vertical
+# only down to r = R cos 45, hence the wide base), rising to knife-edge horns wider than the sun
+# that lean in toward it: from the side, a V-notch between horn and sun shows the crescent.
+MOON_R, MOON_C = 23.0, 15.5  # mm, outer arc radius and centre height
+MOON_BASE_R = 17.0          # mm, flat base: bed contact
+HORN = (22.3, 18.2)         # mm, horn tip (r, z), in from the arc's top at HORN_FROM_Z
+HORN_FROM_Z = 17.0
+MOON_IN = [HORN, (19.5, 13.5), (15.5, 9.0), (12.0, 6.3)]  # horn tip -> well under the sun ->
+                                                           #   the moon's floor at the stem
 
-# Flame: a core carrying the main point, and the classic Soyombo three tongues (past, present,
-# future) around it. Each tongue is the core plus a wisp that peels off it: its outer edge
-# swells from the core's belly out to the tip, its inner edge drops straight to a notch on the
-# core. Revolved over SIDE_SPAN wedges (so the twist leaves its slopes alone) and roofed to a
-# single point over the middle one. All of it stays inside r < JOINT_R - HEAD_W / 2 - GAP,
-# where every wedge is a plain sector.
-CORE = [(8.7, 2.1), (9.3, 4.0), (9.1, 5.6), (8.6, 7.5), (7.9, 9.5), (6.5, 13.0),
-        (4.7, 16.5), (3.0, 21.0), (1.6, 25.0), (0, 29.0)]   # (r, dz) above the waist
-SIDE_N = 3                  # tongues, on every 4th wedge (0, 4, 8)
+# Flame: the classic Soyombo three tongues (past, present, future): the main flame, a teardrop
+# core carrying the main point, flanked by two side tongues on opposite sides. All of it fans
+# out of the waist with no separate bulb. Each side tongue swells out of the waist, sweeps up
+# and curls in so its tip leans toward the main point; its inner edge drops to a notch on the
+# core. Revolved over SIDE_SPAN wedges (so the twist leaves its slopes alone) under a curved
+# (parabolic) roof that peaks over the middle wedge: a soft point, not a sawtooth. All of it
+# stays inside r < JOINT_R - HEAD_W / 2 - GAP, where every wedge is a plain sector.
+CORE = [(6.5, 3.0), (6.7, 6.0), (6.4, 9.0), (5.7, 12.0), (4.8, 15.0),   # (r, dz) over the waist:
+        (3.8, 18.0), (2.7, 20.6), (1.5, 23.0), (0.45, 24.8), (0, 25.8)]  # slim teardrop to a point
+SIDE_N = 2                  # side tongues, on opposite wedges: with the main flame, three
 SIDE_SPAN = 3               # wedges each tongue spans: bold, centred on its own wedge
-TONGUE = (20.0, 10.4, 11.0, 0.8)  # (tip dz, tip r, notch dz, belly lean); notch on the core
-TONGUE_ROOF = 2.0           # mm of drop per mm off the tongue's mid-plane: one point
+TONGUE_OUT = [(7.4, 3.0), (8.6, 6.5), (9.15, 10.0), (9.0, 13.5), (8.2, 16.5),
+              (6.8, 19.5)]  # (r, dz) outer edge: swell, sweep up, curl in to the tip
+TONGUE_NOTCH = 8.0          # mm above the waist where the inner edge meets the core
+TONGUE_ROOF = 0.32          # 1/mm: roof drop = TONGUE_ROOF * (mm off the mid-plane)^2
 
 
 # Main flame tip: past the central hole the 12 wedge slivers end in a ring, so the point
@@ -47,7 +56,7 @@ TIP_SLOPE = 1.2             # corbel rise per mm across the hole (> 1: steeper t
 # raised relief, just above its equator: there the sphere faces up, so the relief's top
 # and its chamfered lower walls print without supports.
 SUN_BAND = ORNAMENT1        # '#' raised; rows top -> bottom
-SUN_BAND_N = 8              # periods around the sun
+SUN_BAND_N = 6              # periods around the sun (fewer on a smaller sun: strokes >= MIN_XY_WALL)
 SUN_BAND_LAT = 4.0          # deg, latitude of the band's lower edge (> 0: above the equator)
 SUN_BAND_H = 0.6            # mm, relief height
 SUN_BAND_RUN = 1.2          # lower-wall chamfer run / rise (> 1: flatter than 45 deg)
@@ -58,7 +67,7 @@ N_WEDGES = 12
 TWIST_RATE = 2.2    # deg of twist per mm of height
 HOLE_R = 2.0        # mm, central hole
 GAP = 0.4           # mm, clearance between wedges
-JOINT_R = 13.5      # mm, dovetails' radius: out past the flame, inside moon and sun
+JOINT_R = 11.5      # mm, dovetails' radius: out past the flame, whole through the sun
 
 SECTOR_R = 30.0     # mm, sector outer radius (beyond the body, which clips it)
 NECK_W, NECK_L = 1.8, 1.8   # mm, tongue neck before shrink (along seam x out of it)
@@ -200,11 +209,20 @@ def _spline(pts) -> np.ndarray:
     return _catmull_rom(np.array(pts, dtype=float))
 
 
+def _moon_arc(n: int = 96) -> np.ndarray:
+    """The moon's convex outside, from where it leaves the base up to HORN_FROM_Z."""
+    lo = np.arccos(MOON_BASE_R / MOON_R) * -1        # angle at the base radius, below centre
+    t = np.linspace(lo, np.arcsin((HORN_FROM_Z - MOON_C) / MOON_R), n)
+    return np.column_stack([MOON_R * np.cos(t), MOON_C + MOON_R * np.sin(t)])
+
+
 def _pieces() -> list[np.ndarray]:
     """The silhouette's pieces in order; consecutive pieces share an end point."""
     line = lambda *pts: np.array(pts, dtype=float)
+    arc = _moon_arc()
     core = [NECK] + [(r, NECK[1] + z) for r, z in CORE]
-    return [_spline(MOON_OUT), _spline(MOON_IN + [STEM_BOT]), line(STEM_BOT, STEM_TOP),
+    return [line((MOON_BASE_R, 0.0), tuple(arc[0])), np.vstack([arc, [HORN]]),
+            _spline(MOON_IN + [STEM_BOT]), line(STEM_BOT, STEM_TOP),
             line(STEM_TOP, _CONE_AT), _sun_arc(), _spline(core)]
 
 
@@ -240,15 +258,12 @@ def _core_r(dz: float) -> float:
 
 
 def tongue_outline() -> np.ndarray:
-    """A side tongue, (r, z): waist -> belly -> tip -> notch on the core -> core -> main
-    tip -> axis. Closed, counter-clockwise."""
-    H, rt, zn, lean = TONGUE
-    belly = CORE[1]
-    mid = (belly[0] + 0.55 * (rt - belly[0]) + lean, belly[1] + 0.55 * (H - belly[1]))
-    outer = _spline([(NECK_R, 0.0), CORE[0], belly, mid, (rt, H)])
+    """A side tongue, (r, z): waist -> S-curved outer edge -> tip -> notch on the core ->
+    core -> main tip -> axis. Closed, counter-clockwise."""
+    outer = _spline([(NECK_R, 0.0)] + TONGUE_OUT)
     core = _spline([(NECK_R, 0.0)] + CORE)
-    core = core[core[:, 1] > zn]
-    pts = np.vstack([outer, [(_core_r(zn), zn)], core, [[0.0, 0.0]]])
+    core = core[core[:, 1] > TONGUE_NOTCH]
+    pts = np.vstack([outer, [(_core_r(TONGUE_NOTCH), TONGUE_NOTCH)], core, [[0.0, 0.0]]])
     return pts + [0.0, NECK[1]]
 
 
@@ -264,14 +279,16 @@ def _tongue(k: int) -> Manifold:
     span = SIDE_SPAN * step
     m = Manifold.revolve(CrossSection([tongue_outline()]), 4 * SIDE_SPAN, span)
     m = m.rotate((0, 0, -span / 2))                       # mid-plane on +x
-    H, _, zn, _ = TONGUE
-    top, n = NECK[1] + H, np.array([0.0, TONGUE_ROOF, 1.0])
-    box = Manifold.cube((40, 40, 40)).translate((-20, -20, NECK[1]))
-    above = (box.trim_by_plane(n / np.linalg.norm(n), top / np.linalg.norm(n)) +
-             box.trim_by_plane(n * [1, -1, 1] / np.linalg.norm(n), top / np.linalg.norm(n)))
-    r0 = _core_r(zn) - 0.3
-    wisp = Manifold.cylinder(40, 30, 30, 96) - Manifold.cylinder(40, r0, r0, 96)
-    m = m - (above ^ wisp.translate((0, 0, NECK[1])))
+    # curved roof over the part outside the notch: cut away z > top - TONGUE_ROOF * y^2
+    top = NECK[1] + TONGUE_OUT[-1][1]
+    y = np.linspace(-9, 9, 73)
+    roof = CrossSection([np.vstack([np.column_stack([y, top - TONGUE_ROOF * y ** 2]),
+                                    [[9, top + 30], [-9, top + 30]]])])
+    above = Manifold.extrude(roof, 40).warp_batch(   # (y, z, along) -> (x = along, y, z)
+        lambda v: np.column_stack([v[:, 2] - 20, v[:, 0], v[:, 1]]))
+    r0 = _core_r(TONGUE_NOTCH) - 0.3
+    wisp = Manifold.cylinder(80, 30, 30, 96) - Manifold.cylinder(80, r0, r0, 96)
+    m = m - (above ^ wisp.translate((0, 0, NECK[1] - 20)))
     return m.rotate((0, 0, (k + 0.5) * step))
 
 

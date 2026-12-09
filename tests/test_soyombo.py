@@ -12,8 +12,8 @@ from manifold3d import CrossSection
 def test_profile_size():
     p = s.profile()
     assert p[0, 1] == 0 and abs(p[-1, 1] - s.HEIGHT) < 1e-6
-    assert abs(p[:, 0].max() - s.SUN_R) < 1e-6
-    assert p[0, 0] >= 12 and p[0, 0] >= MIN_BED_CONTACT  # flat base, stands
+    assert abs(p[:, 0].max() - s.MOON_R) < 0.05          # widest: the moon's outer arc
+    assert p[0, 0] >= 16 and p[0, 0] >= MIN_BED_CONTACT  # wide flat base, stands
 
 
 def test_profile_keeps_joint_zone():
@@ -34,7 +34,8 @@ def test_profile_overhang_max_45():
 def test_body_bbox():
     b = np.ravel(s.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
-    assert 2 * s.SUN_R - 0.1 < b[3] - b[0] <= 2 * (s.SUN_R + s.SUN_BAND_H) + 0.1  # + sun band
+    assert abs((b[3] - b[0]) - 2 * s.MOON_R) < 0.2  # the moon is widest, sun band included
+    assert b[5] - b[2] <= 68                      # hand-sized, egg-like
 
 
 def test_section_wall_survives_min_wall():
@@ -185,24 +186,29 @@ def test_show_soyombo(monkeypatch):
     assert len(set(shown["colors"])) == 2
 
 
-def test_sun_as_wide_as_moon():
+def test_horns_wider_than_sun_show_the_crescent():
+    assert s.HORN[0] - s.SUN_R >= 3               # side view: a V-notch between horn and sun
     p = s.profile()
-    moon = p[p[:, 1] <= s.MOON_OUT[-1][1] + 1e-9]
-    assert abs(moon[:, 0].max() - s.SUN_R) < 1e-6   # sun diameter = moon's widest diameter
+    outside = p[:int(np.argmin(np.linalg.norm(p - s.HORN, axis=1)))]   # base -> horn
+    arc = outside[(outside[:, 1] < s.HORN_FROM_Z - 0.2) & (outside[:, 1] > 0.5)]
+    c = np.hypot(arc[:, 0], arc[:, 1] - s.MOON_C)
+    assert np.allclose(c, s.MOON_R, atol=0.05)    # outside is a convex arc ...
+    assert s.MOON_R - s.SUN_R <= 6                # ... roughly following the sun
 
 
-def test_moon_is_a_shallow_dish_with_sharp_horn():
+def test_moon_horn_is_a_knife_edge_leaning_in():
     p = s.profile()
-    tip = int(np.argmin(np.linalg.norm(p - s.MOON_OUT[-1], axis=1)))
+    tip = int(np.argmin(np.linalg.norm(p - s.HORN, axis=1)))
     before, after = p[tip] - p[tip - 1], p[tip + 1] - p[tip]
     turn = np.degrees(np.arccos(before @ after / np.linalg.norm(before) / np.linalg.norm(after)))
-    assert turn > 100                             # sharp horn edge, not a rounded rim
-    assert p[tip, 1] <= 13                        # shallow: the moon is a low dish
+    assert turn > 100                             # sharp horn edge, not a flat ledge
+    assert before[0] < 0                          # the edge leans in toward the sun
+    assert 16 <= p[tip, 1] <= 19                  # tall horns
 
 
 def test_sun_stands_clear_of_moon_on_a_stem():
     p = s.profile()
-    i0 = int(np.argmin(np.linalg.norm(p - s.MOON_OUT[-1], axis=1)))
+    i0 = int(np.argmin(np.linalg.norm(p - s.HORN, axis=1)))
     i1 = int(np.argmin(np.linalg.norm(p - s.STEM_BOT, axis=1)))
     i2 = int(np.argmin(np.linalg.norm(p - s.STEM_TOP, axis=1)))
     moon_in, sun = p[i0:i1 + 1], p[i2:]
@@ -216,8 +222,17 @@ def test_sun_stands_clear_of_moon_on_a_stem():
 def test_flame_separate_from_sun():
     p = s.profile()
     flame = p[p[:, 1] > s.NECK[1]]
-    assert flame[:, 0].max() - s.NECK_R >= 2.0    # visible waist between sun and flame
-    assert s.HEIGHT - s.NECK[1] >= 25             # tall, pronounced flame
+    assert s.SUN_R - s.NECK_R >= 10               # a waist, well inside the sun
+    assert flame[:, 0].max() > s.NECK_R           # the flame fans out of it
+    assert s.HEIGHT - s.NECK[1] >= 24             # tall, pronounced flame
+
+
+def test_parts_have_similar_weight():
+    moon = s.HORN[1]                              # z 0 .. horn tip
+    sun = s.NECK[1] - s.HORN[1]                   # above the horns .. waist
+    flame = s.HEIGHT - s.NECK[1]
+    parts = np.array([moon, sun, flame]) / s.HEIGHT
+    assert parts.max() <= 0.40 and parts.min() >= 0.25
 
 
 def _top_area(m, z):
@@ -232,28 +247,29 @@ def test_main_flame_has_sharp_point():
     assert all(m.bounding_box()[5] < s.HEIGHT - 3 for m in w[1:])  # one point, on one wedge
 
 
-def test_three_tongues_peel_off_the_core_to_points():
-    assert s.SIDE_N == 3 and s.tongue_wedges() == [0, 4, 8]   # past, present, future
-    H, rt, zn, _ = s.TONGUE
-    assert rt - s._core_r(H) >= 3                 # each tip stands off the core
+def test_three_flames_main_and_two_tongues_curling_in():
+    assert s.SIDE_N == 2 and s.tongue_wedges() == [0, 6]   # with the main one: three flames
+    rt, H = s.TONGUE_OUT[-1]
+    assert rt - s._core_r(H) >= 3                 # each tip stands off the core ...
+    widest = max(s.TONGUE_OUT, key=lambda q: q[0])
+    assert widest[1] < H - 4 and widest[0] - rt >= 1.5  # ... and curls in toward the point
     z = s.NECK[1] + H - 0.6                       # just under the tips
     sl = s.side_flames().slice(z) - CrossSection.circle(s._core_r(H - 0.6) + 0.2, 96)
     pieces = sl.decompose()
-    assert len(pieces) == 3                       # three separate tongues ...
+    assert len(pieces) == 2                       # two separate tongues ...
     assert all(p.area() < 1.0 for p in pieces)    # ... each ending in a point
-    zb = s.NECK[1] + zn + 2                       # lower down, each tongue is bold:
-    wide = s.side_flames().slice(zb)
-    outside = wide - CrossSection.circle(s._core_r(zn + 2) + 0.2, 96)
+    zb = s.NECK[1] + s.TONGUE_NOTCH + 2           # lower down, each tongue is bold:
+    outside = (s.side_flames().slice(zb)
+               - CrossSection.circle(s._core_r(s.TONGUE_NOTCH + 2) + 0.2, 96))
     tongues = outside.decompose()
-    assert len(tongues) == 3
+    assert len(tongues) == 2
     for t in tongues:
         P = np.vstack(t.to_polygons())
         ang = np.degrees(np.ptp(np.unwrap(np.arctan2(P[:, 1], P[:, 0]))))
         assert ang > 40                           # spans > 1 wedge (30 deg) across
     w = s.wedges()
-    for k in range(1, 12):                        # tongues on 0, 4, 8 only; core elsewhere
-        top = w[k].bounding_box()[5]
-        assert top < s.HEIGHT - 3
+    for k in range(1, 12):                        # only wedge 0 reaches the main point
+        assert w[k].bounding_box()[5] < s.HEIGHT - 3
 
 
 def test_sun_band_wraps_sun_above_equator():
