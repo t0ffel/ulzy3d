@@ -2,7 +2,7 @@ RUN := uv run buryad
 BUILD := build
 SRC := $(wildcard src/buryad/*.py)
 
-.PHONY: all plate soyombo mixed export list show show-% test clean
+.PHONY: all plate soyombo mixed export list show show-% test test-slicer clean
 
 all: plate
 
@@ -44,6 +44,10 @@ show-%:
 
 test:
 	uv run pytest
+
+## Slice the plates with headless OrcaSlicer / Bambu Studio and check the G-code
+test-slicer:
+	uv run pytest --slicer tests/test_slicer.py -rxX
 
 clean:
 	rm -rf $(BUILD)
