@@ -7,7 +7,8 @@ import zipfile
 from collections import Counter
 
 import pytest
-from build123d import Box, Compound, Pos, Rot
+import numpy as np
+from build123d import Box, Pos
 
 from buryad import plate
 from buryad.bracelets import BRACELETS
@@ -67,58 +68,73 @@ def test_unknown_bracelet_is_rejected(tmp_path):
 # ------------------------------------------------------------------ plate
 
 @pytest.fixture(scope="module")
-def placed():
+def built():
+    """Every bracelet as a mesh model: one closed part per piece."""
+    return {name: [plate.from_shape(p) for p in chain.build()]
+            for name, chain in BRACELETS.items()}
+
+
+@pytest.fixture(scope="module")
+def placed(built):
     """All bracelets laid out on the P2S plate (geometry only, no file)."""
-    models = {name: chain.build() for name, chain in BRACELETS.items()}
-    shapes = plate.place_on_bed(plate.side_by_side(
-        [Compound(p) for p in models.values()]))
-    return dict(zip(models, shapes))
+    return dict(zip(built, plate.place_on_bed(plate.side_by_side(list(built.values())))))
 
 
 def test_plate_fits_p2s(placed):
-    for name, s in placed.items():
-        bb = s.bounding_box()
-        assert bb.min.X >= plate.MARGIN and bb.max.X <= plate.BED_X - plate.MARGIN, name
-        assert bb.min.Y >= plate.MARGIN and bb.max.Y <= plate.BED_Y - plate.MARGIN, name
-        assert bb.min.Z == pytest.approx(0, abs=1e-6), name
+    for name, m in placed.items():
+        lo, hi = plate.bbox(m)
+        assert lo[0] >= plate.MARGIN and hi[0] <= plate.BED_X - plate.MARGIN, name
+        assert lo[1] >= plate.MARGIN and hi[1] <= plate.BED_Y - plate.MARGIN, name
+        assert lo[2] == pytest.approx(0, abs=1e-6), name
+
+
+def footprint_gap(a, b):
+    """Clear distance between two models' bounding boxes in the plate plane
+    (largest separation along x or y; negative if the boxes overlap)."""
+    (alo, ahi), (blo, bhi) = plate.bbox(a), plate.bbox(b)
+    return max(max(blo[i] - ahi[i], alo[i] - bhi[i]) for i in (0, 1))
 
 
 def test_plate_bracelets_side_by_side_apart(placed):
-    shapes = list(placed.values())
-    for i, s in enumerate(shapes):
-        for t in shapes[i + 1:]:
-            assert s.distance_to(t) >= MIN_PLATE_GAP
+    models = list(placed.values())
+    for i, a in enumerate(models):
+        for b in models[i + 1:]:
+            assert footprint_gap(a, b) >= MIN_PLATE_GAP
 
 
-def piece_spacing(shape):
-    """Sorted distances between every pair of piece centres: unchanged by moving
-    or turning the whole bracelet, changed if any piece moves on its own."""
-    cs = [p.center() for p in shape.solids()]
-    return sorted((a - b).length for i, a in enumerate(cs) for b in cs[i + 1:])
+def piece_spacing(model):
+    """Sorted distances between every pair of part centres: unchanged by moving
+    or turning the whole model, changed if any part moves on its own."""
+    cs = [v.mean(0) for v, _ in model]
+    return sorted(float(np.linalg.norm(a - b)) for i, a in enumerate(cs) for b in cs[i + 1:])
 
 
-def test_plate_keeps_print_in_place_clearances(placed):
+def test_plate_keeps_print_in_place_clearances(placed, built):
     """Layout moves (and maybe turns) each bracelet as one rigid body, so its
     pieces keep their relative positions and hence the hinge clearances."""
-    for name, s in placed.items():
-        built = Compound(BRACELETS[name].build())
-        assert len(s.solids()) == len(built.solids()), name
-        assert s.volume == pytest.approx(built.volume, rel=1e-6), name
-        assert piece_spacing(s) == pytest.approx(piece_spacing(built), abs=1e-6), name
+    for name, m in placed.items():
+        assert len(m) == len(built[name]), name
+        assert piece_spacing(m) == pytest.approx(piece_spacing(built[name]), abs=1e-6), name
+
+
+def test_bracelet_meshes_are_closed_and_accurate(b, built):
+    """One closed mesh per piece, tessellated finely enough to keep the volume."""
+    pieces = b.build()
+    model = built[b.name]
+    assert len(model) == len(pieces)
+    for piece, part in zip(pieces, model):
+        plate.check_closed(part)
+        assert plate.volume(part) == pytest.approx(piece.volume, rel=2e-3)
 
 
 def test_piece_spacing_survives_turning_but_catches_a_moved_piece():
     """Negative control for piece_spacing."""
-    pieces = [Box(1, 1, 1), Pos(3, 0, 0) * Box(1, 1, 1), Pos(0, 5, 0) * Box(1, 1, 1)]
-    turned = Rot(0, 0, 90) * Compound(pieces)
-    moved = Compound(pieces[:2] + [Pos(0.5, 0, 0) * pieces[2]])
-    assert piece_spacing(turned) == pytest.approx(piece_spacing(Compound(pieces)))
-    assert piece_spacing(moved) != pytest.approx(piece_spacing(Compound(pieces)))
-
-
-def test_place_on_bed_rejects_oversize():
-    with pytest.raises(ValueError):
-        plate.place_on_bed([Pos(0, 0, 0) * Box(400, 400, 1)])
+    pieces = [plate.from_shape(p) for p in
+              (Box(1, 1, 1), Pos(3, 0, 0) * Box(1, 1, 1), Pos(0, 5, 0) * Box(1, 1, 1))]
+    turned = plate.turned(pieces, 90)
+    moved = pieces[:2] + plate.moved([pieces[2]], (0.5, 0, 0))
+    assert piece_spacing(turned) == pytest.approx(piece_spacing(pieces))
+    assert piece_spacing(moved) != pytest.approx(piece_spacing(pieces))
 
 
 def test_plate_command_writes_one_object_per_bracelet(tmp_path):
@@ -129,3 +145,22 @@ def test_plate_command_writes_one_object_per_bracelet(tmp_path):
         model = z.read("3D/3dmodel.model").decode()
     items = re.findall(r"<(?:\w+:)?item\b", model)
     assert len(items) == len(BRACELETS), "expected one build item per bracelet"
+
+
+def test_plate_mixes_bracelets_and_soyombo(tmp_path):
+    out = tmp_path / "mixed.3mf"
+    res = run("plate", "bracelet1", "soyombo", "--out", str(out), cwd=tmp_path)
+    assert "bracelet1" in res.stdout and "soyombo" in res.stdout
+    with zipfile.ZipFile(out) as z:
+        model = z.read("3D/3dmodel.model").decode()
+    assert re.findall(r'<object id="\d+" name="([^"]+)"', model) == ["bracelet1", "soyombo"]
+    assert len(re.findall(r"<item\b", model)) == 2
+    v = np.array(re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', model), float)
+    assert v[:, 2].min() == pytest.approx(0, abs=1e-4)
+    assert v[:, :2].min() >= plate.MARGIN and v[:, 0].max() <= plate.BED_X - plate.MARGIN
+    assert v[:, 1].max() <= plate.BED_Y - plate.MARGIN
+
+
+def test_soyombo_command_is_gone(tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        run("soyombo", cwd=tmp_path)

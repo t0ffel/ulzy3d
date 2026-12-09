@@ -2,7 +2,7 @@ RUN := uv run buryad
 BUILD := build
 SRC := $(wildcard src/buryad/*.py)
 
-.PHONY: all plate soyombo export list show show-% test clean
+.PHONY: all plate soyombo mixed export list show show-% test clean
 
 all: plate
 
@@ -17,7 +17,15 @@ $(BUILD)/bracelets_p2s.3mf: $(SRC)
 soyombo: $(BUILD)/soyombo.3mf
 
 $(BUILD)/soyombo.3mf: $(SRC)
-	$(RUN) soyombo --out $@
+	$(RUN) plate soyombo --out $@
+
+## All bracelets and the Soyombo fidget on one P2S plate
+mixed: $(BUILD)/mixed_p2s.3mf
+
+BRACELET_NAMES = $(shell uv run python -c "from buryad.bracelets import BRACELETS; print(*BRACELETS)")
+
+$(BUILD)/mixed_p2s.3mf: $(SRC)
+	$(RUN) plate $(BRACELET_NAMES) soyombo --out $@
 
 ## STL + STEP per bracelet
 export: $(SRC)
