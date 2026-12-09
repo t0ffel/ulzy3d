@@ -24,6 +24,8 @@ import math
 
 from build123d import Box, Polygon, Pos, Rot, extrude
 
+from .grid import rects
+
 
 class Clasp:
     NAMES = ("start", "end")   # piece names: start piece, end piece
@@ -96,6 +98,8 @@ class BoxClasp(Clasp):
     BARB_LEN = 2.5         # mm, barb ramp length
     BARB_Z = (1.0, 2.0)    # mm, barb z-range (window holds it vertically too)
     WIN_BOTTOM = 0.9       # mm, window starts here: solid strip below it in the box side
+    RELIEF = 0.6           # mm, ornament engraving depth on the top roof (3 layers at 0.2 mm)
+    ROOF_MIN = 0.6         # mm, minimum solid roof kept between cavity ceiling and relief floor
 
     def __init__(self, chain):
         super().__init__(chain)
@@ -119,6 +123,29 @@ class BoxClasp(Clasp):
         self.CAV_W = self.c.W - 2 * self.SIDE_WALL          # cavity width
         self.TONGUE_W = self.CAV_W - 2 * self.FIT
 
+    def relief_cut(self, x0, x1):
+        """Engrave the '.' void cells of the chain's ornament section into the box
+        roof so the closed box reads as another link rather than a blank block."""
+        c = self.c
+        depth = min(self.RELIEF, c.T - self.CAV_TOP - self.ROOF_MIN)
+        mx, my = (x1 - x0) / c.NCOLS, c.MODULE
+        if depth <= c.CHAMFER + 0.05 or min(mx, my) < 1.2:
+            return None
+        voids = ["".join("#" if ch == "." else "." for ch in row) for row in c.SECTION]
+        blocks = rects(voids)
+        if not blocks:
+            return None
+        rim = max(self.SIDE_WALL, 1.25)
+        x_lo, x_hi = x0 + rim, x1 - max(self.END_WALL, 1.25)
+        y_lo, y_hi = rim, c.W - rim
+        cuts = []
+        for k, h, col, n in blocks:
+            bx0, bx1 = max(x_lo, x0 + col * mx), min(x_hi, x0 + (col + n) * mx)
+            by0, by1 = max(y_lo, c.W - (k + h) * my), min(y_hi, c.W - k * my)
+            if bx1 - bx0 > 0.4 and by1 - by0 > 0.4:
+                cuts.append(c.box(bx0, bx1, by0, by1, c.T - depth, c.T + 1))
+        return cuts[0].fuse(*cuts[1:]) if cuts else None
+
     def start(self, x1):
         """Box ending at x1 (right edge, hinged to the first link); mouth faces -x."""
         c = self.c
@@ -126,6 +153,9 @@ class BoxClasp(Clasp):
         b = c.box(x0, x1, 0, W, 0, c.T)
         b -= c.box(x0 - 1, x0 + self.CAV_L, self.SIDE_WALL, W - self.SIDE_WALL, -1, self.CAV_TOP)
         b -= c.box(x0 + self.WIN_X[0], x0 + self.WIN_X[1], -1, W + 1, *self.WIN_Z)
+        cut = self.relief_cut(x0, x1)
+        if cut is not None:
+            b -= cut
         return c.soften((b + c.outer_knuckles(x1)).clean())
 
     def barb(self, x_catch, y_edge, side):

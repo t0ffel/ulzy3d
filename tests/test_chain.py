@@ -9,6 +9,7 @@ from build123d import Compound, Kind, Plane, Pos, Rot, mirror, offset, section
 from buryad.bracelets import BRACELETS
 from buryad.chain import Chain
 from buryad.clasps import BoxClasp, LatchClasp, ToggleClasp
+from buryad.ornaments import ORNAMENT2_HALF
 from printing import LAYER, LOAD_Z_WALL, MIN_BED_CONTACT, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
@@ -289,14 +290,31 @@ def test_bracelet2_is_lighter():
     assert v2 < 0.95 * v1
 
 
-def test_bracelet3_links_are_half_of_bracelet1():
-    # roughly: bracelet3 has more hinges, each eating 2D of the same circumference
-    assert B3.L == pytest.approx(B1.L / 2, rel=0.1)
+def test_hinges_are_recessed_into_end_columns(b):
+    """Knuckles recess into the links' end columns instead of adding 2*D on top of L."""
+    assert b.PITCH < b.L + 2 * b.D - 2.0
+    solid_between_motifs = b.PITCH - (b.L - 2 * b.MODULE)
+    assert solid_between_motifs / b.PITCH <= 0.26
 
 
-def test_bracelet3_alternates_mirrored_links():
-    """Odd links carry the left-right mirror of the spiral, rebuilding the band."""
-    plain, flipped = B3.tile(), B3.tile(mirror=True)
+def test_bracelet3_twin_spirals_dominate_hinge_mass():
+    """Full twin-spiral links cut bracelet3's solid hinge-divider share below a quarter
+    of each link pitch (was ~48% with half-period links)."""
+    openwork = (B3.NCOLS - 2) * B3.MODULE
+    solid = B3.PITCH - openwork
+    assert solid == pytest.approx(B3.KNUCKLE_R + B3.D + B3.HINGE_WALL, abs=0.05)
+    assert openwork > 3.0 * solid
+
+
+def test_mirror_odd_and_split_hinge_column():
+    """Chain still supports alternating mirrored half-links whose shared middle stem
+    leaves an open bottom channel (row 7 of ORNAMENT2_HALF)."""
+    half = Chain(ORNAMENT2_HALF, name="half", links=6, mirror_odd=True, clasp=LatchClasp)
+    plain, flipped = half.tile(), half.tile(mirror=True)
     assert (plain - flipped).volume > 1, "mirror changed nothing"
-    back = mirror(flipped, Plane.YZ.offset(B3.L / 2))
+    back = mirror(flipped, Plane.YZ.offset(half.L / 2))
     assert (plain - back).volume < 1e-6 and (back - plain).volume < 1e-6
+    ps = half.build()[:3]  # catch, even link, odd mirrored link (open row-7 joint)
+    assert all(p.is_valid and len(p.solids()) == 1 for p in ps)
+    for p, q in zip(ps, ps[1:]):
+        assert (p & q).volume < 1e-6 and p.distance_to(q) >= MIN_GAP - 1e-6

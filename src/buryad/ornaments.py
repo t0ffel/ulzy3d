@@ -31,7 +31,11 @@ ORNAMENT2 = [
     "##############",
 ]
 
-# Half a period, one spiral: divider bar | spiral | middle bar. The middle bar is
-# closed at the bottom (row 7) so both end columns are solid for the hinges.
-# Alternating it with its mirror image rebuilds the band.
-ORNAMENT2_HALF = [row[:7] + "#" for row in ORNAMENT2]
+# One link's worth of ornament #2: full twin-spiral period, divider bar repeated
+# at the right so the continuous bottom channel (row 7) stays unbroken under the
+# thin middle stem (column 7).
+ORNAMENT2_SECTION = framed(ORNAMENT2)
+
+# Half a period, one spiral: divider bar | spiral | middle stem, keeping row 7
+# open ('.') so alternating it with its mirror image rebuilds ORNAMENT2 exactly.
+ORNAMENT2_HALF = [row[:8] for row in ORNAMENT2]
