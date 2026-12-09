@@ -21,7 +21,7 @@ def test_profile_keeps_joint_zone():
     sun = p[(p[:, 1] > s.STEM_TOP[1]) & (p[:, 1] < s.NECK[1])]
     whole = sun[sun[:, 0] >= s.SEAM_R0 + 0.5]
     assert whole[:, 1].max() - whole[:, 1].min() >= 20
-    assert s.JOINT_R - s.HEAD_W / 2 - s.GAP >= s.tongue_outline()[:, 0].max()  # flame clear
+    assert s.JOINT_R - s.HEAD_W / 2 - s.GAP >= s.tongue_sections()[:, 1].max()  # flame clear
 
 
 def test_profile_overhang_max_45():
@@ -223,7 +223,8 @@ def test_flame_separate_from_sun():
     p = s.profile()
     flame = p[p[:, 1] > s.NECK[1]]
     assert s.SUN_R - s.NECK_R >= 10               # a waist, well inside the sun
-    assert flame[:, 0].max() > s.NECK_R           # the flame fans out of it
+    assert flame[:, 0].max() <= s.NECK_R          # the main flame rises straight out of it ...
+    assert s.tongue_sections()[:, 1].max() >= s.NECK_R + 3  # ... and the side tongues fan out
     assert s.HEIGHT - s.NECK[1] >= 24             # tall, pronounced flame
 
 
@@ -247,29 +248,51 @@ def test_main_flame_has_sharp_point():
     assert all(m.bounding_box()[5] < s.HEIGHT - 3 for m in w[1:])  # one point, on one wedge
 
 
-def test_three_flames_main_and_two_tongues_curling_in():
-    assert s.SIDE_N == 2 and s.tongue_wedges() == [0, 6]   # with the main one: three flames
-    rt, H = s.TONGUE_OUT[-1]
-    assert rt - s._core_r(H) >= 3                 # each tip stands off the core ...
-    widest = max(s.TONGUE_OUT, key=lambda q: q[0])
-    assert widest[1] < H - 4 and widest[0] - rt >= 1.5  # ... and curls in toward the point
-    z = s.NECK[1] + H - 0.6                       # just under the tips
-    sl = s.side_flames().slice(z) - CrossSection.circle(s._core_r(H - 0.6) + 0.2, 96)
-    pieces = sl.decompose()
-    assert len(pieces) == 2                       # two separate tongues ...
-    assert all(p.area() < 1.0 for p in pieces)    # ... each ending in a point
-    zb = s.NECK[1] + s.TONGUE_NOTCH + 2           # lower down, each tongue is bold:
-    outside = (s.side_flames().slice(zb)
-               - CrossSection.circle(s._core_r(s.TONGUE_NOTCH + 2) + 0.2, 96))
-    tongues = outside.decompose()
-    assert len(tongues) == 2
-    for t in tongues:
-        P = np.vstack(t.to_polygons())
-        ang = np.degrees(np.ptp(np.unwrap(np.arctan2(P[:, 1], P[:, 0]))))
-        assert ang > 40                           # spans > 1 wedge (30 deg) across
-    w = s.wedges()
-    for k in range(1, 12):                        # only wedge 0 reaches the main point
-        assert w[k].bounding_box()[5] < s.HEIGHT - 3
+def _side_view(sl, az):
+    """A z-slice seen from the side at azimuth az (deg): its separate intervals, left to right."""
+    c, s_ = np.cos(np.radians(az)), np.sin(np.radians(az))
+    spans = sorted((x.min(), x.max()) for x in
+                   (P @ (-s_, c) for piece in sl.decompose() for P in piece.to_polygons()))
+    out = [list(spans[0])]
+    for lo, hi in spans[1:]:
+        if lo > out[-1][1] + s.GAP + 0.1:     # wider than a seam: daylight between flames
+            out.append([lo, hi])
+        else:
+            out[-1][1] = max(out[-1][1], hi)
+    return out
+
+
+def test_main_flame_between_tongues_from_every_side():
+    tip = s.TONGUE[-1][0]
+    body = s.body()
+    for below in (1.0, 2.0, 3.0):             # down into the notches, not just at the tips
+        sl = body.slice(s.NECK[1] + tip - below)
+        for az in range(0, 360, 5):
+            v = _side_view(sl, az)
+            main = [i for i, (lo, hi) in enumerate(v) if lo < 0 < hi]
+            assert len(main) == 1, (below, az)             # the main flame in the middle, and
+            left, right = main[0], len(v) - 1 - main[0]    # clear of it on each side a tongue,
+            assert left in (1, 2) and right in (1, 2), (below, az)  # or the front and back pair
+    assert s.HEIGHT - s.NECK[1] - tip >= 7    # and it stands tall over the side ones
+
+
+def test_tongue_tapers_to_a_point_on_one_wedge():
+    dz, ro, ri, hw = s.tongue_sections().T
+    assert ro[-1] - ri[-1] < 0.5 and hw[-1] < 0.25                 # a point, not a petal
+    top = dz >= dz[-1] - 5
+    half = (ro + ri)[top] / 2 * np.sin(np.pi / s.N_WEDGES) - s.GAP / 2
+    assert np.all(hw[top] <= half)                                 # no seam splits it
+    parts = s.side_flames().slice(s.NECK[1] + dz[-1] - 5).decompose()
+    assert len(parts) == s.SIDE_N
+
+
+def test_main_point_grows_out_of_the_flame():
+    """The corbel carrying the point is all inside the hole: hidden by the other wedges."""
+    ends = min(m.bounding_box()[5] for k, m in enumerate(s.wedges())
+               if k not in s.tongue_wedges())
+    across = s.NECK[1] + s.TIP_START + s.TIP_SLOPE * 2 * s.HOLE_R
+    assert across < ends
+    assert s._core_r(ends - s.NECK[1]) - (s.HOLE_R - s.GAP) < 1.2  # a small step, not a ledge
 
 
 def test_sun_band_wraps_sun_around_equator():
