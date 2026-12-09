@@ -98,7 +98,7 @@ def test_tongue_blocks_radial_slide():
 
 def test_3mf_one_object_on_bed(tmp_path):
     out = tmp_path / "nested" / "soyombo.3mf"
-    main(["soyombo", "--out", str(out)])
+    main(["plate", "soyombo", "--out", str(out)])
     with zipfile.ZipFile(out) as z:
         xml = z.read("3D/3dmodel.model").decode()
     assert xml.count("<object ") == 1 and xml.count("<item ") == 1

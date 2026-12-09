@@ -1,11 +1,10 @@
 """buryad command line.
 
   buryad list                           bracelets and their sizes
-  buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, bracelets side by side
-                                        (default: all, build/bracelets_p2s.3mf)
+  buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, models side by side;
+                                        NAME is a bracelet or `soyombo` (the fidget)
+                                        (default: all bracelets, build/bracelets_p2s.3mf)
   buryad export [NAME...] [--dir DIR]   STL + STEP per bracelet (default: all, build/)
-  buryad soyombo [--out PATH]           Soyombo twist fidget, one P2S-ready 3MF
-                                        (default: build/soyombo.3mf)
   buryad show [NAME...]                 OCP CAD Viewer, side by side (default: all
                                         bracelets; `soyombo` shows the fidget)
 """
@@ -28,27 +27,29 @@ def cmd_list(args):
         print(chain.summary())
 
 
+def _plate_models(names):
+    """{name: mesh model} for the plate, in the order named."""
+    from . import plate
+
+    models = {}
+    if "soyombo" in names:
+        from .soyombo import wedges
+
+        models["soyombo"] = [plate.from_manifold(w) for w in wedges()]
+    rest = [n for n in names if n != "soyombo"]
+    for chain in _chains(rest) if rest or not names else []:  # none named: all
+        models[chain.name] = [plate.from_shape(p) for p in chain.build()]
+    return {n: models[n] for n in (names or models)}
+
+
 def cmd_plate(args):
     from .plate import export_3mf, size
 
-    placed = export_3mf({c.name: c.build() for c in _chains(args.names)}, args.out)
-    for name, shape in placed.items():
-        x, y, z = size(shape)
-        print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm")
+    placed = export_3mf(_plate_models(args.names), args.out)
+    for name, model in placed.items():
+        x, y, z = size(model)
+        print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm, {len(model)} part(s)")
     print(f"{args.out}: {len(placed)} object(s), centred on P2S plate")
-
-
-def cmd_soyombo(args):
-    import numpy as np
-
-    from .soyombo import wedges, write_3mf
-
-    parts = wedges()
-    write_3mf(parts, args.out)
-    bb = np.array([np.ravel(m.bounding_box()) for m in parts])
-    x, y, z = bb[:, 3:].max(0) - bb[:, :3].min(0)
-    print(f"soyombo: {x:.1f} x {y:.1f} x {z:.1f} mm")
-    print(f"{args.out}: {len(parts)} wedges, centred on P2S plate")
 
 
 def cmd_export(args):
@@ -103,14 +104,10 @@ def main(argv=None):
 
     sub.add_parser("list", help="bracelets and their sizes").set_defaults(func=cmd_list)
 
-    p = sub.add_parser("plate", help="P2S-ready 3MF with bracelets side by side")
-    p.add_argument("names", nargs="*", help="bracelets (default: all)")
+    p = sub.add_parser("plate", help="P2S-ready 3MF with models side by side")
+    p.add_argument("names", nargs="*", help="bracelets and/or soyombo (default: all bracelets)")
     p.add_argument("--out", default="build/bracelets_p2s.3mf", help="output .3mf")
     p.set_defaults(func=cmd_plate)
-
-    p = sub.add_parser("soyombo", help="Soyombo twist fidget as a P2S-ready 3MF")
-    p.add_argument("--out", default="build/soyombo.3mf", help="output .3mf")
-    p.set_defaults(func=cmd_soyombo)
 
     p = sub.add_parser("export", help="STL + STEP per bracelet")
     p.add_argument("names", nargs="*", help="bracelets (default: all)")
