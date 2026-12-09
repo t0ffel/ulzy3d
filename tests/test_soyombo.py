@@ -60,3 +60,22 @@ def test_wedge_captured_radially():
     a = np.radians(15)                       # wedge 0's mid-angle
     out = w[0].translate((np.cos(a), np.sin(a), 0))  # 1 mm straight out
     assert (out ^ w[1]).volume() > 1 or (out ^ w[11]).volume() > 1
+
+
+def _seam_axes():
+    """Wedge 0's leading seam: unit vectors along it (radial) and across it (into wedge 1)."""
+    a = np.radians(360 / s.N_WEDGES)
+    return np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+
+
+def test_tongue_hooks_slot():
+    u, n = _seam_axes()
+    s0, s1 = s.wedge_section(0), s.wedge_section(1)
+    for t in (0.8, 1.2, 1.6, 2.0):  # pulled out of the pocket: the barbs hit the slot shoulders
+        assert (s0.translate(tuple(-t * n)) ^ s1).area() > 0.2
+
+
+def test_tongue_blocks_radial_slide():
+    u, n = _seam_axes()
+    s0, s1 = s.wedge_section(0), s.wedge_section(1)
+    assert (s0.translate(tuple(u)) ^ s1).area() > 0.5  # 1 mm along the seam: head hits pocket

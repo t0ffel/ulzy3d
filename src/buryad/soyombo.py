@@ -13,11 +13,12 @@ GAP = 0.4           # mm, clearance between wedges
 JOINT_R = 10.0      # mm, outer radius of the joint zone
 
 SECTOR_R = 30.0     # mm, sector outer radius (beyond the body, which clips it)
-NECK_W, NECK_L = 1.7, 1.8   # mm, tongue neck before shrink (along seam x out of it): 1.3 after
-HEAD_W, HEAD_L = 3.4, 1.6   # mm, arrowhead base x height before shrink
+NECK_W, NECK_L = 1.8, 1.8   # mm, tongue neck before shrink (along seam x out of it)
+HEAD_W, HEAD_L = 3.6, 1.6   # mm, head width x length before shrink: shoulder, then point
+HEAD_S = 0.8        # mm, square shoulder at the head's base: sharp barbs would round off
 SEGMENTS = 128      # segments per full circle
 MAX_EDGE = 1.0      # mm, longest section edge: long edges sag between twisted slices
-SEAM_R0 = 12.5      # mm, plain radial seams beyond this (past the joint) widen, see _seam
+SEAM_R0 = JOINT_R + HEAD_W / 2 + GAP  # mm, joint's outer edge; plain seams widen past it
 
 # (r, z) control points: moon bowl, rim, groove, sun, flame.
 PROFILE = [(14, 0), (17.5, 4), (21.5, 10), (23.5, 16), (24, 20),   # moon bowl -> rim
@@ -85,7 +86,8 @@ def _tongue(k: int) -> CrossSection:
 
     neck = poly([(-NECK_W / 2, -0.5), (NECK_W / 2, -0.5),       # starts inside sector k
                  (NECK_W / 2, NECK_L), (-NECK_W / 2, NECK_L)])
-    head = poly([(-HEAD_W / 2, NECK_L), (HEAD_W / 2, NECK_L), (0, NECK_L + HEAD_L)])
+    w, s = HEAD_W / 2, NECK_L + HEAD_S
+    head = poly([(-w, NECK_L), (w, NECK_L), (w, s), (0, NECK_L + HEAD_L), (-w, s)])
     return CrossSection([neck, head])
 
 
@@ -101,31 +103,37 @@ def _refine(sec: CrossSection, max_len: float) -> CrossSection:
     return CrossSection(polys)
 
 
-def _seam(deg: float) -> CrossSection:
-    """Strip along the radial seam at angle deg beyond SEAM_R0 whose half-width keeps the
-    twisted seam's true (normal) gap at GAP.
+def _tilt(r: float | np.ndarray) -> float | np.ndarray:
+    """1 / cos of a radial seam's tilt from vertical at radius r: a twisted seam leans by
+    atan(r * twist), so a horizontal gap g is only g / _tilt(r) across."""
+    return np.sqrt(1 + (r * np.radians(TWIST_RATE)) ** 2)
 
-    Twisting tilts a radial seam by atan(r * twist) from vertical, so a horizontal gap g
-    is only g * cos(tilt) across: 0.29 mm at the rim for 0.4. Inside SEAM_R0 the tilt
-    costs < 0.05 mm and the tongue crosses the seam, so the strip starts past it.
+
+def _seam(deg: float) -> CrossSection:
+    """Strip along the radial seam at angle deg beyond SEAM_R0 whose half-width
+    GAP/2 * _tilt(r) keeps the twisted seam's true (normal) gap at GAP out to the rim.
+
+    It starts at the shrink width used inside SEAM_R0, so the seam has no step; inside
+    SEAM_R0 the tongue crosses the seam, so the strip can't run there.
     """
     a = np.radians(deg)
     u, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
     r = np.linspace(SEAM_R0, SECTOR_R + 1, 64)[:, None]
-    h = GAP / 2 * np.sqrt(1 + (r * np.radians(TWIST_RATE)) ** 2)
+    h = GAP / 2 * _tilt(r)
     return CrossSection(np.vstack([r * u - h * n, (r * u + h * n)[::-1]]))  # CCW
 
 
 def wedge_section(k: int) -> CrossSection:
-    """Wedge k's 2D section: cell of an exact partition, shrunk by GAP/2 all round
-    (outer radial seams a little more, see _seam).
+    """Wedge k's 2D section: cell of an exact partition, shrunk all round by
+    GAP/2 * _tilt(SEAM_R0) so every gap inside the joint's outer edge is >= GAP in 3D,
+    and the plain radial seams beyond it by more, see _seam.
 
     Edges are split to MAX_EDGE: a twisted extrusion triangulates each edge's band between
     slices, and a long radial edge bulges ~ length * slice_twist / 4 into the gap.
     """
     step = 360 / N_WEDGES
     cell = (CrossSection(_sector(k)) + _tongue(k)) - _tongue((k - 1) % N_WEDGES)
-    sec = cell.offset(-GAP / 2, JoinType.Round, quality=SEGMENTS)
+    sec = cell.offset(-GAP / 2 * _tilt(SEAM_R0), JoinType.Round, quality=SEGMENTS)
     sec = sec - _seam(k * step) - _seam((k + 1) * step)
     return _refine(sec, MAX_EDGE)
 
