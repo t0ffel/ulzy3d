@@ -80,6 +80,43 @@ The first print preview read as a vase. Now:
   them.
 - About 42 x 42 x 73 mm.
 
+## Revision 4 (2026-12-09): emblem proportions, crescent moon, three flames
+
+The review: the moon read as a flowerpot, the sun dominated (a gourd), and the tongues looked
+like a crown.
+
+- **Sun Ø = moon Ø dropped.** Horns are now wider than the sun, so from the side a V-notch
+  between horn and sun shows the crescent.
+- **Sun**: R 17.5. The three parts now have similar heights (moon ~28%, sun ~34%, flame
+  ~39%). Overall about 46 x 66 mm.
+- **Moon**: the outside is a convex arc (R 23), about 5 mm off the sun. The 45-deg limit
+  widens the base to r 17, which gives more bed contact. It rises to knife-edge horns at
+  r 22.3, z 18.2 that lean in toward the sun. The inner face falls well clear of the sun to
+  a floor at the stem (r 9).
+- **Flame**: 3 flames in all. The main one is a slim teardrop core to the point, fanning out
+  of the r 6 waist. Two side tongues on opposite wedges (0, 6) each span 3 wedges. Their
+  outer edge is an S-curve: it swells, sweeps up and curls in so the tip leans toward the
+  main point. A parabolic roof gives each tongue a soft point.
+- **Joints**: JOINT_R 11.5, so the flame (r <= 9.3) stays in plain sectors. The dovetails
+  stay whole through 26 mm of the sun.
+- **Collar bead at the waist**: skipped. Its underside would be an unsupported overhang.
+
+## Revision 5 (2026-12-09): a flame from every side
+
+The review: the flame didn't read as the Soyombo's flame from the side. The tongues were blunt
+and curled in (a tulip bud), one pair vanished in front of the core from 90 deg, and the main
+point floated over an open ring.
+
+- **Emblem layout in every side view**: 4 side tongues (wedges 0, 3, 6, 9) around the main
+  flame. From any azimuth the main flame stands between tongues, with daylight on both
+  sides. At in-between angles a side shows two tips, the front and the back tongue.
+- **Tongues**: stacked ellipses along the wedge's twisted mid-plane. They swell out of the
+  waist, part from the core at a deep notch and taper to a point, with an S-curved outer edge.
+  The free part fits in one wedge, so no seam splits a tip.
+- **Main flame**: an ogee, with a shoulder where the wedges end and then a drawn-out point.
+  The corbel starts lower (12 mm over the waist), so it is hidden inside the hole.
+- Size, joints, sun and moon unchanged.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
