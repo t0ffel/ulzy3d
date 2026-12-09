@@ -6,7 +6,8 @@
   buryad export [NAME...] [--dir DIR]   STL + STEP per bracelet (default: all, build/)
   buryad soyombo [--out PATH]           Soyombo twist fidget, one P2S-ready 3MF
                                         (default: build/soyombo.3mf)
-  buryad show [NAME...]                 OCP CAD Viewer, side by side (default: all)
+  buryad show [NAME...]                 OCP CAD Viewer, side by side (default: all
+                                        bracelets; `soyombo` shows the fidget)
 """
 import argparse
 from pathlib import Path
@@ -70,7 +71,21 @@ def cmd_show(args):
     from .plate import GAP
 
     shapes, names, colors, y = [], [], [], 0.0
-    for chain in _chains(args.names):  # side by side along +y, as on the plate
+    wanted = list(args.names)
+    if "soyombo" in wanted:  # the fidget first, centred on the origin
+        from .soyombo import profile, to_face, wedges
+
+        wanted.remove("soyombo")
+        for k, w in enumerate(wedges()):
+            shapes.append(to_face(w))
+            names.append(f"soyombo/wedge{k}")
+            colors.append(("goldenrod", "darkgoldenrod")[k % 2])
+        y = profile()[:, 0].max() + GAP  # bracelets, if named, go beside it along +y
+        print(f"soyombo: {len(shapes)} wedges")
+        chains = _chains(wanted) if wanted else []
+    else:
+        chains = _chains(wanted)
+    for chain in chains:  # side by side along +y, as on the plate
         shapes += [Pos(0, y, 0) * p for p in chain.build()]
         names += [f"{chain.name}/{n}" for n in chain.piece_names()]
         colors += (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2]

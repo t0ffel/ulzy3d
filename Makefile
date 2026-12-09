@@ -26,7 +26,8 @@ export: $(SRC)
 list:
 	$(RUN) list
 
-## make show -> all bracelets in OCP CAD Viewer; make show-bracelet1 -> one
+## make show -> all bracelets in OCP CAD Viewer; make show-bracelet1 -> one;
+## make show-soyombo -> the twist fidget
 show:
 	$(RUN) show
 

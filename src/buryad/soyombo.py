@@ -193,3 +193,24 @@ def write_3mf(parts: list[Manifold], path: str | Path, name: str = "soyombo") ->
         z.writestr("[Content_Types].xml", _CONTENT_TYPES)
         z.writestr("_rels/.rels", _RELS)
         z.writestr("3D/3dmodel.model", model)
+
+
+def to_face(m: Manifold):
+    """m as a build123d Face backed only by its triangle mesh (no surface), like an
+    imported STL: cheap to build, and enough for the OCP CAD Viewer."""
+    from build123d import Face
+    from OCP.BRep import BRep_Builder
+    from OCP.gp import gp_Pnt
+    from OCP.Poly import Poly_Triangle, Poly_Triangulation
+    from OCP.TopoDS import TopoDS_Face
+
+    mesh = m.to_mesh()
+    verts, tris = mesh.vert_properties[:, :3], mesh.tri_verts
+    tri = Poly_Triangulation(len(verts), len(tris), False)
+    for i, (x, y, z) in enumerate(verts.tolist(), 1):
+        tri.SetNode(i, gp_Pnt(x, y, z))
+    for j, (a, b, c) in enumerate(tris.tolist(), 1):
+        tri.SetTriangle(j, Poly_Triangle(a + 1, b + 1, c + 1))
+    face = TopoDS_Face()
+    BRep_Builder().MakeFace(face, tri)
+    return Face(face)
