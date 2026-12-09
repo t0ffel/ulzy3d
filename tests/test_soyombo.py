@@ -35,7 +35,7 @@ def test_body_bbox():
     b = np.ravel(s.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
     assert abs((b[3] - b[0]) - 2 * s.MOON_R) < 0.2  # the moon is widest, sun band included
-    assert b[5] - b[2] <= 68                      # hand-sized, egg-like
+    assert b[5] - b[2] <= 72                      # hand-sized, egg-like
 
 
 def test_section_wall_survives_min_wall():
@@ -272,7 +272,7 @@ def test_three_flames_main_and_two_tongues_curling_in():
         assert w[k].bounding_box()[5] < s.HEIGHT - 3
 
 
-def test_sun_band_wraps_sun_above_equator():
+def test_sun_band_wraps_sun_around_equator():
     band = s.sun_band()
     assert len(band.decompose()) == 1                     # one closed ring of meander
     v = band.to_mesh().vert_properties[:, :3]
@@ -280,9 +280,11 @@ def test_sun_band_wraps_sun_above_equator():
     assert d.min() > s.SUN_R - 0.35 and d.max() < s.SUN_R + s.SUN_BAND_H + 0.01  # hugs the sun
     lat = np.degrees(np.arcsin((v[:, 2] - s.SUN_C) / d))
     lo, hi = s.sun_band_lats()
-    assert lat.min() > lo - 0.2 > 0 and lat.max() < hi + 0.2   # above the equator
+    assert lat.min() > lo - 0.2 and lat.max() < hi + 0.2
+    assert abs(lo + hi) < 1                               # centred on the equator
+    assert v[:, 2].min() > s.HORN[1] + 2                  # all of it shows above the horns
     assert s.NECK[1] - s.SUN_C > s.SUN_R * np.sin(np.radians(hi)) + 3  # clear of the flame
-    assert s.sun_band_cell() * np.cos(np.radians(hi)) >= MIN_XY_WALL  # strokes stay printable
+    assert s.sun_band_cell() * np.cos(np.radians(max(-lo, hi))) >= MIN_XY_WALL  # strokes stay printable
 
 
 def test_sun_band_is_raised_meander():

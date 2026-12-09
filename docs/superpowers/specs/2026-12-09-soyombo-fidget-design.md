@@ -101,6 +101,13 @@ like a crown.
   stay whole through 26 mm of the sun.
 - **Collar bead at the waist**: skipped. Its underside would be an unsupported overhang.
 
+## Revision 5 (2026-12-09): larger, higher sun, ornament on its equator
+
+- **Sun**: R 17.5 -> 19, centre z 24 -> 27, on a 3 mm stem. Overall about 46 x 71 mm.
+- **Sun band**: centred on the equator (latitude +-17 deg) instead of sitting above it. The
+  lower walls are chamfered to a constant 42 deg overhang, so the chamfer gets flatter toward
+  the south and the band still prints without supports.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —

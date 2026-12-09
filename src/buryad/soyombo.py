@@ -6,18 +6,18 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
-from .grid import rects
+from .grid import col_runs
 from .joints import ScrewSlideJoint
 from .ornaments import ORNAMENT1
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
 # tip, the moon's floor, a short stem carrying the sun clear of the moon, and the waist under
 # the flame. Moon, sun and flame get similar weight, as in the emblem.
-SUN_R = 17.5                # mm, sun sphere radius
-SUN_C = 24.0                # mm, sun centre height
+SUN_R = 19.0                # mm, sun sphere radius
+SUN_C = 27.0                # mm, sun centre height
 SUN_CONE = 42.0             # deg from vertical: the sun's underside below the latitude where
                             #   the sphere is this steep becomes a cone down to the stem
-STEM_R, STEM_H = 9.0, 2.5   # mm, stem between moon and sun: radius, height
+STEM_R, STEM_H = 9.0, 3.0   # mm, stem between moon and sun: radius, height
 NECK_R = 6.0                # mm, waist between sun and flame, on the sun
 # Moon: outside a convex arc ~3 mm off the sun's lower half (a circle is <= 45 deg from vertical
 # only down to r = R cos 45, hence the wide base), rising to knife-edge horns wider than the sun
@@ -53,13 +53,13 @@ TIP_START = 20.0            # mm above the neck where the corbel leaves wedge 0
 TIP_SLOPE = 1.2             # corbel rise per mm across the hole (> 1: steeper than 45 deg)
 
 # Sun band: a Buryat meander (ornament #1, the bracelet1 band) wrapped around the sun in
-# raised relief, just above its equator: there the sphere faces up, so the relief's top
-# and its chamfered lower walls print without supports.
+# raised relief, centred on its equator. Its lower half faces down, so the lower walls are
+# chamfered flatter the further south they sit: all of it prints without supports.
 SUN_BAND = ORNAMENT1        # '#' raised; rows top -> bottom
 SUN_BAND_N = 6              # periods around the sun (fewer on a smaller sun: strokes >= MIN_XY_WALL)
-SUN_BAND_LAT = 4.0          # deg, latitude of the band's lower edge (> 0: above the equator)
+SUN_BAND_LAT = 0.0          # deg, latitude of the band's middle (0: on the equator)
 SUN_BAND_H = 0.6            # mm, relief height
-SUN_BAND_RUN = 1.2          # lower-wall chamfer run / rise (> 1: flatter than 45 deg)
+SUN_BAND_TILT = 42.0        # deg from vertical, overhang of the chamfered lower walls (< 45)
 
 
 HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, flame tip
@@ -314,39 +314,53 @@ def _mercator_y(lat_deg: float) -> float:
     return SUN_R * float(np.log(np.tan(np.pi / 4 + np.radians(lat_deg) / 2)))
 
 
+def _mercator_lat(y: float) -> float:
+    """Latitude, deg, at flat height y: the inverse of _mercator_y."""
+    return float(np.degrees(2 * np.arctan(np.exp(y / SUN_R)) - np.pi / 2))
+
+
 def sun_band_cell() -> float:
     """Ornament cell size at the equator, mm: SUN_BAND_N periods fill the circumference."""
     return 2 * np.pi * SUN_R / (SUN_BAND_N * len(SUN_BAND[0]))
 
 
+def _sun_band_y0() -> float:
+    """Flat height of the band's lower edge."""
+    return _mercator_y(SUN_BAND_LAT) - len(SUN_BAND) * sun_band_cell() / 2
+
+
 def sun_band_lats() -> tuple[float, float]:
     """(bottom, top) latitude of the band, deg."""
-    y1 = _mercator_y(SUN_BAND_LAT) + len(SUN_BAND) * sun_band_cell()
-    return SUN_BAND_LAT, float(np.degrees(2 * np.arctan(np.exp(y1 / SUN_R)) - np.pi / 2))
+    y0 = _sun_band_y0()
+    return _mercator_lat(y0), _mercator_lat(y0 + len(SUN_BAND) * sun_band_cell())
 
 
 def sun_band() -> Manifold:
-    """SUN_BAND ornament ('#' raised by SUN_BAND_H) wrapped around the sun above its equator.
+    """SUN_BAND ornament ('#' raised by SUN_BAND_H) wrapped around the sun's equator.
 
-    Each '#' block is a box in the flat band frame, sunk 0.3 mm into the sphere. Its walls
-    along meridians and its upper wall are square to the surface (both face sideways or
-    up), but its lower wall faces down off a sphere above the equator, so it is chamfered
-    at SUN_BAND_RUN x its rise: printable without supports."""
+    Each vertical run of '#' is a box in the flat band frame, sunk 0.3 mm into the sphere.
+    Its walls along meridians and its upper wall are square to the surface (they face
+    sideways or up). Its lower wall faces down, so it is chamfered to overhang by
+    SUN_BAND_TILT. The sphere at latitude lat already overhangs by -lat, which leaves
+    SUN_BAND_TILT + lat for the chamfer."""
     c = sun_band_cell()
     rows, cols = len(SUN_BAND), len(SUN_BAND[0])
-    y0 = _mercator_y(SUN_BAND_LAT)
-    top_lat = np.radians(sun_band_lats()[1])
+    y0 = _sun_band_y0()
     sink, eps = 0.3, 0.02 * c        # eps: blocks overlap, so the union has no seams
     foot = -0.05                     # chamfer from just under the sphere: its facets sag
-    inset = SUN_BAND_RUN * (SUN_BAND_H - foot) / np.cos(top_lat)  # flat y shrinks by cos(lat)
     boxes = []
-    for p in range(SUN_BAND_N):
-        for k, h, j, n in rects(SUN_BAND):
-            xa, xb = (p * cols + j) * c - eps, (p * cols + j + n) * c + eps
+    for j in range(cols):
+        for k, h in col_runs([row[j] for row in SUN_BAND]):
             ya, yb = y0 + (rows - k - h) * c - eps, y0 + (rows - k) * c + eps
-            base = [(x, y, z) for x in (xa, xb) for y in (ya, yb) for z in (-sink, foot)]
-            top = [(x, y, SUN_BAND_H) for x in (xa, xb) for y in (min(ya + inset, yb), yb)]
-            boxes.append(Manifold.hull_points(base + top))
+            lat = np.radians(_mercator_lat(ya))
+            run = (SUN_BAND_H - foot) / np.tan(np.radians(SUN_BAND_TILT) + lat)
+            yt = ya + run / np.cos(lat)                  # flat y shrinks by cos(lat)
+            assert yt < yb, "sun band: chamfer wider than the stroke"
+            for p in range(SUN_BAND_N):
+                xa, xb = (p * cols + j) * c - eps, (p * cols + j + 1) * c + eps
+                base = [(x, y, z) for x in (xa, xb) for y in (ya, yb) for z in (-sink, foot)]
+                top = [(x, y, SUN_BAND_H) for x in (xa, xb) for y in (yt, yb)]
+                boxes.append(Manifold.hull_points(base + top))
     band = Manifold.batch_boolean(boxes, OpType.Add)
     return band.refine_to_length(0.4).warp_batch(_band_to_sun)
 
