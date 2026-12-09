@@ -4,7 +4,8 @@ from collections import Counter
 import pytest
 
 from buryad.bracelets import BRACELETS
-from buryad.grid import rects
+from buryad.grid import col_runs, connected, framed, rects
+from buryad.ornaments import ORNAMENT2, ORNAMENT2_HALF
 from conftest import cells
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))
@@ -60,10 +61,19 @@ def test_bracelet2_is_the_background_of_bracelet1():
     assert {(k + 1, j + 1) for k, j in cells(s2, ".")} == cells(s1) & inside
 
 
-def test_bracelet3_mirrored_halves_rebuild_ornament2():
-    """A link and its mirror, sharing the middle bar, give one ornament #2 period
-    (except the middle bar's bottom cell, closed for the hinge)."""
-    from buryad.ornaments import ORNAMENT2
-    period = [a + b[::-1][1:] for a, b in zip(B3.SECTION, B3.SECTION)]
-    assert [r[:-1] for r in period] == [
-        r[:7] + ("#" if k == 7 else r[7]) + r[8:] for k, r in enumerate(ORNAMENT2)]
+def test_bracelet3_preserves_unbroken_twin_spiral_channel():
+    """bracelet3 uses full paired spirals of ornament #2, keeping row 7's continuous
+    bottom channel unbroken underneath the thin central stem (column 7)."""
+    assert B3.SECTION == framed(ORNAMENT2)
+    assert B3.SECTION[7] == "#" + "." * 13 + "#"
+    assert all(B3.SECTION[r][7] == "#" for r in range(7))
+
+
+def test_ornament2_mirrored_halves_rebuild_ornament2_exactly():
+    """ORNAMENT2_HALF keeps row 7 open, so pairing it with its mirror rebuilds
+    ORNAMENT2 with no closed-cell exception."""
+    period = [a + b[::-1][1:] for a, b in zip(ORNAMENT2_HALF, ORNAMENT2_HALF)]
+    assert [r[:-1] for r in period] == ORNAMENT2
+    assert col_runs([r[-1] for r in ORNAMENT2_HALF]) == [(0, 7), (8, 1)]
+    assert connected(B1.SECTION, drop={(r, B1.NCOLS - 1) for r in range(2, 5)})
+    assert not connected(B2.SECTION, drop={(r, B2.NCOLS - 1) for r in range(1, 4)})

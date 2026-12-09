@@ -70,8 +70,22 @@ def test_box_printable_walls(box_chain):
     k = box_chain.clasp
     for name in ("SIDE_WALL", "END_WALL", "PRONG_W"):
         assert getattr(k, name) >= MIN_XY_WALL, name
-    assert box_chain.T - k.CAV_TOP >= MIN_Z_WALL, "box roof too thin"
+    assert box_chain.T - k.RELIEF - k.CAV_TOP >= LOAD_Z_WALL, "roof under relief too thin"
     assert k.WIN_Z[0] >= LOAD_Z_WALL, f"strip under window {k.WIN_Z[0]} mm"
+
+
+def test_box_roof_carries_ornament_relief(box_chain, box_pieces):
+    """The box roof is engraved with the chain's ornament rather than left blank."""
+    class BlankBox(BoxClasp):
+        RELIEF = 0.0
+    blank = Chain(box_chain.SECTION, links=box_chain.LINKS, clasp=BlankBox).build()[0]
+    box_ = box_pieces[0]
+    assert blank.volume - box_.volume > 20.0, "no ornament relief cut into box roof"
+    z_floor = box_chain.T - box_chain.clasp.RELIEF
+    floors = [f for f in box_.faces() if f.geom_type.name == "PLANE"
+              and f.normal_at().Z > 0.99
+              and abs(f.bounding_box().min.Z - z_floor) < 1e-3]
+    assert floors, f"expected upward relief floor at z={z_floor:.2f}"
 
 
 def test_box_barbs_must_flex_to_enter(box_chain, box_pieces):
