@@ -38,14 +38,16 @@ def cmd_plate(args):
 
 
 def cmd_soyombo(args):
-    from .plate import BED_X, BED_Y
+    import numpy as np
+
     from .soyombo import wedges, write_3mf
 
     parts = wedges()
     write_3mf(parts, args.out)
-    size = Path(args.out).stat().st_size / 1e6
-    print(f"{args.out}: {len(parts)} wedges, {size:.1f} MB, centred on "
-          f"{BED_X:.0f} x {BED_Y:.0f} P2S plate")
+    bb = np.array([np.ravel(m.bounding_box()) for m in parts])
+    x, y, z = bb[:, 3:].max(0) - bb[:, :3].min(0)
+    print(f"soyombo: {x:.1f} x {y:.1f} x {z:.1f} mm")
+    print(f"{args.out}: {len(parts)} wedges, centred on P2S plate")
 
 
 def cmd_export(args):

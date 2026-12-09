@@ -42,6 +42,7 @@ def test_twelve_connected_wedges():
     w = s.wedges()
     assert len(w) == 12
     assert all(len(m.decompose()) == 1 and m.volume() > 1000 for m in w)
+    assert all(m.genus() == 0 for m in w)
 
 
 def test_neighbour_gap():
@@ -52,10 +53,21 @@ def test_neighbour_gap():
 
 def test_wedge_slides_along_spiral():
     w = s.wedges()
-    for dz in (-3.0, 3.0):
-        moved = s.screw(w[0], dz) ^ s.body()  # stay in joint zone; clip to body like the real part
+    for dz in (-3.25, 0.25, 3.25):  # off the 0.5 mm slice grid, so faceting shows
+        moved = s.screw(w[0], dz)
         for n in (w[1], w[11]):
             assert (moved ^ n).volume() < 1e-3
+
+
+def test_wedge_prints_without_supports():
+    me = s.wedges()[0].to_mesh()
+    v = np.asarray(me.vert_properties)[:, :3]
+    f = np.asarray(me.tri_verts)
+    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    n = np.cross(b - a, c - a)
+    nz = n[:, 2] / np.maximum(np.linalg.norm(n, axis=1), 1e-12)
+    raised = np.minimum(np.minimum(a[:, 2], b[:, 2]), c[:, 2]) > 0.01  # not on the bed
+    assert not np.any(raised & (nz < -np.cos(np.radians(45))))
 
 
 def test_wedge_captured_radially():
