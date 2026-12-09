@@ -24,6 +24,11 @@ src/buryad/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
   joints.py             composable joint primitives + built-in mechanical verification contracts
+  pattern/              cultural ornament engine (pure NumPy, no CAD):
+    strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
+    symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
+    motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, olzii, lotus_petal)
+    surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, Soyombo)
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
   bracelets.py          BRACELETS catalogue: name -> Chain
@@ -34,6 +39,7 @@ src/buryad/
 tests/
   test_grid.py          grids and sections, no CAD
   test_joints.py        automatic joint contract verification across catalogue + negative controls
+  test_pattern.py       G1 strokes, 7 frieze + 17 wallpaper groups, Buryat motifs, conformal UV/SDF
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
   printing.py           print limits re-exported from joints.py
