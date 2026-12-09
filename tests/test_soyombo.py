@@ -9,14 +9,13 @@ from printing import MIN_BED_CONTACT, MIN_XY_WALL
 def test_profile_size():
     p = s.profile()
     assert p[0, 1] == 0 and abs(p[-1, 1] - s.HEIGHT) < 1e-6
-    assert 23.5 <= p[:, 0].max() <= 24.5
+    assert abs(p[:, 0].max() - s.SUN_R) < 1e-6
     assert p[0, 0] >= 12 and p[0, 0] >= MIN_BED_CONTACT  # flat base, stands
 
 
 def test_profile_keeps_joint_zone():
     p = s.profile()
-    sun_top = p[np.argmax(np.where(p[:, 1] > 26, p[:, 0], 0)), 1]  # z of sun's widest point
-    below = p[p[:, 1] <= sun_top]
+    below = p[p[:, 1] <= s.SUN_C]             # up to the sun's equator
     assert below[:, 0].min() >= 14.0
 
 
@@ -30,7 +29,7 @@ def test_profile_overhang_max_45():
 def test_body_bbox():
     b = np.ravel(s.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
-    assert 47 <= b[3] - b[0] <= 49
+    assert abs((b[3] - b[0]) - 2 * s.SUN_R) < 0.1
 
 
 def test_section_wall_survives_min_wall():
@@ -51,23 +50,32 @@ def test_neighbour_gap():
         assert w[k].min_gap(w[(k + 1) % 12], 1.0) >= 0.35
 
 
+def test_flame_tip_clears_every_wedge():
+    w = s.wedges()                            # the tip spike over the hole is near all of them
+    for k in range(1, 12):
+        assert w[s.TIP_WEDGE].min_gap(w[k], 1.0) >= 0.35
+
+
 def test_wedge_slides_along_spiral():
     w = s.wedges()
     for dz in (-3.25, 0.25, 3.25):  # off the 0.5 mm slice grid, so faceting shows
-        moved = s.screw(w[0], dz)
-        for n in (w[1], w[11]):
+        moved = s.screw(w[0], dz)             # wedge 0 carries the flame tip: check all
+        for n in w[1:]:
             assert (moved ^ n).volume() < 1e-3
 
 
 def test_wedge_prints_without_supports():
-    me = s.wedges()[0].to_mesh()
-    v = np.asarray(me.vert_properties)[:, :3]
-    f = np.asarray(me.tri_verts)
-    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-    n = np.cross(b - a, c - a)
-    nz = n[:, 2] / np.maximum(np.linalg.norm(n, axis=1), 1e-12)
-    raised = np.minimum(np.minimum(a[:, 2], b[:, 2]), c[:, 2]) > 0.01  # not on the bed
-    assert not np.any(raised & (nz < -np.cos(np.radians(45))))
+    for k, m in enumerate(s.wedges()):        # tip, tongues and their seams differ by wedge
+        me = m.to_mesh()
+        v = np.asarray(me.vert_properties)[:, :3]
+        f = np.asarray(me.tri_verts)
+        a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+        n = np.cross(b - a, c - a)
+        area = np.linalg.norm(n, axis=1) / 2
+        nz = n[:, 2] / np.maximum(2 * area, 1e-12)
+        raised = np.minimum(np.minimum(a[:, 2], b[:, 2]), c[:, 2]) > 0.01  # not on the bed
+        real = area > 1e-3        # boolean slivers (~1e-6 mm^2) have meaningless normals
+        assert not np.any(raised & real & (nz < -np.cos(np.radians(45)))), k
 
 
 def test_wedge_captured_radially():
@@ -131,3 +139,58 @@ def test_show_soyombo(monkeypatch):
     assert len(shown["shapes"]) == 12
     assert shown["names"] == [f"soyombo/wedge{k}" for k in range(12)]
     assert len(set(shown["colors"])) == 2
+
+
+def test_sun_as_wide_as_moon():
+    p = s.profile()
+    moon = p[p[:, 1] <= s.MOON_OUT[-1][1] + 1e-9]
+    assert abs(moon[:, 0].max() - s.SUN_R) < 1e-6   # sun diameter = moon's widest diameter
+
+
+def test_moon_is_a_shallow_dish_with_sharp_horn():
+    p = s.profile()
+    tip = int(np.argmin(np.linalg.norm(p - s.MOON_OUT[-1], axis=1)))
+    before, after = p[tip] - p[tip - 1], p[tip + 1] - p[tip]
+    turn = np.degrees(np.arccos(before @ after / np.linalg.norm(before) / np.linalg.norm(after)))
+    assert turn > 100                             # sharp horn edge, not a rounded rim
+    assert p[tip, 1] <= 12                        # shallow: the moon is a low dish
+    depth = p[tip, 1] - s.HOLLOW[1]
+    assert 3 <= depth <= 6                        # hollow (vpadina) where it cradles the sun
+    assert s.HOLLOW[0] >= 14.0                    # its bottom stays out of the joint zone
+
+
+def test_flame_separate_from_sun():
+    p = s.profile()
+    flame = p[p[:, 1] > s.NECK[1]]
+    assert flame[:, 0].max() - s.NECK_R >= 2.5    # visible waist between sun and flame
+    assert s.HEIGHT - s.NECK[1] >= 25             # tall, pronounced flame
+
+
+def _top_area(m, z):
+    return m.slice(z).area()
+
+
+def test_main_flame_has_sharp_point():
+    w = s.wedges()
+    tip = w[s.TIP_WEDGE]
+    assert abs(tip.bounding_box()[5] - s.HEIGHT) < 0.3     # reaches the very tip
+    assert _top_area(tip, s.HEIGHT - 1.0) < 1.0            # a point (r ~0.5), not a stub
+    assert all(m.bounding_box()[5] < s.HEIGHT - 3 for m in w[1:])  # one point, on one wedge
+
+
+def test_side_flames_ring_main_flame():
+    fl = s.side_flames()
+    assert len(fl.decompose()) == s.SIDE_N
+    z_tip = s.NECK[1] + s.SIDE_SPINE[-1][1]
+    for t in fl.decompose():
+        b = t.bounding_box()
+        assert b[5] > z_tip                             # tongue rises to its tip
+        x, y = (b[0] + b[3]) / 2, (b[1] + b[4]) / 2
+        assert np.hypot(x, y) > 7                       # licks out past the neck
+    sl = fl.slice(z_tip)                                # near the tips: needle points
+    assert sl.area() / s.SIDE_N < 0.5
+    from manifold3d import Manifold
+    slab = Manifold.cube((60, 60, 3)).translate((-30, -30, z_tip - 3))
+    tips = fl ^ slab                                    # each tongue's top 3 mm ...
+    kept = sum((m ^ tips).volume() for m in s.wedges())
+    assert kept > 0.8 * tips.volume()                   # ... is printed, not lost to a seam

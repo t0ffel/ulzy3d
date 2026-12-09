@@ -41,6 +41,29 @@ stretching out, folding back) is the point; the Soyombo is the form.
   wedges slide along the spiral. Stretching = staggering the wedges along z.
 - Near the narrow top (r < ~8 mm) the joints end; only plain wedge tips remain.
 
+## Revision 2 (2026-12-09): flame, sun = moon, shallow moon
+
+The first print preview read as a vase. Now:
+
+- **Silhouette in pieces meeting at sharp corners** instead of one spline.
+- **Moon**: a shallow dish (horn tip at z 9.6) with a **sharp horn ring**. Inside the horns
+  a concave face drops to a **hollow (впадина)** where the moon cradles the sun.
+- **Sun**: a true sphere whose diameter equals the moon's widest diameter (R 21). The hollow
+  meets it 42 deg below the equator; any lower and the underside would overhang.
+- **Flame**: a V-neck (r 7) separates it from the sun. Above it is a bulb, then a concave
+  taper about 28 mm tall. Built from:
+  - **Main point**: the central hole (r 2) cuts the 12 wedge slivers into an open ring, so
+    the point is a spike over the hole that belongs to wedge 0 alone. It grows from wedge 0
+    on a 50 deg corbel and stays more than 0.4 mm clear of the other wedges. A screw motion
+    keeps it inside the hole cylinder plus wedge 0's own twisted slice, so sliding still works.
+  - **Side flames**: 6 curved, flattened tongues that lick out and up to needle tips. They
+    are built in the wedges' untwisted frame, warped by the twist, and centred on every
+    other wedge. Their tips sit past the dovetails (r 13.4 > SEAM_R0), so each tip stays
+    whole inside one wedge. Lower down, the joint clearances cut seams through them like
+    everywhere else on the body.
+- About 42 x 42 x 67 mm. All downward-facing surfaces are within 45 deg of vertical,
+  checked per wedge on the mesh; boolean slivers under 0.001 mm^2 are ignored.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
