@@ -10,6 +10,7 @@ from build123d import Pos, Rot
 from buryad.bracelets import BRACELETS
 from buryad.chain import Chain
 from buryad.clasps import BoxClasp, LatchClasp, ToggleClasp
+from buryad.joints import CantileverSnap, cantilever_strain as prong_strain, squeezes
 from printing import LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, MIN_Z_WALL, PLA_MAX_STRAIN
 
 SQUEEZE_STEP = 0.1     # mm, resolution of prong deflection search
@@ -19,15 +20,6 @@ def chains_with(kind):
     names = [n for n, b in BRACELETS.items() if isinstance(b.clasp, kind)]
     assert names, f"no bracelet uses {kind.__name__}: its tests would not run"
     return pytest.fixture(scope="module", params=names)(lambda request: BRACELETS[request.param])
-
-
-def squeezes(limit):
-    return [round(i * SQUEEZE_STEP, 3) for i in range(int(limit / SQUEEZE_STEP + 1e-9) + 1)]
-
-
-def prong_strain(deflection, width, lever):
-    """Surface strain of a cantilever deflected by a point load at `lever`."""
-    return 1.5 * deflection * width / lever ** 2
 
 
 # ================================================================ box clasp
@@ -107,29 +99,15 @@ def test_box_tongue_slides_in_when_prongs_flex(box_chain, box_pieces):
 
 @pytest.fixture(scope="module")
 def box_assembly(box_chain, box_pieces):
-    """Slide the tongue into the box; record the prong squeeze needed at each depth.
-
-    dx = how far the box is still pulled back (+x) from fully closed.
-    Returns [(dx, squeeze)], squeeze = None if no allowed squeeze avoids collision.
-    """
+    """Slide the tongue into the box; record the prong squeeze needed at each depth."""
     b, k = box_chain, box_chain.clasp
     box_, _ = k.closed(box_pieces)
-    steps = squeezes((k.TONGUE_W - 2 * k.PRONG_W) / 2)  # each prong can move at most this far
-    tongues = {}
-
-    def tongue(sq):
-        if sq not in tongues:
-            tongues[sq] = k.end(b.LINKS * b.PITCH, squeeze=sq)
-        return tongues[sq]
-
-    profile = []
-    dx = k.TONGUE_L + 0.5
-    while dx >= -1e-9:
-        moved = Pos(dx, 0, 0) * box_
-        need = next((s for s in steps if (moved & tongue(s)).volume < 1e-6), None)
-        profile.append((round(dx, 3), need))
-        dx -= 0.25
-    return profile
+    return k.snap.sweep_insertion(
+        box_,
+        lambda sq: k.end(b.LINKS * b.PITCH, squeeze=sq),
+        k.insertion_trajectory(),
+        squeeze_step=SQUEEZE_STEP,
+    )
 
 
 def test_box_assembly_never_jams(box_assembly):
@@ -271,16 +249,16 @@ def test_latch_held_vertically(latch_chain, latch_closed):
 
 @pytest.fixture(scope="module")
 def latch_folding(latch_chain, latch_closed):
-    """Fold the lever down into the catch; record the prong squeeze needed at each angle.
-
-    Returns [(deg, squeeze)], squeeze = None if no allowed squeeze avoids collision.
-    """
+    """Fold the lever down into the catch; record the prong squeeze needed at each angle."""
     b, k = latch_chain, latch_chain.clasp
     catch, _ = latch_closed
-    levers = {s: k.end(b.LINKS * b.PITCH, squeeze=s) for s in squeezes(k.TOOTH + 0.2)}
-    return [(deg, next((s for s, lever in levers.items()
-                        if (catch & fold(b, lever, deg)).volume < 1e-6), None))
-            for deg in FOLD_ANGLES]
+    return k.snap.sweep_insertion(
+        catch,
+        lambda sq: k.end(b.LINKS * b.PITCH, squeeze=sq),
+        CantileverSnap.fold_trajectory(k.hinge_x(), b.ZC, FOLD_ANGLES),
+        squeeze_limit=k.TOOTH + 0.2,
+        squeeze_step=SQUEEZE_STEP,
+    )
 
 
 def test_latch_folds_without_jamming(latch_folding):

@@ -1,4 +1,4 @@
-"""Clasps: the two pieces that close a Chain into a ring.
+"""Clasps: the two pieces that close a Chain into a ring, composed from joint primitives.
 
 Every clasp adds two pieces to the flat, printed chain:
   start -- hinged to the first link: its body ends at x1 (outer knuckles there)
@@ -8,23 +8,17 @@ Closing the bracelet brings the start piece's mouth to REACH past the end
 piece's left edge (closed()): the ring's hinge-line length is then
 LINKS * PITCH + span().
 
-A clasp is a Clasp subclass; Chain(section, clasp=SomeClasp) builds it with the
-chain. Parameters are class attributes (subclass to change them); values that
-depend on the chain's width are set in derive(), which runs once the chain is
-sized. Sizing (reach, length) must not depend on the width.
+Each clasp composes one or more joint primitives from `joints.py` and exposes
+them via `clasp.joints()` so mechanical simulation runs automatically:
 
-  BoxClasp    -- snap box: a two-prong tongue clicks into a box, release by
-                 pinching the barbs through the box's side windows.
-  ToggleClasp -- T-bar toggle: a rigid T drops into a roofed pocket of the ring
-                 from the wrist side; tension and the roof hold it.
-  LatchClasp  -- fold-over latch: a lever with a two-prong fork folds down into
-                 the catch; diamond teeth snap into grooves. Lift to release.
+  BoxClasp    -- CantileverSnap + RampBarb (linear push-in snap box with relief)
+  ToggleClasp -- TBarJoint (rigid T-bar dropped into a lip-roofed pocket)
+  LatchClasp  -- CantileverSnap + DiamondDetent (fold-over camming latch)
 """
-import math
-
-from build123d import Box, Polygon, Pos, Rot, extrude
+from build123d import Pos
 
 from .grid import rects
+from .joints import CantileverSnap, DiamondDetent, RampBarb, TBarJoint, box
 
 
 class Clasp:
@@ -32,6 +26,8 @@ class Clasp:
     LABEL = "clasp"
     SEGMENTS = 1               # rigid segments the closed clasp adds to the worn ring
     PULL_SLACK = 0.5           # mm, pulling the closed clasp apart this far must collide
+
+    diamond = staticmethod(DiamondDetent.prism)
 
     def __init__(self, chain):
         self.c = chain
@@ -51,7 +47,7 @@ class Clasp:
         return self.reach() + self.length() + 2 * self.c.D
 
     def derive(self):
-        """Width-dependent values; called once the chain's W is known."""
+        """Width-dependent values and joint primitives; called once the chain's W is known."""
 
     # ---------------------------------------------------------- geometry
 
@@ -66,23 +62,18 @@ class Clasp:
         c = self.c
         return Pos(c.LINKS * c.PITCH + self.span(), 0, 0) * pieces[0], pieces[-1]
 
-    def diamond(self, x0, x1, y, z, half):
-        """Prism along x whose cross-section is a square turned 45 deg (half-diagonal
-        `half`), centred on (y, z). Its sloped faces print without support."""
-        s = half * math.sqrt(2)
-        return Pos((x0 + x1) / 2, y, z) * Rot(45, 0, 0) * Box(x1 - x0, s, s)
+    def joints(self):
+        """Bound joint primitives for this clasp."""
+        return []
 
 
 class BoxClasp(Clasp):
-    """Snap box (all PLA, printed in place with the chain).
+    """Snap box (`CantileverSnap` + `RampBarb`, all PLA, printed in place with the chain).
 
     box    -- hinged to the first link; a sleeve open at its end and its
               underside, with a window in each side wall.
-    tongue -- hinged to the last link; a fork of two prongs with outward
-              barbs. Push it into the box: the prongs flex inward (in the print
-              plane, so PLA layers are not loaded) and the barbs click into the
-              windows. The barb tips sit flush with the outside of the box, so
-              pinching both windows with two fingers releases it; then pull.
+    tongue -- hinged to the last link; a two-prong cantilever fork with outward
+              ramp barbs that click into the windows and release when pinched.
     """
     NAMES = ("box", "tongue")
     LABEL = "box + tongue"
@@ -103,15 +94,14 @@ class BoxClasp(Clasp):
 
     def __init__(self, chain):
         super().__init__(chain)
-        # barb height = prong deflection when snapping; the tip is flush with the
-        # box outside, so pressing both windows releases
         self.BARB_H = self.FIT + self.SIDE_WALL
-        self.CAV_L = self.BOX_LEN - self.END_WALL           # cavity length
+        self.CAV_L = self.BOX_LEN - self.END_WALL
         self.TONGUE_T = self.CAV_TOP - self.FIT
         self.TONGUE_L = self.CAV_L - 0.3
-        self.BARB_X = self.TONGUE_L - 0.4 - self.BARB_LEN   # catch face, from box mouth when closed
+        self.BARB_X = self.TONGUE_L - 0.4 - self.BARB_LEN
         self.WIN_X = (self.BARB_X - 0.15, self.BARB_X + self.BARB_LEN + 0.3)
-        self.WIN_Z = (self.WIN_BOTTOM, self.CAV_TOP)        # window z-range in the side walls
+        self.WIN_Z = (self.WIN_BOTTOM, self.CAV_TOP)
+        self._end_cache = {}
 
     def reach(self):
         return self.NECK
@@ -120,8 +110,26 @@ class BoxClasp(Clasp):
         return self.BOX_LEN
 
     def derive(self):
-        self.CAV_W = self.c.W - 2 * self.SIDE_WALL          # cavity width
+        self.CAV_W = self.c.W - 2 * self.SIDE_WALL
         self.TONGUE_W = self.CAV_W - 2 * self.FIT
+        self.barb_profile = RampBarb(
+            height=self.BARB_H,
+            length=self.BARB_LEN,
+            z_range=self.BARB_Z,
+            prong_w=self.PRONG_W,
+            fit=self.FIT,
+        )
+        self.snap = CantileverSnap(
+            prong_w=self.PRONG_W,
+            prong_l=self.TONGUE_L,
+            prong_t=self.TONGUE_T,
+            outer_w=self.TONGUE_W,
+            deflection=self.BARB_H,
+            lever=self.BARB_X - self.ROOT,
+            fit=self.FIT,
+            detent=self.barb_profile,
+            pull_slack=self.PULL_SLACK,
+        )
 
     def relief_cut(self, x0, x1):
         """Engrave the '.' void cells of the chain's ornament section into the box
@@ -143,70 +151,69 @@ class BoxClasp(Clasp):
             bx0, bx1 = max(x_lo, x0 + col * mx), min(x_hi, x0 + (col + n) * mx)
             by0, by1 = max(y_lo, c.W - (k + h) * my), min(y_hi, c.W - k * my)
             if bx1 - bx0 > 0.4 and by1 - by0 > 0.4:
-                cuts.append(c.box(bx0, bx1, by0, by1, c.T - depth, c.T + 1))
+                cuts.append(box(bx0, bx1, by0, by1, c.T - depth, c.T + 1))
         return cuts[0].fuse(*cuts[1:]) if cuts else None
 
     def start(self, x1):
         """Box ending at x1 (right edge, hinged to the first link); mouth faces -x."""
         c = self.c
         x0, W = x1 - self.BOX_LEN, c.W
-        b = c.box(x0, x1, 0, W, 0, c.T)
-        b -= c.box(x0 - 1, x0 + self.CAV_L, self.SIDE_WALL, W - self.SIDE_WALL, -1, self.CAV_TOP)
-        b -= c.box(x0 + self.WIN_X[0], x0 + self.WIN_X[1], -1, W + 1, *self.WIN_Z)
+        b = box(x0, x1, 0, W, 0, c.T)
+        b -= box(x0 - 1, x0 + self.CAV_L, self.SIDE_WALL, W - self.SIDE_WALL, -1, self.CAV_TOP)
+        b -= box(x0 + self.WIN_X[0], x0 + self.WIN_X[1], -1, W + 1, *self.WIN_Z)
         cut = self.relief_cut(x0, x1)
         if cut is not None:
             b -= cut
         return c.soften((b + c.outer_knuckles(x1)).clean())
 
     def barb(self, x_catch, y_edge, side):
-        """Ramp barb on a prong edge: vertical catch face at x_catch, standing
-        BARB_H proud of the edge, ramping back to it over BARB_LEN toward +x.
-        Its root runs back through the prong, so it fuses to it by volume."""
-        e, s, x1 = y_edge, side, x_catch + self.BARB_LEN
-        root = e - s * self.PRONG_W
-        plan = Polygon((x_catch, root), (x_catch, e + s * self.BARB_H), (x1, e), (x1, root),
-                       align=None)
-        b = extrude(plan, self.BARB_Z[1] - self.BARB_Z[0], dir=(0, 0, 1))
-        return Pos(0, 0, self.BARB_Z[0]) * b
+        """Ramp barb on a prong edge at `x_catch`."""
+        return self.barb_profile.barb(x_catch, y_edge, side)
 
     def end(self, x0, barbs=True, squeeze=0.0):
-        """Tongue starting at x0 (left edge, hinged to the last link).
-
-        squeeze moves each prong (with its barb) inward by that many mm -- a rigid
-        approximation of the prongs flexing, used to simulate snapping the clasp.
-        """
+        """Tongue starting at x0 (left edge, hinged to the last link)."""
+        key = (round(x0, 6), bool(barbs), round(squeeze, 6))
+        if key in self._end_cache:
+            return self._end_cache[key]
         c = self.c
         YC, TW, TT = c.YC, self.TONGUE_W, self.TONGUE_T
-        t = c.box(x0, x0 + self.NECK, 0, c.W, 0, c.T)
-        m = x0 + self.NECK  # meets the box mouth when closed
-        # root and prongs start at x0, inside the neck (and the root): they fuse
-        # by overlapping volume, never by touching faces
-        t += c.box(x0, m + self.ROOT, YC - TW / 2, YC + TW / 2, 0, TT)
-        for side in (+1, -1):
-            edge = YC + side * TW / 2
-            prong = c.box(x0, m + self.TONGUE_L,
-                          *sorted((edge, edge - side * self.PRONG_W)), 0, TT)
-            if barbs:
-                prong += self.barb(m + self.BARB_X, edge, side)
-            t += Pos(0, -side * squeeze, 0) * prong
-        return c.soften((t + c.middle_knuckle(x0)).clean())
+        t = box(x0, x0 + self.NECK, 0, c.W, 0, c.T)
+        m = x0 + self.NECK
+        t += box(x0, m + self.ROOT, YC - TW / 2, YC + TW / 2, 0, TT)
+        tooth_fn = (lambda side, edge: self.barb_profile.barb(m + self.BARB_X, edge, side)) if barbs else None
+        t += self.snap.fork(x0, m, YC, z0=0.0, tooth_fn=tooth_fn, squeeze=squeeze)
+        res = c.soften((t + c.middle_knuckle(x0)).clean())
+        self._end_cache[key] = res
+        return res
+
+    def insertion_trajectory(self):
+        return CantileverSnap.linear_trajectory(self.TONGUE_L + 0.5, step=0.25)
+
+    def joints(self):
+        c = self.c
+        end_x0 = c.hinge_axes()[-1] + c.D
+
+        def resolve():
+            box_closed, _ = self.closed(c._pieces)
+            return (
+                (box_closed, lambda sq: self.end(end_x0, squeeze=sq), self.insertion_trajectory()),
+                {
+                    "release_squeeze": self.BARB_H,
+                    "retain_offsets": [(self.PULL_SLACK, 0.0, 0.0),
+                                       (0.0, 0.0, -0.4),
+                                       (0.0, 0.0, 0.4)],
+                },
+            )
+
+        return [self.snap.bind(name=f"{c.name}/clasp({self.LABEL})", resolve=resolve)]
 
 
 class ToggleClasp(Clasp):
-    """T-bar toggle (all PLA, printed in place with the chain).
+    """T-bar toggle (`TBarJoint`, all PLA, printed in place with the chain).
 
-    ring   -- hinged to the first link; a pocket open on the underside: a stem
-              channel through the end wall, then a chamber across the band. The
-              roof over the chamber is cut back to two lips along the side walls,
-              leaving a window over the bar.
-    toggle -- hinged to the last link; neck, stem and a rigid crossbar (a T).
-
-    Closing: from the underside (wrist side) the T goes up into the pocket, stem
-    into the channel, bar into the chamber. Pulled along the chain the bar bears
-    on the end wall; the lips and the channel roof stop it going out the top, and
-    when worn (window outward) the ring's curvature presses it up against them.
-    Release: slacken the bracelet and push the bar down through the window.
-    Nothing flexes, so nothing fatigues.
+    ring   -- hinged to the first link; underside pocket with end-wall stem channel,
+              crossbar chamber, roof lips, and top release window.
+    toggle -- hinged to the last link; neck, stem, and rigid crossbar (a T).
     """
     NAMES = ("ring", "toggle")
     LABEL = "ring + toggle"
@@ -224,10 +231,10 @@ class ToggleClasp(Clasp):
 
     def __init__(self, chain):
         super().__init__(chain)
-        self.BAR_T = self.ROOF_Z - self.FIT                  # stem and bar height
+        self.BAR_T = self.ROOF_Z - self.FIT
         self.CHANNEL_W = self.STEM_W + 2 * self.FIT
         self.CHAMBER_L = self.BAR_W + 2 * self.FIT + self.CHAMBER_SLACK
-        self.BAR_X = self.END_WALL + self.FIT                # bar's near face, from the mouth
+        self.BAR_X = self.END_WALL + self.FIT
 
     def reach(self):
         return self.NECK
@@ -236,48 +243,55 @@ class ToggleClasp(Clasp):
         return self.END_WALL + self.CHAMBER_L + self.BACK
 
     def derive(self):
-        W = self.c.W
-        self.CHAMBER_Y = (self.SIDE_WALL, W - self.SIDE_WALL)
-        self.BAR_Y = (self.SIDE_WALL + self.FIT, W - self.SIDE_WALL - self.FIT)
-        self.WIN_Y = (self.SIDE_WALL + self.LIP, W - self.SIDE_WALL - self.LIP)
+        self.tbar = TBarJoint(
+            thickness=self.c.T,
+            width=self.c.W,
+            end_wall=self.END_WALL,
+            side_wall=self.SIDE_WALL,
+            roof_z=self.ROOF_Z,
+            lip=self.LIP,
+            fit=self.FIT,
+            stem_w=self.STEM_W,
+            bar_w=self.BAR_W,
+            chamber_slack=self.CHAMBER_SLACK,
+            pull_slack=self.PULL_SLACK,
+        )
+        self.CHAMBER_Y = self.tbar.chamber_y
+        self.BAR_Y = self.tbar.bar_y
+        self.WIN_Y = self.tbar.win_y
 
     def start(self, x1):
         """Ring ending at x1 (right edge, hinged to the first link); mouth faces -x."""
         c = self.c
         x0 = x1 - self.length()
-        ch = x0 + self.END_WALL                              # chamber start
-        r = c.box(x0, x1, 0, c.W, 0, c.T)
-        r -= c.box(x0 - 1, ch + 0.1, c.YC - self.CHANNEL_W / 2, c.YC + self.CHANNEL_W / 2,
-                   -1, self.ROOF_Z)                          # stem channel
-        r -= c.box(ch, ch + self.CHAMBER_L, *self.CHAMBER_Y, -1, self.ROOF_Z)  # chamber
-        r -= c.box(ch, ch + self.CHAMBER_L, *self.WIN_Y, -1, c.T + 1)          # window
+        r = self.tbar.cut_pocket(box(x0, x1, 0, c.W, 0, c.T), x0)
         return c.soften((r + c.outer_knuckles(x1)).clean())
 
     def end(self, x0):
         """Toggle starting at x0 (left edge, hinged to the last link)."""
         c = self.c
-        t = c.box(x0, x0 + self.NECK, 0, c.W, 0, c.T)
-        m = x0 + self.NECK                                   # meets the ring mouth when closed
-        b = m + self.BAR_X
-        # stem runs from inside the neck through the bar: fused by overlap
-        t += c.box(x0, b + self.BAR_W, c.YC - self.STEM_W / 2, c.YC + self.STEM_W / 2, 0, self.BAR_T)
-        t += c.box(b, b + self.BAR_W, *self.BAR_Y, 0, self.BAR_T)
+        t = box(x0, x0 + self.NECK, 0, c.W, 0, c.T)
+        t += self.tbar.build_tbar(x0, x0 + self.NECK)
         return c.soften((t + c.middle_knuckle(x0)).clean())
+
+    def joints(self):
+        c = self.c
+
+        def resolve():
+            ring_closed, toggle_closed = self.closed(c._pieces)
+            x_mouth = c.hinge_axes()[-1] + c.D + self.NECK
+            return (ring_closed, toggle_closed), {"x_mouth_closed": x_mouth}
+
+        return [self.tbar.bind(name=f"{c.name}/clasp({self.LABEL})", resolve=resolve)]
 
 
 class LatchClasp(Clasp):
-    """Fold-over latch (all PLA, printed in place with the chain).
+    """Fold-over latch (`CantileverSnap` + `DiamondDetent`, all PLA, printed in place).
 
     catch -- hinged to the first link; a pocket through it, open at the mouth,
              with a 45-degree diamond groove along each side wall.
-    lever -- hinged to the last link; a full-width root, then a fork of two
-             prongs, each with a diamond tooth on its outer edge near the tip.
-
-    Closing: fold the lever down into the catch. The teeth ride over the groove
-    lips, flexing the prongs inward (in the print plane, so PLA layers are not
-    loaded), and snap into the grooves. Pulled along the chain the teeth bear on
-    the grooves' ends. Release: lift the lever's end; the 45-degree faces cam the
-    prongs in again. Works with either face of the bracelet outward.
+    lever -- hinged to the last link; a full-width root, then a two-prong fork
+             with outward diamond teeth that cam inward on folding and lifting.
     """
     NAMES = ("catch", "lever")
     LABEL = "catch + lever"
@@ -296,9 +310,17 @@ class LatchClasp(Clasp):
 
     def __init__(self, chain):
         super().__init__(chain)
-        self.GROOVE_H = self.TOOTH + self.GROOVE_GAP          # groove half-diagonal
+        self.detent = DiamondDetent(
+            tooth_h=self.TOOTH,
+            groove_gap=self.GROOVE_GAP,
+            length=self.TOOTH_L,
+            fit=self.FIT,
+            thickness=chain.T,
+        )
+        self.GROOVE_H = self.detent.groove_h
         self.POCKET_L = self.PRONG_L - self.MOUTH_GAP + self.TIP_GAP
-        self.TOOTH_X = self.PRONG_L - self.TOOTH_L            # tooth's near face, from the root
+        self.TOOTH_X = self.PRONG_L - self.TOOTH_L
+        self._end_cache = {}
 
     def reach(self):
         return self.ROOT + self.MOUTH_GAP
@@ -308,39 +330,67 @@ class LatchClasp(Clasp):
 
     def derive(self):
         self.FORK_W = self.c.W - 2 * (self.SIDE_WALL + self.GROOVE_H)
+        self.snap = CantileverSnap(
+            prong_w=self.PRONG_W,
+            prong_l=self.PRONG_L,
+            prong_t=self.c.T,
+            outer_w=self.FORK_W,
+            deflection=self.TOOTH,
+            lever=self.TOOTH_X + self.TOOTH_L / 2,
+            fit=self.FIT,
+            detent=self.detent,
+            pull_slack=self.PULL_SLACK,
+        )
 
     def start(self, x1):
         """Catch ending at x1 (right edge, hinged to the first link); mouth faces -x."""
         c = self.c
         x0 = x1 - self.length()
-        root = x0 - self.MOUTH_GAP                           # where the lever root ends, closed
+        root = x0 - self.MOUTH_GAP
         pw = self.FORK_W / 2 + self.FIT
-        k = c.box(x0, x1, 0, c.W, 0, c.T)
-        k -= c.box(x0 - 1, x0 + self.POCKET_L, c.YC - pw, c.YC + pw, -1, c.T + 1)
+        k = box(x0, x1, 0, c.W, 0, c.T)
+        k -= box(x0 - 1, x0 + self.POCKET_L, c.YC - pw, c.YC + pw, -1, c.T + 1)
         g0, g1 = root + self.TOOTH_X - self.FIT, x0 + self.POCKET_L
         for side in (+1, -1):
-            k -= self.diamond(g0, g1, c.YC + side * self.FORK_W / 2, c.ZC, self.GROOVE_H)
+            k -= self.detent.groove(g0, g1, c.YC + side * self.FORK_W / 2, c.ZC)
         return c.soften((k + c.outer_knuckles(x1)).clean())
 
     def end(self, x0, teeth=True, squeeze=0.0):
-        """Lever starting at x0 (left edge, hinged to the last link).
-
-        squeeze moves each prong (with its tooth) inward by that many mm -- a rigid
-        approximation of the prongs flexing, used to simulate snapping the latch.
-        """
+        """Lever starting at x0 (left edge, hinged to the last link)."""
+        key = (round(x0, 6), bool(teeth), round(squeeze, 6))
+        if key in self._end_cache:
+            return self._end_cache[key]
         c = self.c
-        t = c.box(x0, x0 + self.ROOT, 0, c.W, 0, c.T)
+        t = box(x0, x0 + self.ROOT, 0, c.W, 0, c.T)
         m = x0 + self.ROOT
-        for side in (+1, -1):
-            edge = c.YC + side * self.FORK_W / 2
-            # from x0, inside the root plate: fused by overlap
-            prong = c.box(x0, m + self.PRONG_L, *sorted((edge, edge - side * self.PRONG_W)),
-                          0, c.T)
-            if teeth:
-                prong += self.diamond(m + self.TOOTH_X, m + self.PRONG_L, edge, c.ZC, self.TOOTH)
-            t += Pos(0, -side * squeeze, 0) * prong
-        return c.soften((t + c.middle_knuckle(x0)).clean())
+        tooth_fn = (lambda side, edge: self.detent.tooth(m + self.TOOTH_X, edge, c.ZC)) if teeth else None
+        t += self.snap.fork(x0, m, c.YC, z0=0.0, tooth_fn=tooth_fn, squeeze=squeeze)
+        res = c.soften((t + c.middle_knuckle(x0)).clean())
+        self._end_cache[key] = res
+        return res
 
     def hinge_x(self):
         """Lever hinge axis x (last link <-> lever), flat chain."""
         return self.c.LINKS * self.c.PITCH - self.c.D
+
+    def fold_trajectory(self):
+        return CantileverSnap.fold_trajectory(self.hinge_x(), self.c.ZC)
+
+    def joints(self):
+        c = self.c
+        end_x0 = c.hinge_axes()[-1] + c.D
+
+        def resolve():
+            catch_closed, _ = self.closed(c._pieces)
+            return (
+                (catch_closed, lambda sq: self.end(end_x0, squeeze=sq), self.fold_trajectory()),
+                {
+                    "squeeze_limit": self.TOOTH + 0.2,
+                    "release_squeeze": self.TOOTH,
+                    "retain_offsets": [(self.PULL_SLACK, 0.0, 0.0),
+                                       (0.0, 0.0, -0.4),
+                                       (0.0, 0.0, 0.4)],
+                },
+            )
+
+        return [self.snap.bind(name=f"{c.name}/clasp({self.LABEL})", resolve=resolve)]

@@ -6,28 +6,24 @@ links is one section (odd links mirrored left-right if mirror_odd); the grid
 cell size MODULE (and so link length and width) is derived so the closed
 bracelet fits WRIST with EASE to spare.
 
-Links are joined by print-in-place barrel hinges, flush with the link faces and
+Links are joined by `RevoluteHinge` instances, flush with the link faces and
 recessed into the links' end columns so adjacent motifs share one compact
-hinge-divider instead of two divider bars plus an external barrel: the left
-piece carries two outer knuckles plus a fixed pin, the right piece a middle
-knuckle with a clearance hole. When a framed section's right divider column has
-openwork void behind its middle third and is not needed for connectivity, the
-knuckle barrel replaces that duplicate column outright; otherwise a HINGE_WALL
-vertical bridge is kept behind the clearance pocket.
+hinge-divider instead of two divider bars plus an external barrel.
 
 The two ends close with a pluggable clasp (clasps.py; BoxClasp by default):
-Chain(section, clasp=ToggleClasp). The clasp adds a start piece before the
-first link and an end piece after the last.
+Chain(section, clasp=ToggleClasp). Every hinge and clasp joint is exposed via
+`chain.joints()` with its built-in verification contract.
 
 Every piece has its top and bottom outline chamfered (CHAMFER, BED_CHAMFER) for comfort.
 """
 import math
 from functools import cached_property
 
-from build123d import Box, Cylinder, GeomType, Pos, Rot
+from build123d import GeomType, Pos
 
 from .clasps import BoxClasp
-from .grid import col_runs, connected, rects
+from .grid import rects
+from .joints import RevoluteHinge, box
 
 
 class Chain:
@@ -39,7 +35,7 @@ class Chain:
     CHAMFER = 0.3          # mm, on the top outline of every piece (comfort)
     BED_CHAMFER = 0.2      # mm, on the bottom outline: keeps >= 2 lines of bed contact
 
-    # hinge (axis at mid-thickness; knuckles trimmed flush to z = 0..T, recessed into end columns)
+    # hinge defaults (propagated to self.hinge in __init__ so subclass overrides apply)
     KNUCKLE_R = 2.35       # mm, knuckle radius before trimming; leaves a 1.2 mm wall beyond
                            # the pin hole, where the pin pulls under wrist tension
     EDGE_GAP = 0.4         # mm, clearance between knuckle and neighbouring piece
@@ -48,14 +44,24 @@ class Chain:
     PIN_HOLE_R = 1.15      # mm, print-in-place hole around pin (0.4 radial: 2 layers above the pin)
     HINGE_WALL = 1.25      # mm, minimum vertical bridge left behind a recessed knuckle pocket
 
+    box = staticmethod(box)
+
     def __init__(self, section, name="bracelet", links=LINKS, mirror_odd=False, clasp=BoxClasp):
         assert len({len(r) for r in section}) == 1, "ragged section grid"
         self.name = name
         self.LINKS = links
         self.MIRROR_ODD = mirror_odd
-        # derived here, not in the class body, so subclass overrides propagate
-        self.D = self.KNUCKLE_R + self.EDGE_GAP             # un-recessed edge -> hinge axis
-        self.ZC = self.T / 2                                # hinge axis height
+        self.hinge = RevoluteHinge(
+            thickness=self.T,
+            knuckle_r=self.KNUCKLE_R,
+            edge_gap=self.EDGE_GAP,
+            axial_gap=self.AXIAL_GAP,
+            pin_r=self.PIN_R,
+            pin_hole_r=self.PIN_HOLE_R,
+            hinge_wall=self.HINGE_WALL,
+        )
+        self.D = self.hinge.d                               # un-recessed edge -> hinge axis
+        self.ZC = self.hinge.zc                             # hinge axis height
         self.clasp = clasp(self)
         self.SEGMENTS = links + self.clasp.SEGMENTS         # rigid pieces around the wrist
         self.SECTION = section
@@ -64,35 +70,18 @@ class Chain:
         # MODULE (grid cell size: stroke and gap width) is solved so the worn ring
         # leaves EASE around WRIST, accounting for hinges recessed into end columns
         self.MODULE = round(self._solve_module(self.WRIST + self.EASE), 2)
-        self.L = self.NCOLS * self.MODULE            # link tile length (chain direction, x)
-        self.W = self.NROWS * self.MODULE            # link width (y)
+        self.L = self.NCOLS * self.MODULE                   # link tile length (chain direction, x)
+        self.W = self.NROWS * self.MODULE                   # link width (y)
         self.YC = self.W / 2
         self.PITCH = self._link_pitch(self.MODULE)
-        self.SEG = (self.W - 2 * self.AXIAL_GAP) / 3  # full-width knuckle segment length
+        self.SEG = self.hinge.seg(self.W)                   # full-width knuckle segment length
         self.clasp.derive()
 
     def _end_offsets(self, m, mirror=False):
         """(d_left, d_right): signed distance from a link tile's left/right edge
         to its hinge axis at cell size m. Negative means the axis sits inside the tile."""
         sec = [row[::-1] for row in self.SECTION] if mirror else self.SECTION
-        d0 = self.D
-        d_left = d0 - max(0.0, min(m - self.HINGE_WALL, d0))
-        runs = col_runs([r[-1] for r in sec])
-        r0, h = max(runs, key=lambda x: x[1])
-        y0_r, y1_r = (self.NROWS - r0 - h) * m, (self.NROWS - r0) * m
-        seg = max(0.0, (y1_r - y0_r - 2 * self.AXIAL_GAP) / 3)
-        p_lo, p_hi = y0_r + seg, y1_r - seg
-        mid_rows = [r for r in range(self.NROWS)
-                    if (self.NROWS - r) * m > p_lo + 1e-6 and (self.NROWS - r - 1) * m < p_hi - 1e-6]
-        cut = {(r, self.NCOLS - 1) for r in mid_rows}
-        absorb_right = (self.NCOLS >= 3 and m >= self.EDGE_GAP + 0.25
-                        and all(sec[r][-2] == "." for r in mid_rows)
-                        and connected(sec, drop=cut))
-        if absorb_right:
-            d_right = max(-d0, self.KNUCKLE_R - m)
-        else:
-            d_right = d0 - max(0.0, min(m - self.HINGE_WALL, d0))
-        return d_left, d_right
+        return self.hinge.end_offsets(sec, m)
 
     def _link_pitch(self, m):
         """Hinge-to-hinge pitch per link at cell size m."""
@@ -208,30 +197,13 @@ class Chain:
 
     # ---------------------------------------------------------- geometry
 
-    @staticmethod
-    def box(x0, x1, y0, y1, z0, z1):
-        return Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0)
-
-    def rod(self, x, y0, y1, r):
-        """Cylinder along y at hinge height."""
-        return Pos(x, (y0 + y1) / 2, self.ZC) * Rot(90, 0, 0) * Cylinder(r, y1 - y0)
-
-    def knuckle(self, xc, x_edge, y0, y1):
-        """Knuckle on axis xc bridged to the piece edge, trimmed flush to z = 0..T."""
-        k = self.rod(xc, y0, y1, self.KNUCKLE_R) + self.box(*sorted((xc, x_edge)), y0, y1, 0, self.T)
-        return k & self.box(xc - 2 * self.KNUCKLE_R, xc + 2 * self.KNUCKLE_R, y0, y1, 0, self.T)
-
     def outer_knuckles(self, x_edge):
-        """Two outer knuckles on the right edge of a piece, joined by the pin."""
-        xc, W, SEG = x_edge + self.D, self.W, self.SEG
-        k = self.knuckle(xc, x_edge - 0.1, 0, SEG) + self.knuckle(xc, x_edge - 0.1, W - SEG, W)
-        return k + self.rod(xc, 0, W, self.PIN_R)
+        """Two outer knuckles on the right edge of a full-width piece, joined by the pin."""
+        return self.hinge.outer_knuckles(x_edge, self.W)
 
     def middle_knuckle(self, x_edge):
-        """Middle knuckle on the left edge of a piece, with clearance hole."""
-        xc, W, SEG, gap = x_edge - self.D, self.W, self.SEG, self.AXIAL_GAP
-        k = self.knuckle(xc, x_edge + 0.1, SEG + gap, W - SEG - gap)
-        return k - self.rod(xc, -1, W + 1, self.PIN_HOLE_R)
+        """Middle knuckle on the left edge of a full-width piece, with clearance hole."""
+        return self.hinge.middle_knuckle(x_edge, self.W)
 
     def tile(self, mirror=False):
         """Openwork section: only the ornament strokes, x 0..L, y 0..W, z 0..T.
@@ -264,48 +236,6 @@ class Chain:
             s = s.chamfer(size, None, [e for e in edges if not any(e.is_same(r) for r in round_)])
         return s
 
-    def pocket(self, xc, side_sign, y0, y1):
-        """Rectangular clearance slot around hinge axis xc for a mating knuckle on y0..y1.
-        side_sign = +1 clears rightward from xc - D (right end of a piece);
-        side_sign = -1 clears leftward from xc + D (left end of a piece)."""
-        near = xc - side_sign * self.D
-        far = xc + side_sign * (self.D + self.MODULE + 5.0)
-        return self.box(*sorted((near, far)), y0, y1, -1, self.T + 1)
-
-    def _right_hinge(self, part, xc, x_inner, col):
-        """Recessed outer knuckles + pin on axis xc along the solid runs of right column col."""
-        runs = col_runs(col)
-        main = max(runs, key=lambda x: x[1])
-        m, gap = self.MODULE, self.AXIAL_GAP
-        for r0, h in runs:
-            y0, y1 = self.W - (r0 + h) * m, self.W - r0 * m
-            if (r0, h) == main:
-                seg = (y1 - y0 - 2 * gap) / 3
-                part -= self.pocket(xc, +1, y0 + seg, y1 - seg)
-                part += (self.knuckle(xc, x_inner, y0, y0 + seg)
-                         + self.knuckle(xc, x_inner, y1 - seg, y1)
-                         + self.rod(xc, y0, y1, self.PIN_R))
-            else:
-                part += self.knuckle(xc, x_inner, y0, y1)
-        return part
-
-    def _left_hinge(self, part, xc, x_inner, col):
-        """Recessed middle knuckle + hole on axis xc along the solid runs of left column col."""
-        runs = col_runs(col)
-        main = max(runs, key=lambda x: x[1])
-        m, gap = self.MODULE, self.AXIAL_GAP
-        for r0, h in runs:
-            y0, y1 = self.W - (r0 + h) * m, self.W - r0 * m
-            if (r0, h) == main:
-                seg = (y1 - y0 - 2 * gap) / 3
-                part -= self.pocket(xc, -1, y0 - gap, y0 + seg + gap)
-                part -= self.pocket(xc, -1, y1 - seg - gap, y1 + gap)
-                part += self.knuckle(xc, x_inner, y0 + seg + gap, y1 - seg - gap)
-                part -= self.rod(xc, y0 - 1, y1 + 1, self.PIN_HOLE_R)
-            else:
-                part -= self.pocket(xc, -1, y0 - gap, y1 + gap)
-        return part
-
     def link(self, xc_left, mirror=False):
         """One link spanning from left hinge axis xc_left to its right hinge axis."""
         sec = [row[::-1] for row in self.SECTION] if mirror else self.SECTION
@@ -313,8 +243,10 @@ class Chain:
         x_tile = xc_left + dl
         xc_right = x_tile + self.L + dr
         p = Pos(x_tile, 0, 0) * self.tile(mirror)
-        p = self._left_hinge(p, xc_left, x_tile + self.MODULE, [r[0] for r in sec])
-        p = self._right_hinge(p, xc_right, x_tile + self.L - self.MODULE, [r[-1] for r in sec])
+        p = self.hinge.recess_left(p, xc_left, x_tile + self.MODULE,
+                                   [r[0] for r in sec], self.MODULE, self.W)
+        p = self.hinge.recess_right(p, xc_right, x_tile + self.L - self.MODULE,
+                                    [r[-1] for r in sec], self.MODULE, self.W)
         return self.soften(p.clean())
 
     def build(self):
@@ -332,6 +264,26 @@ class Chain:
                    for i in range(self.LINKS)]
         pieces.append(self.clasp.end(axes[-1] + self.D))
         return tuple(pieces)
+
+    # ------------------------------------------------------------ joints
+
+    def joints(self):
+        """Bound RevoluteHinge + clasp joints with built-in verification contracts."""
+        names = self.piece_names()
+        axes = self.hinge_axes()
+        max_bend = max(self.hinge_turns()) + 5.0
+        out = [
+            self.hinge.bind(
+                name=f"{self.name}/hinge[{i}]({names[i]}->{names[i + 1]})",
+                resolve=lambda i=i, xc=xc: (
+                    (self._pieces[i], self._pieces[i + 1], xc),
+                    {"max_angle": max_bend},
+                ),
+            )
+            for i, xc in enumerate(axes)
+        ]
+        out.extend(self.clasp.joints())
+        return out
 
     # ------------------------------------------------------------ report
 
