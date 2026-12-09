@@ -80,6 +80,27 @@ The first print preview read as a vase. Now:
   them.
 - About 42 x 42 x 73 mm.
 
+## Revision 4 (2026-12-09): emblem proportions, crescent moon, three flames
+
+The review: the moon read as a flowerpot, the sun dominated (a gourd), and the tongues looked
+like a crown.
+
+- **Sun Ø = moon Ø dropped.** Horns are now wider than the sun, so from the side a V-notch
+  between horn and sun shows the crescent.
+- **Sun**: R 17.5. The three parts now have similar heights (moon ~28%, sun ~34%, flame
+  ~39%). Overall about 46 x 66 mm.
+- **Moon**: the outside is a convex arc (R 23), about 5 mm off the sun. The 45-deg limit
+  widens the base to r 17, which gives more bed contact. It rises to knife-edge horns at
+  r 22.3, z 18.2 that lean in toward the sun. The inner face falls well clear of the sun to
+  a floor at the stem (r 9).
+- **Flame**: 3 flames in all. The main one is a slim teardrop core to the point, fanning out
+  of the r 6 waist. Two side tongues on opposite wedges (0, 6) each span 3 wedges. Their
+  outer edge is an S-curve: it swells, sweeps up and curls in so the tip leans toward the
+  main point. A parabolic roof gives each tongue a soft point.
+- **Joints**: JOINT_R 11.5, so the flame (r <= 9.3) stays in plain sectors. The dovetails
+  stay whole through 26 mm of the sun.
+- **Collar bead at the waist**: skipped. Its underside would be an unsupported overhang.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —

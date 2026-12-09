@@ -486,7 +486,8 @@ def test_conformal_angle_preservation_on_soyombo_body():
 def test_soyombo_revolved_solid_exact_interior_and_exterior_sdf():
     surf = RevolvedSurface(soyombo.profile(240), closed_solid=True)
     # Interior points right on the z-axis must be deep inside (h << 0), NOT near 0!
-    axis_pts = np.array([[0.0, 0.0, 10.0], [0.0, 0.0, soyombo.SUN_C], [0.0, 0.0, 25.0]])
+    c = soyombo.SUN_C
+    axis_pts = np.array([[0.0, 0.0, c - 5.0], [0.0, 0.0, c], [0.0, 0.0, c + 5.0]])
     proj_axis = surf.project(axis_pts)
     assert np.all(proj_axis.h <= -10.0)
 

@@ -12,8 +12,8 @@ from manifold3d import CrossSection
 def test_profile_size():
     p = s.profile()
     assert p[0, 1] == 0 and abs(p[-1, 1] - s.HEIGHT) < 1e-6
-    assert abs(p[:, 0].max() - s.SUN_R) < 1e-6
-    assert p[0, 0] >= 12 and p[0, 0] >= MIN_BED_CONTACT  # flat base, stands
+    assert abs(p[:, 0].max() - s.MOON_R) < 0.05          # widest: the moon's outer arc
+    assert p[0, 0] >= 16 and p[0, 0] >= MIN_BED_CONTACT  # wide flat base, stands
 
 
 def test_profile_keeps_joint_zone():
@@ -34,7 +34,8 @@ def test_profile_overhang_max_45():
 def test_body_bbox():
     b = np.ravel(s.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
-    assert abs((b[3] - b[0]) - 2 * s.SUN_R) < 0.1
+    assert abs((b[3] - b[0]) - 2 * s.MOON_R) < 0.2  # the moon is widest, sun band included
+    assert b[5] - b[2] <= 68                      # hand-sized, egg-like
 
 
 def test_section_wall_survives_min_wall():
@@ -185,24 +186,29 @@ def test_show_soyombo(monkeypatch):
     assert len(set(shown["colors"])) == 2
 
 
-def test_sun_as_wide_as_moon():
+def test_horns_wider_than_sun_show_the_crescent():
+    assert s.HORN[0] - s.SUN_R >= 3               # side view: a V-notch between horn and sun
     p = s.profile()
-    moon = p[p[:, 1] <= s.MOON_OUT[-1][1] + 1e-9]
-    assert abs(moon[:, 0].max() - s.SUN_R) < 1e-6   # sun diameter = moon's widest diameter
+    outside = p[:int(np.argmin(np.linalg.norm(p - s.HORN, axis=1)))]   # base -> horn
+    arc = outside[(outside[:, 1] < s.HORN_FROM_Z - 0.2) & (outside[:, 1] > 0.5)]
+    c = np.hypot(arc[:, 0], arc[:, 1] - s.MOON_C)
+    assert np.allclose(c, s.MOON_R, atol=0.05)    # outside is a convex arc ...
+    assert s.MOON_R - s.SUN_R <= 6                # ... roughly following the sun
 
 
-def test_moon_is_a_shallow_dish_with_sharp_horn():
+def test_moon_horn_is_a_knife_edge_leaning_in():
     p = s.profile()
-    tip = int(np.argmin(np.linalg.norm(p - s.MOON_OUT[-1], axis=1)))
+    tip = int(np.argmin(np.linalg.norm(p - s.HORN, axis=1)))
     before, after = p[tip] - p[tip - 1], p[tip + 1] - p[tip]
     turn = np.degrees(np.arccos(before @ after / np.linalg.norm(before) / np.linalg.norm(after)))
-    assert turn > 100                             # sharp horn edge, not a rounded rim
-    assert p[tip, 1] <= 13                        # shallow: the moon is a low dish
+    assert turn > 100                             # sharp horn edge, not a flat ledge
+    assert before[0] < 0                          # the edge leans in toward the sun
+    assert 16 <= p[tip, 1] <= 19                  # tall horns
 
 
 def test_sun_stands_clear_of_moon_on_a_stem():
     p = s.profile()
-    i0 = int(np.argmin(np.linalg.norm(p - s.MOON_OUT[-1], axis=1)))
+    i0 = int(np.argmin(np.linalg.norm(p - s.HORN, axis=1)))
     i1 = int(np.argmin(np.linalg.norm(p - s.STEM_BOT, axis=1)))
     i2 = int(np.argmin(np.linalg.norm(p - s.STEM_TOP, axis=1)))
     moon_in, sun = p[i0:i1 + 1], p[i2:]
@@ -216,8 +222,17 @@ def test_sun_stands_clear_of_moon_on_a_stem():
 def test_flame_separate_from_sun():
     p = s.profile()
     flame = p[p[:, 1] > s.NECK[1]]
-    assert flame[:, 0].max() - s.NECK_R >= 2.0    # visible waist between sun and flame
-    assert s.HEIGHT - s.NECK[1] >= 25             # tall, pronounced flame
+    assert s.SUN_R - s.NECK_R >= 10               # a waist, well inside the sun
+    assert flame[:, 0].max() > s.NECK_R           # the flame fans out of it
+    assert s.HEIGHT - s.NECK[1] >= 24             # tall, pronounced flame
+
+
+def test_parts_have_similar_weight():
+    moon = s.HORN[1]                              # z 0 .. horn tip
+    sun = s.NECK[1] - s.HORN[1]                   # above the horns .. waist
+    flame = s.HEIGHT - s.NECK[1]
+    parts = np.array([moon, sun, flame]) / s.HEIGHT
+    assert parts.max() <= 0.40 and parts.min() >= 0.25
 
 
 def _top_area(m, z):
@@ -232,28 +247,53 @@ def test_main_flame_has_sharp_point():
     assert all(m.bounding_box()[5] < s.HEIGHT - 3 for m in w[1:])  # one point, on one wedge
 
 
-def test_three_tongues_peel_off_the_core_to_points():
-    assert s.SIDE_N == 3 and s.tongue_wedges() == [0, 4, 8]   # past, present, future
-    H, rt, zn, _ = s.TONGUE
-    assert rt - s._core_r(H) >= 3                 # each tip stands off the core
+def test_three_flames_main_and_two_tongues_curling_in():
+    assert s.SIDE_N == 2 and s.tongue_wedges() == [0, 6]   # with the main one: three flames
+    rt, H = s.TONGUE_OUT[-1]
+    assert rt - s._core_r(H) >= 3                 # each tip stands off the core ...
+    widest = max(s.TONGUE_OUT, key=lambda q: q[0])
+    assert widest[1] < H - 4 and widest[0] - rt >= 1.5  # ... and curls in toward the point
     z = s.NECK[1] + H - 0.6                       # just under the tips
     sl = s.side_flames().slice(z) - CrossSection.circle(s._core_r(H - 0.6) + 0.2, 96)
     pieces = sl.decompose()
-    assert len(pieces) == 3                       # three separate tongues ...
+    assert len(pieces) == 2                       # two separate tongues ...
     assert all(p.area() < 1.0 for p in pieces)    # ... each ending in a point
-    zb = s.NECK[1] + zn + 2                       # lower down, each tongue is bold:
-    wide = s.side_flames().slice(zb)
-    outside = wide - CrossSection.circle(s._core_r(zn + 2) + 0.2, 96)
+    zb = s.NECK[1] + s.TONGUE_NOTCH + 2           # lower down, each tongue is bold:
+    outside = (s.side_flames().slice(zb)
+               - CrossSection.circle(s._core_r(s.TONGUE_NOTCH + 2) + 0.2, 96))
     tongues = outside.decompose()
-    assert len(tongues) == 3
+    assert len(tongues) == 2
     for t in tongues:
         P = np.vstack(t.to_polygons())
         ang = np.degrees(np.ptp(np.unwrap(np.arctan2(P[:, 1], P[:, 0]))))
         assert ang > 40                           # spans > 1 wedge (30 deg) across
     w = s.wedges()
-    for k in range(1, 12):                        # tongues on 0, 4, 8 only; core elsewhere
-        top = w[k].bounding_box()[5]
-        assert top < s.HEIGHT - 3
+    for k in range(1, 12):                        # only wedge 0 reaches the main point
+        assert w[k].bounding_box()[5] < s.HEIGHT - 3
+
+
+def test_sun_band_wraps_sun_above_equator():
+    band = s.sun_band()
+    assert len(band.decompose()) == 1                     # one closed ring of meander
+    v = band.to_mesh().vert_properties[:, :3]
+    d = np.linalg.norm(v - (0, 0, s.SUN_C), axis=1)
+    assert d.min() > s.SUN_R - 0.35 and d.max() < s.SUN_R + s.SUN_BAND_H + 0.01  # hugs the sun
+    lat = np.degrees(np.arcsin((v[:, 2] - s.SUN_C) / d))
+    lo, hi = s.sun_band_lats()
+    assert lat.min() > lo - 0.2 > 0 and lat.max() < hi + 0.2   # above the equator
+    assert s.NECK[1] - s.SUN_C > s.SUN_R * np.sin(np.radians(hi)) + 3  # clear of the flame
+    assert s.sun_band_cell() * np.cos(np.radians(hi)) >= MIN_XY_WALL  # strokes stay printable
+
+
+def test_sun_band_is_raised_meander():
+    body = s.body()
+    plain = s.SOYOMBO.__class__("plain", s.soyombo_profile, s.JOINT).body()
+    relief = body - plain
+    assert relief.volume() > 0.5 * s.sun_band().volume() * 0.6 / 0.9  # the part above the sun
+    lo, hi = s.sun_band_lats()
+    z = s.SUN_C + s.SUN_R * np.sin(np.radians((lo + hi) / 2))
+    sl = relief.slice(z)                                   # across the band: meander strokes
+    assert len(sl.decompose()) >= 2 * s.SUN_BAND_N         # broken up, not a plain ring
 
 
 def _revolved_body():
@@ -265,12 +305,12 @@ def test_moon_carries_uulen_khee_frieze():
     f = s.moon_frieze()
     assert len(f.decompose()) == 1                     # one unbroken cloud band
     raised = f - _revolved_body()
-    assert raised.volume() > 100                       # stands proud of the dish
+    assert raised.volume() > 100                       # stands proud of the moon
     bb = np.ravel(raised.bounding_box())
     assert bb[2] > 1.0                                 # clear of the bed ...
-    assert bb[5] < s.MOON_OUT[-1][1] - 1.5             # ... and below the horn
+    assert bb[5] < s.HORN_FROM_Z - 3                   # ... and well below the horns
     v = np.asarray(raised.to_mesh().vert_properties)[:, :3]
-    assert np.hypot(v[:, 0], v[:, 1]).max() < s.SUN_R  # inside the moon's widest radius
+    assert np.hypot(v[:, 0], v[:, 1]).max() < s.MOON_R + 0.1  # barely past the moon's girth
     assert (s.body() - _revolved_body()).volume() > raised.volume() - 1  # part of the body
 
 
@@ -281,25 +321,46 @@ def test_frieze_repeats_seamlessly_around_the_moon():
     assert (f - f.rotate((0, 0, 180 / s.FRIEZE_N))).volume() > 0.2 * f.volume()  # control
 
 
-def test_frieze_relief_height_and_stroke_width():
+def _band_scale():
+    """(v, conformal scale) along the moon's chart, restricted to the frieze band."""
     surf = s.moon_surface()
+    v, lam = surf._s_to_v_and_scale(np.linspace(0, surf.arc_length, 400))
+    b = s.frieze_cell().bounds()
+    inside = (v >= b[1]) & (v <= b[3])
+    return surf, v[inside], lam[inside]
+
+
+def test_frieze_relief_height_and_stroke_width():
     v = np.asarray(s.moon_frieze().to_mesh().vert_properties)[:, :3]
     h = s.RevolvedSurface(s.profile(), closed_solid=True).project(v).h
-    assert 0.4 < h.max() <= s.FRIEZE_H + 1e-3          # a readable, shallow relief
-    cell = s.frieze_cell()
-    lo, hi = cell.bounds()[1], cell.bounds()[3]
-    scale = surf._s_to_v_and_scale(np.linspace(0, surf.arc_length, 400))
-    lam = scale[1][(scale[0] >= lo) & (scale[0] <= hi)].min()  # narrowest part of the band
+    assert 0.4 < h.max() <= s.FRIEZE_H + 0.05          # a readable, shallow relief
+    surf, _, lam = _band_scale()
     thinnest = min(min(c.width) if isinstance(c.width, tuple) else c.width
-                   for c in s.uulen_khee(period=surf.u_period / s.FRIEZE_N).children)  # width ~ period
-    assert thinnest * lam >= 0.5                       # curl tips wider than a nozzle
+                   for c in s.uulen_khee(period=surf.u_period / s.FRIEZE_N).children)
+    assert thinnest * lam.min() >= 0.5                 # curl tips wider than a nozzle
 
 
-def test_frieze_walls_print_on_the_overhanging_dish():
-    assert s.FRIEZE_DROP > 45                          # raise direction steeper than 45 deg
-    d = s.frieze_dir(np.linspace(0, 2 * np.pi, 7))
-    assert np.allclose(np.linalg.norm(d, axis=1), 1)
-    dish = s._spline(s.MOON_OUT)
-    alpha = np.arctan2(np.diff(dish[:, 0]), np.diff(dish[:, 1]))  # lean from vertical
-    normal_rise = np.cos(np.radians(s.FRIEZE_DROP) - alpha)        # d . dish normal
-    assert normal_rise.min() > 0.75                    # raised mostly off the surface
+def _raise_dirs():
+    """Unit raise directions (world) across the frieze band, and the band's chart v."""
+    surf = s.moon_surface()
+    b = s.frieze_cell().bounds()
+    v = np.linspace(b[1], b[3], 50)
+    u = np.zeros_like(v)
+    p0, p1 = (s.frieze_raise(surf, u, v, np.full_like(v, t)) for t in (0.0, 1.0))
+    d = p1 - p0
+    return d / np.linalg.norm(d, axis=1, keepdims=True), p0, p1
+
+
+def test_frieze_walls_print_on_the_overhanging_moon():
+    d, _, _ = _raise_dirs()                            # walls contain d: their normals are
+    assert np.all(-d[:, 2] > np.cos(np.radians(45)) + 0.01)   # never flatter than 45 deg down
+
+
+def test_frieze_relief_stays_on_its_wedge():
+    _, p0, p1 = _raise_dirs()                          # foot and top on the same twisted seam
+    seam = lambda p: np.degrees(np.arctan2(p[:, 1], p[:, 0])) - p[:, 2] * s.TWIST_RATE
+    assert np.allclose(seam(p0), seam(p1), atol=1e-9)
+    surf = s.moon_surface()
+    h = s.RevolvedSurface(s.profile(), closed_solid=True).project(p1).h
+    assert np.allclose(h, s.FRIEZE_H, atol=0.05)       # same height off the moon all down the band
+    assert all(m.genus() == 0 for m in s.wedges())     # so no lip of relief bridges a seam
