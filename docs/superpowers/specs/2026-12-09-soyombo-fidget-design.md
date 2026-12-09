@@ -64,6 +64,22 @@ The first print preview read as a vase. Now:
 - About 42 x 42 x 67 mm. All downward-facing surfaces are within 45 deg of vertical,
   checked per wedge on the mesh; boolean slivers under 0.001 mm^2 are ignored.
 
+## Revision 3 (2026-12-09): three-tongue flame, moon-sun stem
+
+- **Stem**: a short neck (r 11, 3 mm tall) lifts the sun clear of the moon. Under its
+  equator the sun becomes a 42 deg cone down to the stem. The moon's inner face drops
+  beneath the sun about 2+ mm clear, down to a floor at the stem's foot.
+- **Flame**: the classic three tongues (past, present, future), centred on wedges 0, 4 and
+  8. Each one spans 3 wedges and peels off the core through a deep notch, and is roofed to a
+  single point over its middle wedge. The tongue profiles are revolved within their sectors,
+  so the twist leaves their slopes alone (overhang is a 2D check). The main point stays: the
+  spike over the hole on wedge 0.
+- **Joints moved out**: JOINT_R 10 -> 13.5, so the whole flame (r < 11.3) sits in plain
+  wedge sectors with no dovetails cutting the tongues. The dovetails still run whole through
+  more than 20 mm of the sun; they show where the stem, the moon's base and the sun's top cut
+  them.
+- About 42 x 42 x 73 mm.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —

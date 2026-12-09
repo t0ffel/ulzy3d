@@ -9,26 +9,31 @@ from manifold3d import CrossSection, JoinType, Manifold, OpType
 from .joints import ScrewSlideJoint
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
-# tip, the hollow (vpadina) where the moon cradles the sun, and the neck under the flame.
+# tip, the moon's floor, a short stem (neck) carrying the sun clear of the moon, and the
+# waist under the flame.
 SUN_R = 21.0                # mm, sun sphere radius = the moon's widest radius (horn tip)
-SUN_C = 19.6                # mm, sun centre height
-HOLLOW_LAT = 42.0           # deg below the sun's equator where the hollow meets it (<= 45:
-                            #   the sun's underside below this would overhang)
+SUN_C = 24.2                # mm, sun centre height
+SUN_CONE = 42.0             # deg from vertical: the sun's underside below the latitude where
+                            #   the sphere is this steep becomes a cone down to the stem
+STEM_R, STEM_H = 11.0, 3.0  # mm, stem between moon and sun: radius, height
 NECK_R = 7.0                # mm, waist between sun and flame, on the sun
-MOON_OUT = [(14, 0), (16.4, 3.0), (19.0, 6.2), (20.5, 8.3), (SUN_R, 9.6)]   # dish -> horn
-MOON_IN = [(SUN_R, 9.6), (17.6, 6.3)]       # horn tip -> hollow (concave, ends on the sun)
-FLAME = [(9.4, 2.7), (10.0, 4.6), (8.9, 8.0), (6.7, 12.0),   # main flame above the neck:
-         (4.7, 16.0), (3.0, 20.0), (1.6, 24.0), (0, 28.0)]    # bulb, concave taper, tip
+MOON_OUT = [(14, 0), (16.6, 3.6), (19.0, 7.4), (20.5, 10.6), (SUN_R, 12.7)]  # dish -> horn
+MOON_IN = [(SUN_R, 12.7), (16.0, 5.6)]      # horn tip -> under the sun (~2 mm clear) ->
+                                            #   the moon's floor at the stem
 
-# Side flames: curved tongues ringing the main flame, licking out then up to a needle tip.
-# Built in the wedges' untwisted frame (wedge k = plain sector) and then twisted with them,
-# so each tongue stays inside one wedge.
-SIDE_N = 6                  # tongues, one on every other wedge
-SIDE_SPINE = [(5.6, 1.6), (7.6, 5.0), (9.8, 9.0), (12.0, 12.6), (13.4, 16.5)]  # (r, dz) over neck;
-#   the tip lands past the dovetails (r > SEAM_R0), in the plain middle of one wedge
-SIDE_RAD = [2.0, 2.1, 1.5, 0.8, 0.12]       # mm, radial / vertical half-thickness on the spine
-SIDE_TAN = [1.0, 1.4, 1.4, 0.8, 0.12]       # mm, tangential half-width: flat like a flame
-                                            #   tongue, and inside one wedge (see test)
+# Flame: a core carrying the main point, and the classic Soyombo three tongues (past, present,
+# future) around it. Each tongue is the core plus a wisp that peels off it: its outer edge
+# swells from the core's belly out to the tip, its inner edge drops straight to a notch on the
+# core. Revolved over SIDE_SPAN wedges (so the twist leaves its slopes alone) and roofed to a
+# single point over the middle one. All of it stays inside r < JOINT_R - HEAD_W / 2 - GAP,
+# where every wedge is a plain sector.
+CORE = [(8.7, 2.1), (9.3, 4.0), (9.1, 5.6), (8.6, 7.5), (7.9, 9.5), (6.5, 13.0),
+        (4.7, 16.5), (3.0, 21.0), (1.6, 25.0), (0, 29.0)]   # (r, dz) above the waist
+SIDE_N = 3                  # tongues, on every 4th wedge (0, 4, 8)
+SIDE_SPAN = 3               # wedges each tongue spans: bold, centred on its own wedge
+TONGUE = (20.0, 10.4, 11.0, 0.8)  # (tip dz, tip r, notch dz, belly lean); notch on the core
+TONGUE_ROOF = 2.0           # mm of drop per mm off the tongue's mid-plane: one point
+
 
 # Main flame tip: past the central hole the 12 wedge slivers end in a ring, so the point
 # is a spike over the hole carried by wedge 0 alone, grown out of it on a corbel.
@@ -37,12 +42,12 @@ TIP_START = 20.0            # mm above the neck where the corbel leaves wedge 0
 TIP_SLOPE = 1.2             # corbel rise per mm across the hole (> 1: steeper than 45 deg)
 
 
-HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + FLAME[-1][1]  # mm, flame tip
+HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, flame tip
 N_WEDGES = 12
 TWIST_RATE = 2.2    # deg of twist per mm of height
 HOLE_R = 2.0        # mm, central hole
 GAP = 0.4           # mm, clearance between wedges
-JOINT_R = 10.0      # mm, outer radius of the joint zone
+JOINT_R = 13.5      # mm, dovetails' radius: out past the flame, inside moon and sun
 
 SECTOR_R = 30.0     # mm, sector outer radius (beyond the body, which clips it)
 NECK_W, NECK_L = 1.8, 1.8   # mm, tongue neck before shrink (along seam x out of it)
@@ -168,21 +173,28 @@ def _sun_z(r: float) -> float:
     return float(np.sqrt(SUN_R ** 2 - r ** 2))
 
 
-HOLLOW = (SUN_R * np.cos(np.radians(HOLLOW_LAT)), SUN_C - SUN_R * np.sin(np.radians(HOLLOW_LAT)))
+_CONE_AT = (SUN_R * np.cos(np.radians(SUN_CONE)), SUN_C - SUN_R * np.sin(np.radians(SUN_CONE)))
+STEM_TOP = (STEM_R, _CONE_AT[1] - (_CONE_AT[0] - STEM_R) / np.tan(np.radians(SUN_CONE)))
+STEM_BOT = (STEM_R, STEM_TOP[1] - STEM_H)   # the moon's floor
 NECK = (NECK_R, SUN_C + _sun_z(NECK_R))
 
 
 def _sun_arc(n: int = 128) -> np.ndarray:
-    """The sun's sphere from the moon's hollow, over the equator, to the flame's neck."""
-    t = np.linspace(-np.radians(HOLLOW_LAT), np.arctan2(NECK[1] - SUN_C, NECK_R), n)
+    """The sun's sphere from the top of its underside cone, over the equator, to the waist."""
+    t = np.linspace(-np.radians(SUN_CONE), np.arctan2(NECK[1] - SUN_C, NECK_R), n)
     return np.column_stack([SUN_R * np.cos(t), SUN_C + SUN_R * np.sin(t)])
 
 
+def _spline(pts) -> np.ndarray:
+    return _catmull_rom(np.array(pts, dtype=float))
+
+
 def _pieces() -> list[np.ndarray]:
-    """The silhouette's smooth pieces in order; consecutive pieces share an end point."""
-    spline = lambda pts: _catmull_rom(np.array(pts, dtype=float))
-    flame = [NECK] + [(r, NECK[1] + z) for r, z in FLAME]
-    return [spline(MOON_OUT), spline(MOON_IN + [HOLLOW]), _sun_arc(), spline(flame)]
+    """The silhouette's pieces in order; consecutive pieces share an end point."""
+    line = lambda *pts: np.array(pts, dtype=float)
+    core = [NECK] + [(r, NECK[1] + z) for r, z in CORE]
+    return [_spline(MOON_OUT), _spline(MOON_IN + [STEM_BOT]), line(STEM_BOT, STEM_TOP),
+            line(STEM_TOP, _CONE_AT), _sun_arc(), _spline(core)]
 
 
 def soyombo_profile(n: int = 300) -> np.ndarray:
@@ -209,22 +221,53 @@ def _twist(v: np.ndarray) -> np.ndarray:
     return np.column_stack([c * v[:, 0] - s * v[:, 1], s * v[:, 0] + c * v[:, 1], v[:, 2]])
 
 
-def _tongue() -> Manifold:
-    """One side flame along +x in the untwisted frame: flattened balls along SIDE_SPINE,
-    hulled pairwise, so it tapers from a fat root to a needle tip."""
-    balls = [Manifold.sphere(1.0, 24).scale((rad, tan, rad)).translate((r, 0, NECK[1] + dz))
-             for (r, dz), rad, tan in zip(SIDE_SPINE, SIDE_RAD, SIDE_TAN)]
-    return Manifold.batch_boolean([Manifold.batch_hull([a, b]) for a, b in
-                                   zip(balls, balls[1:])], OpType.Add)
+def _core_r(dz: float) -> float:
+    """Core radius dz above the waist."""
+    c = _spline([(NECK_R, 0.0)] + CORE)
+    i = int(np.argmin(np.abs(c[:, 1] - dz)))
+    return float(c[i, 0])
+
+
+def tongue_outline() -> np.ndarray:
+    """A side tongue, (r, z): waist -> belly -> tip -> notch on the core -> core -> main
+    tip -> axis. Closed, counter-clockwise."""
+    H, rt, zn, lean = TONGUE
+    belly = CORE[1]
+    mid = (belly[0] + 0.55 * (rt - belly[0]) + lean, belly[1] + 0.55 * (H - belly[1]))
+    outer = _spline([(NECK_R, 0.0), CORE[0], belly, mid, (rt, H)])
+    core = _spline([(NECK_R, 0.0)] + CORE)
+    core = core[core[:, 1] > zn]
+    pts = np.vstack([outer, [(_core_r(zn), zn)], core, [[0.0, 0.0]]])
+    return pts + [0.0, NECK[1]]
+
+
+def tongue_wedges() -> list[int]:
+    """The wedges each tongue is centred on."""
+    return [j * N_WEDGES // SIDE_N for j in range(SIDE_N)]
+
+
+def _tongue(k: int) -> Manifold:
+    """The tongue centred on wedge k, untwisted frame: its outline revolved over SIDE_SPAN
+    wedges, the part outside the notch roofed to a ridge on wedge k's mid-plane."""
+    step = 360 / N_WEDGES
+    span = SIDE_SPAN * step
+    m = Manifold.revolve(CrossSection([tongue_outline()]), 4 * SIDE_SPAN, span)
+    m = m.rotate((0, 0, -span / 2))                       # mid-plane on +x
+    H, _, zn, _ = TONGUE
+    top, n = NECK[1] + H, np.array([0.0, TONGUE_ROOF, 1.0])
+    box = Manifold.cube((40, 40, 40)).translate((-20, -20, NECK[1]))
+    above = (box.trim_by_plane(n / np.linalg.norm(n), top / np.linalg.norm(n)) +
+             box.trim_by_plane(n * [1, -1, 1] / np.linalg.norm(n), top / np.linalg.norm(n)))
+    r0 = _core_r(zn) - 0.3
+    wisp = Manifold.cylinder(40, 30, 30, 96) - Manifold.cylinder(40, r0, r0, 96)
+    m = m - (above ^ wisp.translate((0, 0, NECK[1])))
+    return m.rotate((0, 0, (k + 0.5) * step))
 
 
 def side_flames() -> Manifold:
-    """SIDE_N tongues centred on every other wedge, twisted with the wedges."""
-    step = 360 / N_WEDGES
-    t = _tongue()
-    parts = [t.rotate((0, 0, (2 * j * N_WEDGES // (2 * SIDE_N) + 0.5) * step))
-             for j in range(SIDE_N)]
-    return Manifold.batch_boolean(parts, OpType.Add).refine_to_length(0.4).warp_batch(_twist)
+    """The three tongues, twisted with the wedges."""
+    t = Manifold.batch_boolean([_tongue(k) for k in tongue_wedges()], OpType.Add)
+    return t.refine_to_length(0.5).warp_batch(_twist)
 
 
 def flame_tip(body: Manifold) -> Manifold:

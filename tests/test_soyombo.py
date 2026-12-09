@@ -4,6 +4,7 @@ from buryad.plate import BED_X, BED_Y
 import numpy as np
 from buryad import soyombo as s
 from printing import MIN_BED_CONTACT, MIN_XY_WALL
+from manifold3d import CrossSection
 
 
 def test_profile_size():
@@ -14,9 +15,11 @@ def test_profile_size():
 
 
 def test_profile_keeps_joint_zone():
-    p = s.profile()
-    below = p[p[:, 1] <= s.SUN_C]             # up to the sun's equator
-    assert below[:, 0].min() >= 14.0
+    p = s.profile()                           # dovetails whole through >= 20 mm of the sun
+    sun = p[(p[:, 1] > s.STEM_TOP[1]) & (p[:, 1] < s.NECK[1])]
+    whole = sun[sun[:, 0] >= s.SEAM_R0 + 0.5]
+    assert whole[:, 1].max() - whole[:, 1].min() >= 20
+    assert s.JOINT_R - s.HEAD_W / 2 - s.GAP >= s.tongue_outline()[:, 0].max()  # flame clear
 
 
 def test_profile_overhang_max_45():
@@ -153,16 +156,26 @@ def test_moon_is_a_shallow_dish_with_sharp_horn():
     before, after = p[tip] - p[tip - 1], p[tip + 1] - p[tip]
     turn = np.degrees(np.arccos(before @ after / np.linalg.norm(before) / np.linalg.norm(after)))
     assert turn > 100                             # sharp horn edge, not a rounded rim
-    assert p[tip, 1] <= 12                        # shallow: the moon is a low dish
-    depth = p[tip, 1] - s.HOLLOW[1]
-    assert 3 <= depth <= 6                        # hollow (vpadina) where it cradles the sun
-    assert s.HOLLOW[0] >= 14.0                    # its bottom stays out of the joint zone
+    assert p[tip, 1] <= 13                        # shallow: the moon is a low dish
+
+
+def test_sun_stands_clear_of_moon_on_a_stem():
+    p = s.profile()
+    i0 = int(np.argmin(np.linalg.norm(p - s.MOON_OUT[-1], axis=1)))
+    i1 = int(np.argmin(np.linalg.norm(p - s.STEM_BOT, axis=1)))
+    i2 = int(np.argmin(np.linalg.norm(p - s.STEM_TOP, axis=1)))
+    moon_in, sun = p[i0:i1 + 1], p[i2:]
+    assert abs(p[i1, 0] - s.STEM_R) < 1e-6 and abs(p[i2, 0] - s.STEM_R) < 1e-6
+    assert s.STEM_TOP[1] - s.STEM_BOT[1] >= 2.5             # a real neck, not a crease
+    assert s.SUN_R - s.STEM_R >= 8                          # and a narrow one
+    d = np.linalg.norm(moon_in[:-3, None, :] - sun[None, :, :], axis=2).min()
+    assert d >= 2.0                                         # moon and sun visibly apart
 
 
 def test_flame_separate_from_sun():
     p = s.profile()
     flame = p[p[:, 1] > s.NECK[1]]
-    assert flame[:, 0].max() - s.NECK_R >= 2.5    # visible waist between sun and flame
+    assert flame[:, 0].max() - s.NECK_R >= 2.0    # visible waist between sun and flame
     assert s.HEIGHT - s.NECK[1] >= 25             # tall, pronounced flame
 
 
@@ -178,19 +191,25 @@ def test_main_flame_has_sharp_point():
     assert all(m.bounding_box()[5] < s.HEIGHT - 3 for m in w[1:])  # one point, on one wedge
 
 
-def test_side_flames_ring_main_flame():
-    fl = s.side_flames()
-    assert len(fl.decompose()) == s.SIDE_N
-    z_tip = s.NECK[1] + s.SIDE_SPINE[-1][1]
-    for t in fl.decompose():
-        b = t.bounding_box()
-        assert b[5] > z_tip                             # tongue rises to its tip
-        x, y = (b[0] + b[3]) / 2, (b[1] + b[4]) / 2
-        assert np.hypot(x, y) > 7                       # licks out past the neck
-    sl = fl.slice(z_tip)                                # near the tips: needle points
-    assert sl.area() / s.SIDE_N < 0.5
-    from manifold3d import Manifold
-    slab = Manifold.cube((60, 60, 3)).translate((-30, -30, z_tip - 3))
-    tips = fl ^ slab                                    # each tongue's top 3 mm ...
-    kept = sum((m ^ tips).volume() for m in s.wedges())
-    assert kept > 0.8 * tips.volume()                   # ... is printed, not lost to a seam
+def test_three_tongues_peel_off_the_core_to_points():
+    assert s.SIDE_N == 3 and s.tongue_wedges() == [0, 4, 8]   # past, present, future
+    H, rt, zn, _ = s.TONGUE
+    assert rt - s._core_r(H) >= 3                 # each tip stands off the core
+    z = s.NECK[1] + H - 0.6                       # just under the tips
+    sl = s.side_flames().slice(z) - CrossSection.circle(s._core_r(H - 0.6) + 0.2, 96)
+    pieces = sl.decompose()
+    assert len(pieces) == 3                       # three separate tongues ...
+    assert all(p.area() < 1.0 for p in pieces)    # ... each ending in a point
+    zb = s.NECK[1] + zn + 2                       # lower down, each tongue is bold:
+    wide = s.side_flames().slice(zb)
+    outside = wide - CrossSection.circle(s._core_r(zn + 2) + 0.2, 96)
+    tongues = outside.decompose()
+    assert len(tongues) == 3
+    for t in tongues:
+        P = np.vstack(t.to_polygons())
+        ang = np.degrees(np.ptp(np.unwrap(np.arctan2(P[:, 1], P[:, 0]))))
+        assert ang > 40                           # spans > 1 wedge (30 deg) across
+    w = s.wedges()
+    for k in range(1, 12):                        # tongues on 0, 4, 8 only; core elsewhere
+        top = w[k].bounding_box()[5]
+        assert top < s.HEIGHT - 3
