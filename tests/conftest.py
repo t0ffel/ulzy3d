@@ -4,6 +4,23 @@ from buryad import catalogue
 from buryad.bracelets import BRACELETS
 
 
+def pytest_addoption(parser):
+    parser.addoption("--slicer", action="store_true",
+                     help="also slice the P2S plates with headless OrcaSlicer (or Bambu Studio) "
+                          "and check the G-code; $BURYAD_SLICER names the executable")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "slicer: needs a slicer, runs only with --slicer")
+
+
+def pytest_collection_modifyitems(config, items):
+    if not config.getoption("--slicer"):
+        for item in items:
+            if item.get_closest_marker("slicer"):
+                item.add_marker(pytest.mark.skip(reason="needs --slicer"))
+
+
 def cells(grid, ch="#"):
     return {(k, j) for k, row in enumerate(grid) for j, c in enumerate(row) if c == ch}
 

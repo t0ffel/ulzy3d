@@ -10,6 +10,7 @@ make export     # build/<name>.stl + .step per bracelet
 make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one,
                 #   make show-soyombo: the fidget)
 make test
+make test-slicer    # slice the plates headless and check the G-code (see below)
 uv run buryad --help
 ```
 
@@ -36,6 +37,7 @@ src/buryad/
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              meshes, P2S plate layout + 3MF writer (any models, mixed)
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
+  slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
   soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint, moon frieze)
   cli.py                `buryad` command (list / plate / export / show)
 tests/
@@ -47,8 +49,17 @@ tests/
   printing.py           print limits re-exported from joints.py
   test_cli.py           end-to-end exports and plate layout
   test_print.py         overhangs and bridges within printable limits, no printer
+  test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
+  test_slicer.py        the sliced plates; only with `pytest --slicer`
   test_soyombo.py       fidget profile, wedge joints and slide, supportless overhangs, 3MF
 ```
+
+`pytest --slicer` slices the generated P2S 3MFs (stock 0.20 mm profile, PLA Basic) and checks
+that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.
+It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows install from WSL).
+`BURYAD_SLICER=/path/to/executable` picks one; if its Bambu Lab profiles are not beside it, add
+`BURYAD_SLICER_PROFILES=/path/to/resources/profiles/BBL`. An AppImage must be extracted first
+(`--appimage-extract`; then use `squashfs-root/AppRun`).
 
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
