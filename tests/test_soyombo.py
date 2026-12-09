@@ -2,6 +2,8 @@ import re, zipfile
 from buryad.cli import main
 from buryad.plate import BED_X, BED_Y
 import numpy as np
+import pytest
+from manifold3d import Manifold, OpType
 from buryad import soyombo as s
 from printing import MIN_BED_CONTACT, MIN_XY_WALL
 
@@ -62,6 +64,45 @@ def test_wedge_slides_along_spiral():
         moved = s.screw(w[0], dz)             # wedge 0 carries the flame tip: check all
         for n in w[1:]:
             assert (moved ^ n).volume() < 1e-3
+
+
+def _others(w, k):
+    return Manifold.batch_boolean([m for j, m in enumerate(w) if j != k], OpType.Add)
+
+
+# 0.25 + 3n mm: always off the 0.5 mm slice grid, out to a full wedge height either way
+STROKE = 0.25 + 3.0 * np.arange(-int(s.HEIGHT // 3) - 1, int(s.HEIGHT // 3) + 1)
+
+
+def test_every_wedge_slides_full_stroke():
+    w = s.wedges()
+    assert STROKE.min() < -s.HEIGHT + 3 and STROKE.max() > s.HEIGHT - 3
+    for k in range(11):                       # tip, side flames and tongues differ by wedge
+        # k sliding by dz past j is j sliding by -dz past k: the +-stroke covers j < k
+        rest = Manifold.batch_boolean(w[k + 1:], OpType.Add)
+        for dz in STROKE:
+            assert (s.screw(w[k], dz) ^ rest).volume() < 1e-3, (k, dz)
+
+
+def test_wrong_handed_screw_jams():
+    w = s.wedges()                            # control: the stroke check can fail
+    rest = _others(w, 0)
+    for dz in (-3.25, 3.25):
+        moved = w[0].translate((0, 0, dz)).rotate((0, 0, -dz * s.TWIST_RATE))
+        assert (moved ^ rest).volume() > 1
+
+
+@pytest.mark.parametrize("pose", ["alternate", "staircase", "half_out"])
+def test_fully_expanded_pose_is_collision_free(pose):
+    h = s.HEIGHT
+    dz = {"alternate": [(-1) ** k * h / 2 for k in range(12)],    # every other up/down
+          "staircase": [k * h / 12 for k in range(12)],           # spiral staircase
+          "half_out": [(k % 3 - 1) * h * 0.9 for k in range(12)],  # three tiers, nearly out
+          }[pose]
+    moved = [s.screw(m, d) for m, d in zip(s.wedges(), dz)]
+    for i in range(12):
+        for j in range(i + 1, 12):
+            assert (moved[i] ^ moved[j]).volume() < 1e-3, (pose, i, j)
 
 
 def test_wedge_prints_without_supports():
