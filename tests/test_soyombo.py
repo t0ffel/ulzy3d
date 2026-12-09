@@ -262,17 +262,15 @@ def _side_view(sl, az):
     return out
 
 
-def test_main_flame_between_tongues_from_every_side():
+def test_three_flames_main_between_two_tongues():
+    assert s.SIDE_N == 2                      # 3 flames in all, the main one included
     tip = s.TONGUE[-1][0]
     body = s.body()
     for below in (1.0, 2.0, 3.0):             # down into the notches, not just at the tips
         sl = body.slice(s.NECK[1] + tip - below)
-        for az in range(0, 360, 5):
-            v = _side_view(sl, az)
-            main = [i for i, (lo, hi) in enumerate(v) if lo < 0 < hi]
-            assert len(main) == 1, (below, az)             # the main flame in the middle, and
-            left, right = main[0], len(v) - 1 - main[0]    # clear of it on each side a tongue,
-            assert left in (1, 2) and right in (1, 2), (below, az)  # or the front and back pair
+        best = max((_side_view(sl, az) for az in range(0, 180, 5)), key=len)
+        assert len(best) == 3, below          # from the front: tongue, main flame, tongue
+        assert best[0][1] < 0 < best[2][0] and best[1][0] < 0 < best[1][1], below
     assert s.HEIGHT - s.NECK[1] - tip >= 7    # and it stands tall over the side ones
 
 

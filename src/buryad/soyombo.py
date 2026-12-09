@@ -31,16 +31,16 @@ HORN_FROM_Z = 17.0
 MOON_IN = [HORN, (19.5, 13.5), (15.5, 9.0), (12.0, 6.3)]  # horn tip -> well under the sun ->
                                                            #   the moon's floor at the stem
 
-# Flame: the emblem's three tongues, a tall main one between two shorter ones, from every
-# side. The main flame is the revolved core: an ogee, full low down and drawn out to a point.
-# SIDE_N = 4 tongues stand around it, so any side view has one (or a front and back pair)
-# on the left and on the right of it. Each is a horn of elliptical sections that swells out of the waist,
+# Flame: the emblem's three tongues, a tall main one between two shorter ones: three flames
+# in all. The main flame is the revolved core: an ogee, full low down and drawn out to a point.
+# SIDE_N = 2 tongues stand on opposite sides of it, so from the front there is one on the
+# left and one on the right of it. Each is a horn of elliptical sections that swells out of the waist,
 # parts from the core at a deep notch and is drawn out to its own point, its outer edge an
 # S-curve. Above the notch a tongue fits inside one wedge, so no seam splits its point. All of
 # it stays inside r < JOINT_R - HEAD_W / 2 - GAP, where every wedge is a plain sector.
 CORE = [(5.7, 2.0), (4.9, 5.0), (4.1, 8.0), (3.75, 10.5), (3.45, 13.0), (3.0, 15.3),  # (r, dz)
         (2.45, 17.1), (1.75, 18.6), (1.2, 20.5), (0.7, 22.9), (0, 25.8)]  # over the waist
-SIDE_N = 4                  # side tongues, evenly spaced
+SIDE_N = 2                  # side tongues, evenly spaced (+ the main flame = 3 flames)
 # (dz, outer r, inner r, half-width across) of a tongue's sections, waist to tip
 TONGUE = [(-1.0, 5.3, 1.6, 3.2), (0.0, 5.9, 1.8, 3.4), (3.0, 7.9, 2.6, 3.4),
           (6.0, 9.0, 3.8, 2.7), (9.0, 9.2, 5.4, 1.75), (12.0, 8.95, 6.5, 1.2),

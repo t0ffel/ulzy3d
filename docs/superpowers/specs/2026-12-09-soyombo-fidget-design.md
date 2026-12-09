@@ -117,6 +117,15 @@ point floated over an open ring.
   The corbel starts lower (12 mm over the waist), so it is hidden inside the hole.
 - Size, joints, sun and moon unchanged.
 
+## Revision 6 (2026-12-09): three flames in all
+
+The emblem's flame has exactly three tongues. Revision 5's 4 side tongues made 5 flames.
+
+- **SIDE_N 4 -> 2**: two side tongues on opposite wedges (0, 6) beside the main flame, 3 flames
+  in all. From the front: tongue, main flame, tongue. Seen edge-on the tongues hide behind
+  the main flame, as with a flat emblem.
+- Tongue and main flame shapes, size, joints, sun and moon unchanged.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
