@@ -1,0 +1,115 @@
+# Soyombo twist fidget — design
+
+## Intent
+
+An egg-sized, print-in-place fidget shaped as the top of the Soyombo — flame, sun, moon —
+that twists and stretches in the hand like the "mini twisty dragon egg"
+(`assets/mini+twisty+dragon+egg+fidget+12_faster.3mf`). The hand feel (twisting,
+stretching out, folding back) is the point; the Soyombo is the form.
+
+## Goals
+
+- One print-in-place object, ~56 mm tall, ~48 mm across, printed upright with no supports
+  on a Bambu P2S in PLA.
+- Twists/stretches like the egg: the body is made of spiral wedges that slide past each
+  other along the spiral.
+- Reads as flame / sun / moon by silhouette alone.
+
+## Non-goals (this round)
+
+- Surface relief, scales, rays, ornament (smooth surface first; relief may come later).
+- Lower Soyombo elements (triangles, bars, yin-yang, pillars).
+- STEP export; build123d integration of this model.
+
+## Anti-goals
+
+- Wedges fuse when printed, or fall apart when stretched.
+- A copy of the egg mesh. The geometry is built from scratch; the egg is only a reference
+  for the mechanism and its numbers.
+
+## Reference: how the egg works (measured)
+
+- 12 separate bodies (wedges), each 30 deg of the circle, running the full height; each a
+  **twisted extrusion** of one 2D section (~2.2 deg/mm, ~125 deg over 56.6 mm) clipped by
+  the egg's outer surface. Central hole r ≈ 2 mm.
+- Neighbouring wedges are separated by 0.4 mm gaps.
+- Each wedge carries on one side an **arrowhead tongue** (neck ~1.2 mm, head ~3 mm) at
+  r ≈ 8–12 mm, captured in a matching pocket in its neighbour, 0.4 mm clearance all round.
+  All 12 seams are jointed (closed ring).
+- Because every wedge is the same section twisted at the same rate, a wedge moved by a
+  screw motion (Δz with rotation Δz·rate) still fits its neighbours' tongue/pocket: the
+  wedges slide along the spiral. Stretching = staggering the wedges along z.
+- Near the narrow top (r < ~8 mm) the joints end; only plain wedge tips remain.
+
+## Approaches
+
+1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
+   fits the repo, but OCC twisted-solid booleans with 0.4 mm gaps are slow and fragile.
+2. **manifold3d (chosen)**: `CrossSection` → `extrude(twist_degrees=...)` → intersect
+   with a revolved body → mesh 3MF. Fast, booleans guaranteed manifold; adds a
+   dependency, mesh-only output.
+3. Reshape the egg mesh — dropped: not the user's design, scales baked in.
+
+User picked 2.
+
+## Shape
+
+Profile r(z), revolved about z (all numbers are starting values, tunable constants):
+
+```
+ z=56  ·              flame tip (point / small round)
+        \__
+           \          flame: taper, slight inward curve (ogive)
+ z≈34      (          sun: near-sphere bulge, max r ≈ 20
+           (
+ z≈24   ___)  ← groove (V, ~1.5 mm deep) where the moon horns meet the sun
+       /    \         moon rim / horns: ridge, r ≈ 24
+      |      |        moon cup: rounded bowl
+ z=0   \____/         flat base, r ≈ 14 (stands, bed contact)
+```
+
+- Moon: bowl from a flat base (r ≈ 14) widening to a rim ridge (r ≈ 24) at z ≈ 22–24.
+- Groove between moon rim and sun: radius never below the joint zone + wall (≥ 14 mm), so
+  joints run uninterrupted through it.
+- Sun: bulge, max r ≈ 20 at z ≈ 34.
+- Flame: tapers from the sun to the tip; wedge ends at the top separate into the flame
+  tongues (12 tips spiralling), as on the egg.
+
+Constraint: printed upright without supports, so every downward-facing part of the
+profile (the bowl's outside, the sun's underside below the groove) stays ≤ 45 deg from
+vertical.
+
+## Mechanism
+
+- 12 wedges, twist rate ≈ 2.2 deg/mm (same handedness as the egg), central hole r = 2.
+- Gaps 0.4 mm between wedges (egg-proven; `tests/printing.py` MIN_GAP is 0.2).
+- Arrowhead tongue + pocket per seam, egg-like dimensions, at r ≈ 7–12 mm.
+- Joints run from just above the base to where the profile narrows below ~13 mm.
+  Joint ends at top and bottom: tongue and pocket simply end (as in the egg); the
+  captured length is what holds the wedges together.
+
+## Build
+
+- `src/buryad/soyombo.py`: profile, 2D section, wedges, intersect, 3MF writer.
+- CLI: `buryad soyombo --out build/soyombo.3mf` (and a `make soyombo` target).
+- 3MF: one object with 12 parts (or 12 meshes in one object), bottom at z = 0, centred on
+  the P2S bed. Written directly as 3MF XML (manifold3d has no 3MF writer).
+- Dependency: `manifold3d`.
+
+## Tests
+
+- 12 disjoint bodies; each a valid manifold (genus as expected, no self-intersections).
+- Minimum gap between any two neighbours ≥ 0.35 mm along the whole height.
+- Screw-slide check: moving one wedge by a screw motion of a few mm leaves it disjoint from
+  its neighbours (it slides, it doesn't jam) — inside the joint zone.
+- Joint capture: a wedge moved purely radially outward by 1 mm collides with a
+  neighbour (it can't fall out sideways).
+- Overall size ≈ 56 × 48 mm; flat base contact ≥ MIN_BED_CONTACT; fits P2S.
+
+## Left to the builder
+
+- Exact profile curves (splines or arcs) within the sketch above.
+- Exact tongue shape; mesh resolution (circular segments, extrusion slices — twist needs
+  enough `n_divisions` for smooth spirals).
+- 3MF writer details (Bambu Studio must open it as one object).
+- Whether the stretched shape needs an end stop: not in the egg; first print decides.
