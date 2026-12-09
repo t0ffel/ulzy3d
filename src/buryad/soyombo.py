@@ -73,10 +73,15 @@ def _catmull_rom(pts: np.ndarray, per_seg: int = 64, alpha: float = 0.5) -> np.n
 class TwistFidget:
     """Revolved silhouette sliced into interlocking spiral wedges by a `ScrewSlideJoint`."""
 
-    def __init__(self, name: str, profile_pts, joint: ScrewSlideJoint,
+    def __init__(self, name: str, profile_spec, joint: ScrewSlideJoint,
                  revolve_segments: int = 128):
         self.name = name
-        self.PROFILE = list(profile_pts)
+        if callable(profile_spec):
+            self.PROFILE = None
+            self._profile_fn = profile_spec
+        else:
+            self.PROFILE = list(profile_spec)
+            self._profile_fn = None
         self.joint = joint
         self.revolve_segments = revolve_segments
 
@@ -85,7 +90,9 @@ class TwistFidget:
         return self.joint.height
 
     def profile(self, n: int = 200) -> np.ndarray:
-        """Smooth (r, z) outline through PROFILE, resampled to n points by arc length."""
+        """(r, z) outline resampled to ~n points by arc length."""
+        if self._profile_fn is not None:
+            return self._profile_fn(n)
         curve = _catmull_rom(np.array(self.PROFILE, dtype=float))
         seg = np.linalg.norm(np.diff(curve, axis=0), axis=1)
         u = np.concatenate([[0.0], np.cumsum(seg)])
