@@ -363,8 +363,18 @@ def flame_tip(body: Manifold) -> Manifold:
     return corbel ^ body
 
 
+CRUMB = 0.1        # mm^3: a seam slicing a relief corner can leave a loose speck this small
+
+
+def _drop_crumbs(m: Manifold) -> Manifold:
+    parts = m.decompose()
+    if len(parts) == 1:
+        return m
+    return Manifold.batch_boolean([p for p in parts if p.volume() >= CRUMB], OpType.Add)
+
+
 def _add_tip(wedges: list[Manifold], body: Manifold) -> list[Manifold]:
-    wedges = list(wedges)
+    wedges = [_drop_crumbs(w) for w in wedges]
     wedges[TIP_WEDGE] = wedges[TIP_WEDGE] + flame_tip(body)
     return wedges
 
