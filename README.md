@@ -6,7 +6,8 @@
 make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
 make soyombo    # build/soyombo.3mf: Soyombo twist fidget
 make export     # build/<name>.stl + .step per bracelet
-make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one)
+make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one,
+                #   make show-soyombo: the fidget)
 make test
 uv run buryad --help
 ```
