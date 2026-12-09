@@ -4,6 +4,7 @@
 
 ```
 make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
+make soyombo    # build/soyombo.3mf: Soyombo twist fidget
 make export     # build/<name>.stl + .step per bracelet
 make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one)
 make test
@@ -12,6 +13,7 @@ uv run buryad --help
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
+`buryad soyombo` writes the twist fidget: prints upright as exported, no supports.
 
 ## Layout
 
@@ -25,7 +27,8 @@ src/buryad/
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              P2S plate layout + 3MF export
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
-  cli.py                `buryad` command (list / plate / export / show)
+  soyombo.py            Soyombo twist fidget (manifold3d) + 3MF writer
+  cli.py                `buryad` command (list / plate / export / soyombo / show)
 tests/
   test_grid.py          grids and sections, no CAD
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
@@ -33,6 +36,7 @@ tests/
   printing.py           print limits the tests check against
   test_cli.py           end-to-end exports and plate layout
   test_print.py         overhangs and bridges within printable limits, no printer
+  test_soyombo.py       fidget profile, wedge joints and slide, supportless overhangs, 3MF
 ```
 
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
