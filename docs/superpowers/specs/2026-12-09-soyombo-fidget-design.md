@@ -101,6 +101,22 @@ like a crown.
   stay whole through 26 mm of the sun.
 - **Collar bead at the waist**: skipped. Its underside would be an unsupported overhang.
 
+## Revision 5 (2026-12-09): a flame from every side
+
+The review: the flame didn't read as the Soyombo's flame from the side. The tongues were blunt
+and curled in (a tulip bud), one pair vanished in front of the core from 90 deg, and the main
+point floated over an open ring.
+
+- **Emblem layout in every side view**: 4 side tongues (wedges 0, 3, 6, 9) around the main
+  flame. From any azimuth the main flame stands between tongues, with daylight on both
+  sides. At in-between angles a side shows two tips, the front and the back tongue.
+- **Tongues**: stacked ellipses along the wedge's twisted mid-plane. They swell out of the
+  waist, part from the core at a deep notch and taper to a point, with an S-curved outer edge.
+  The free part fits in one wedge, so no seam splits a tip.
+- **Main flame**: an ogee, with a shoulder where the wedges end and then a drawn-out point.
+  The corbel starts lower (12 mm over the waist), so it is hidden inside the hole.
+- Size, joints, sun and moon unchanged.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
