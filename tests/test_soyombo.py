@@ -1,6 +1,6 @@
 import numpy as np
 from buryad import soyombo as s
-from printing import MIN_BED_CONTACT
+from printing import MIN_BED_CONTACT, MIN_XY_WALL
 
 
 def test_profile_size():
@@ -28,3 +28,35 @@ def test_body_bbox():
     b = np.ravel(s.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
     assert 47 <= b[3] - b[0] <= 49
+
+
+def test_section_wall_survives_min_wall():
+    sec = s.wedge_section(0)
+    assert len(sec.offset(-MIN_XY_WALL / 2).decompose()) == 1  # neck/head not thinner than 1.2
+
+
+def test_twelve_connected_wedges():
+    w = s.wedges()
+    assert len(w) == 12
+    assert all(len(m.decompose()) == 1 and m.volume() > 1000 for m in w)
+
+
+def test_neighbour_gap():
+    w = s.wedges()
+    for k in range(12):
+        assert w[k].min_gap(w[(k + 1) % 12], 1.0) >= 0.35
+
+
+def test_wedge_slides_along_spiral():
+    w = s.wedges()
+    for dz in (-3.0, 3.0):
+        moved = s.screw(w[0], dz) ^ s.body()  # stay in joint zone; clip to body like the real part
+        for n in (w[1], w[11]):
+            assert (moved ^ n).volume() < 1e-3
+
+
+def test_wedge_captured_radially():
+    w = s.wedges()
+    a = np.radians(15)                       # wedge 0's mid-angle
+    out = w[0].translate((np.cos(a), np.sin(a), 0))  # 1 mm straight out
+    assert (out ^ w[1]).volume() > 1 or (out ^ w[11]).volume() > 1

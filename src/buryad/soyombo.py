@@ -1,6 +1,9 @@
-"""Soyombo (flame / sun / moon) print-in-place twist fidget: revolved outer body."""
+"""Soyombo (flame / sun / moon) print-in-place twist fidget: 12 jointed spiral wedges
+clipped by a revolved outer body."""
+from functools import cache
+
 import numpy as np
-from manifold3d import CrossSection, Manifold
+from manifold3d import CrossSection, JoinType, Manifold
 
 HEIGHT = 56.0       # mm, overall height
 N_WEDGES = 12
@@ -8,6 +11,13 @@ TWIST_RATE = 2.2    # deg of twist per mm of height
 HOLE_R = 2.0        # mm, central hole
 GAP = 0.4           # mm, clearance between wedges
 JOINT_R = 10.0      # mm, outer radius of the joint zone
+
+SECTOR_R = 30.0     # mm, sector outer radius (beyond the body, which clips it)
+NECK_W, NECK_L = 1.7, 1.8   # mm, tongue neck before shrink (along seam x out of it): 1.3 after
+HEAD_W, HEAD_L = 3.4, 1.6   # mm, arrowhead base x height before shrink
+SEGMENTS = 128      # segments per full circle
+MAX_EDGE = 1.0      # mm, longest section edge: long edges sag between twisted slices
+SEAM_R0 = 12.5      # mm, plain radial seams beyond this (past the joint) widen, see _seam
 
 # (r, z) control points: moon bowl, rim, groove, sun, flame.
 PROFILE = [(14, 0), (17.5, 4), (21.5, 10), (23.5, 16), (24, 20),   # moon bowl -> rim
@@ -54,3 +64,81 @@ def body() -> Manifold:
     outline = profile()
     poly = np.vstack([[0.0, 0.0], outline, [0.0, HEIGHT]])
     return Manifold.revolve(CrossSection([poly]), 128)
+
+
+def _sector(k: int) -> np.ndarray:
+    """Annular sector HOLE_R..SECTOR_R spanning angles [k, k+1] * 360/N_WEDGES."""
+    step = 360 / N_WEDGES
+    a = np.radians(np.linspace(k * step, (k + 1) * step, int(np.ceil(SEGMENTS / N_WEDGES)) + 1))
+    ring = np.column_stack([np.cos(a), np.sin(a)])
+    return np.vstack([SECTOR_R * ring, HOLE_R * ring[::-1]])
+
+
+def _tongue(k: int) -> CrossSection:
+    """Arrowhead tongue on sector k's leading seam, protruding into sector k+1."""
+    a = np.radians((k + 1) * 360 / N_WEDGES)
+    u = np.array([np.cos(a), np.sin(a)])     # along the seam
+    n = np.array([-np.sin(a), np.cos(a)])    # across it, into sector k+1
+
+    def poly(pts):
+        return np.array([JOINT_R * u + du * u + dn * n for du, dn in pts])
+
+    neck = poly([(-NECK_W / 2, -0.5), (NECK_W / 2, -0.5),       # starts inside sector k
+                 (NECK_W / 2, NECK_L), (-NECK_W / 2, NECK_L)])
+    head = poly([(-HEAD_W / 2, NECK_L), (HEAD_W / 2, NECK_L), (0, NECK_L + HEAD_L)])
+    return CrossSection([neck, head])
+
+
+def _refine(sec: CrossSection, max_len: float) -> CrossSection:
+    """Split every edge longer than max_len (collinear points are kept)."""
+    polys = []
+    for p in sec.to_polygons():
+        out = []
+        for a, b in zip(p, np.roll(p, -1, axis=0)):
+            m = int(np.ceil(np.linalg.norm(b - a) / max_len))
+            out.append(a + (b - a) * (np.arange(m) / m)[:, None])
+        polys.append(np.vstack(out))
+    return CrossSection(polys)
+
+
+def _seam(deg: float) -> CrossSection:
+    """Strip along the radial seam at angle deg beyond SEAM_R0 whose half-width keeps the
+    twisted seam's true (normal) gap at GAP.
+
+    Twisting tilts a radial seam by atan(r * twist) from vertical, so a horizontal gap g
+    is only g * cos(tilt) across: 0.29 mm at the rim for 0.4. Inside SEAM_R0 the tilt
+    costs < 0.05 mm and the tongue crosses the seam, so the strip starts past it.
+    """
+    a = np.radians(deg)
+    u, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+    r = np.linspace(SEAM_R0, SECTOR_R + 1, 64)[:, None]
+    h = GAP / 2 * np.sqrt(1 + (r * np.radians(TWIST_RATE)) ** 2)
+    return CrossSection(np.vstack([r * u - h * n, (r * u + h * n)[::-1]]))  # CCW
+
+
+def wedge_section(k: int) -> CrossSection:
+    """Wedge k's 2D section: cell of an exact partition, shrunk by GAP/2 all round
+    (outer radial seams a little more, see _seam).
+
+    Edges are split to MAX_EDGE: a twisted extrusion triangulates each edge's band between
+    slices, and a long radial edge bulges ~ length * slice_twist / 4 into the gap.
+    """
+    step = 360 / N_WEDGES
+    cell = (CrossSection(_sector(k)) + _tongue(k)) - _tongue((k - 1) % N_WEDGES)
+    sec = cell.offset(-GAP / 2, JoinType.Round, quality=SEGMENTS)
+    sec = sec - _seam(k * step) - _seam((k + 1) * step)
+    return _refine(sec, MAX_EDGE)
+
+
+def screw(m: Manifold, dz: float) -> Manifold:
+    """Screw motion along the wedges' spiral: dz up, dz * TWIST_RATE degrees about z."""
+    return m.translate((0, 0, dz)).rotate((0, 0, dz * TWIST_RATE))
+
+
+@cache
+def wedges() -> list[Manifold]:
+    """The 12 wedges: each section twisted up the full height, clipped by body()."""
+    b = body()
+    return [Manifold.extrude(wedge_section(k), HEIGHT, n_divisions=int(HEIGHT * 2),
+                             twist_degrees=HEIGHT * TWIST_RATE) ^ b
+            for k in range(N_WEDGES)]
