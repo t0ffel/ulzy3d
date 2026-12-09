@@ -22,18 +22,20 @@ assets/                 reference images of the ornaments
 src/buryad/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
+  joints.py             composable joint primitives + built-in mechanical verification contracts
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              P2S plate layout + 3MF export
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
-  soyombo.py            Soyombo twist fidget (manifold3d) + 3MF writer
+  soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint) + 3MF writer
   cli.py                `buryad` command (list / plate / export / soyombo / show)
 tests/
   test_grid.py          grids and sections, no CAD
+  test_joints.py        automatic joint contract verification across catalogue + negative controls
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
-  printing.py           print limits the tests check against
+  printing.py           print limits re-exported from joints.py
   test_cli.py           end-to-end exports and plate layout
   test_print.py         overhangs and bridges within printable limits, no printer
   test_soyombo.py       fidget profile, wedge joints and slide, supportless overhangs, 3MF
@@ -42,10 +44,15 @@ tests/
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
 
+Joint primitives (`joints.py`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
+`DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /
+wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any piece in
+`BRACELETS` or `FIDGETS` (or any custom assembly passed to `verify_all(piece)`) exposing
+bound joints from `.joints()` gets full mechanical simulation tests automatically.
+
 Clasps: bracelet1 snap box, bracelet2 T-bar toggle, bracelet3 fold-over latch. Pick one
 with `Chain(section, clasp=ToggleClasp)`; the links resize so the closed ring still fits
-the wrist. New clasp: subclass `Clasp` (start/end pieces, `reach`, `length`) and add its
-mechanics tests to `test_clasps.py`.
+the wrist. New clasp: subclass `Clasp` (start/end pieces, `reach`, `length`, `joints`).
 
 - **Toggle**: push the T-bar up into the ring's pocket from the wrist side (window faces
   out). To open, slacken the bracelet and push the bar down through the window.
