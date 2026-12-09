@@ -387,3 +387,47 @@ def test_frieze_relief_stays_on_its_wedge():
     h = s.RevolvedSurface(s.profile(), closed_solid=True).project(p1).h
     assert np.allclose(h, s.FRIEZE_H, atol=0.05)       # same height off the moon all down the band
     assert all(m.genus() == 0 for m in s.wedges())     # so no lip of relief bridges a seam
+
+
+def _rim_at_seams(m, z, border):
+    """Outermost radius of wedge slices at height z, `border` mm in from the edge at each seam."""
+    sl = m.slice(z)
+    out = []
+    for k in range(12):
+        a = np.radians((k * 30) + z * s.TWIST_RATE)
+        u, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        for side in (-1, 1):
+            r = np.array([1.0, 40.0])[:, None]
+            off = side * (s.GAP / 2 + border) * s.JOINT.tilt(s.SUN_R)
+            ray = CrossSection([np.vstack([r * u + (off - 0.01) * n,
+                                           (r * u + (off + 0.01) * n)[::-1]])])
+            hit = np.vstack((sl ^ ray).to_polygons())
+            out.append(np.hypot(*hit.T).max())
+    return np.array(out)
+
+
+def test_wedge_edges_are_bevelled():
+    w = Manifold.batch_boolean(s.wedges(), OpType.Add)
+    for z in (s.SUN_C, s.SUN_C + 8):              # across the meander, and on the bare sun
+        sun = np.sqrt(s.SUN_R ** 2 - (z - s.SUN_C) ** 2)
+        assert np.all(_rim_at_seams(w, z, 0.05) < sun - 0.3), z           # the edge is broken
+        rim = _rim_at_seams(w, z, s.BEVEL + 0.15)
+        assert np.allclose(rim, sun, atol=0.06), z        # then plain sun: no relief up to it
+
+
+def test_bevel_spares_horn_and_flame_tip():
+    p = s.profile()
+    d = s.bevel_depths(p)
+    assert d.max() <= s.BEVEL + 1e-9
+    assert np.all(d[np.argmin(np.linalg.norm(p - s.HORN, axis=1))] < 1e-6)
+    assert np.all(d[p[:, 0] <= s.BEVEL_R[0]] < 1e-6)
+
+
+def test_relief_stops_short_of_seams_without_slivers():
+    near = s.seam_borders(s.RELIEF_BORDER - 0.05)
+    for relief in (s.sun_band(), s.moon_frieze()):
+        kept = s.trim_relief(relief)
+        assert (relief ^ near).volume() > 1               # control: it did cross the seams
+        assert (kept ^ near).volume() < 1e-3
+        assert min(p.volume() for p in kept.decompose()) >= s.RELIEF_MIN
+        assert kept.volume() > 0.6 * relief.volume()      # the ornament still reads
