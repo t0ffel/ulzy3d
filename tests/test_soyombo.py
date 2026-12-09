@@ -319,3 +319,73 @@ def test_sun_band_is_raised_meander():
     z = s.SUN_C + s.SUN_R * np.sin(np.radians((lo + hi) / 2))
     sl = relief.slice(z)                                   # across the band: meander strokes
     assert len(sl.decompose()) >= 2 * s.SUN_BAND_N         # broken up, not a plain ring
+
+
+def _revolved_body():
+    poly = np.vstack([[0.0, 0.0], s.profile(), [0.0, s.HEIGHT]])
+    return Manifold.revolve(CrossSection([poly]), s.SEGMENTS)
+
+
+def test_moon_carries_uulen_khee_frieze():
+    f = s.moon_frieze()
+    assert len(f.decompose()) == 1                     # one unbroken cloud band
+    raised = f - _revolved_body()
+    assert raised.volume() > 100                       # stands proud of the moon
+    bb = np.ravel(raised.bounding_box())
+    assert bb[2] > 1.0                                 # clear of the bed ...
+    assert bb[5] < s.HORN_FROM_Z - 3                   # ... and well below the horns
+    v = np.asarray(raised.to_mesh().vert_properties)[:, :3]
+    assert np.hypot(v[:, 0], v[:, 1]).max() < s.MOON_R + 0.1  # barely past the moon's girth
+    assert (s.body() - _revolved_body()).volume() > raised.volume() - 1  # part of the body
+
+
+def test_frieze_repeats_seamlessly_around_the_moon():
+    f = s.moon_frieze()
+    turned = f.rotate((0, 0, 360 / s.FRIEZE_N))
+    assert (f - turned).volume() < 0.02 * f.volume()   # n identical periods, no seam
+    assert (f - f.rotate((0, 0, 180 / s.FRIEZE_N))).volume() > 0.2 * f.volume()  # control
+
+
+def _band_scale():
+    """(v, conformal scale) along the moon's chart, restricted to the frieze band."""
+    surf = s.moon_surface()
+    v, lam = surf._s_to_v_and_scale(np.linspace(0, surf.arc_length, 400))
+    b = s.frieze_cell().bounds()
+    inside = (v >= b[1]) & (v <= b[3])
+    return surf, v[inside], lam[inside]
+
+
+def test_frieze_relief_height_and_stroke_width():
+    v = np.asarray(s.moon_frieze().to_mesh().vert_properties)[:, :3]
+    h = s.RevolvedSurface(s.profile(), closed_solid=True).project(v).h
+    assert 0.4 < h.max() <= s.FRIEZE_H + 0.05          # a readable, shallow relief
+    surf, _, lam = _band_scale()
+    thinnest = min(min(c.width) if isinstance(c.width, tuple) else c.width
+                   for c in s.uulen_khee(period=surf.u_period / s.FRIEZE_N).children)
+    assert thinnest * lam.min() >= 0.5                 # curl tips wider than a nozzle
+
+
+def _raise_dirs():
+    """Unit raise directions (world) across the frieze band, and the band's chart v."""
+    surf = s.moon_surface()
+    b = s.frieze_cell().bounds()
+    v = np.linspace(b[1], b[3], 50)
+    u = np.zeros_like(v)
+    p0, p1 = (s.frieze_raise(surf, u, v, np.full_like(v, t)) for t in (0.0, 1.0))
+    d = p1 - p0
+    return d / np.linalg.norm(d, axis=1, keepdims=True), p0, p1
+
+
+def test_frieze_walls_print_on_the_overhanging_moon():
+    d, _, _ = _raise_dirs()                            # walls contain d: their normals are
+    assert np.all(-d[:, 2] > np.cos(np.radians(45)) + 0.01)   # never flatter than 45 deg down
+
+
+def test_frieze_relief_stays_on_its_wedge():
+    _, p0, p1 = _raise_dirs()                          # foot and top on the same twisted seam
+    seam = lambda p: np.degrees(np.arctan2(p[:, 1], p[:, 0])) - p[:, 2] * s.TWIST_RATE
+    assert np.allclose(seam(p0), seam(p1), atol=1e-9)
+    surf = s.moon_surface()
+    h = s.RevolvedSurface(s.profile(), closed_solid=True).project(p1).h
+    assert np.allclose(h, s.FRIEZE_H, atol=0.05)       # same height off the moon all down the band
+    assert all(m.genus() == 0 for m in s.wedges())     # so no lip of relief bridges a seam
