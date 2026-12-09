@@ -5,7 +5,7 @@ meander round the sun and a үүлэн хээ cloud frieze round the moon), buil
 from functools import cached_property
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold, Mesh, OpType
+from manifold3d import CrossSection, JoinType, Manifold, Mesh, Mesh64, OpType
 
 from .grid import col_runs
 from .joints import ScrewSlideJoint
@@ -92,6 +92,17 @@ HEAD_S = 0.8        # mm, square shoulder at the head's base: sharp barbs would 
 SEGMENTS = 128      # segments per full circle
 MAX_EDGE = 1.0      # mm, longest section edge: long edges sag between twisted slices
 
+# Clean wedge edges: the body has a V-groove along every seam, so each wedge's outer edges come
+# out bevelled, and the reliefs stop short of the seams, so none is sliced into slivers. Both
+# only take material off the outside: the seams and dovetails slide as before.
+BEVEL = 0.5         # mm, bevel width (off the seam face) and depth (off the surface)
+BEVEL_TILT = 43.5   # deg from vertical: where an edge faces down, the bevel gets shallower
+                    #   rather than overhang more than this
+BEVEL_R = (3.0, 6.0)        # mm, radii between which the bevel grows from nothing to full
+BEVEL_HORN = 0.12   # bevel depth per mm from the moon's horn: the knife edge stays whole
+RELIEF_BORDER = 0.9         # mm, from a wedge's edge to its relief: the bevel + a plain strip
+RELIEF_MIN = 1.5    # mm^3, smaller islands of trimmed relief (~1.3 mm across) are left out
+
 JOINT = ScrewSlideJoint(
     height=HEIGHT,
     n_wedges=N_WEDGES,
@@ -135,13 +146,15 @@ class TwistFidget:
     """Revolved silhouette sliced into interlocking spiral wedges by a `ScrewSlideJoint`."""
 
     def __init__(self, name: str, profile_spec, joint: ScrewSlideJoint,
-                 revolve_segments: int = 128, extras=None, finish=None):
+                 revolve_segments: int = 128, extras=None, finish=None, solid=None):
         """extras: optional callable returning a Manifold unioned into the body (parts the
         revolve can't make). finish: optional callable (wedges, body) -> wedges, run once
-        after the wedges are cut."""
+        after the wedges are cut. solid: optional callable (outline) -> Manifold making the
+        main body from the (r, z) outline, in place of a plain revolve."""
         self.name = name
         self.extras = extras
         self.finish = finish
+        self.solid = solid
         if callable(profile_spec):
             self.PROFILE = None
             self._profile_fn = profile_spec
@@ -171,8 +184,11 @@ class TwistFidget:
     @cached_property
     def _body(self) -> Manifold:
         outline = self.profile()
-        poly = np.vstack([[0.0, 0.0], outline, [0.0, self.HEIGHT]])
-        b = Manifold.revolve(CrossSection([poly]), self.revolve_segments)
+        if self.solid is not None:
+            b = self.solid(outline)
+        else:
+            poly = np.vstack([[0.0, 0.0], outline, [0.0, self.HEIGHT]])
+            b = Manifold.revolve(CrossSection([poly]), self.revolve_segments)
         return b + self.extras() if self.extras is not None else b
 
     def body(self) -> Manifold:
@@ -277,12 +293,116 @@ def tongue_wedges() -> list[int]:
     return [j * N_WEDGES // SIDE_N for j in range(SIDE_N)]
 
 
-def _tongue(k: int, n: int = 64) -> Manifold:
-    """The tongue on wedge k: elliptical sections stacked along the wedge's twisted mid-plane."""
+def _half_gap(r: np.ndarray) -> np.ndarray:
+    """Horizontal distance from a seam's middle to the wedge's edge at radius r."""
+    return GAP / 2 * JOINT.tilt(np.maximum(r, SEAM_R0))
+
+
+def _outline_normals(p: np.ndarray) -> np.ndarray:
+    """Outward (r, z) normals at the outline's points, mitred at corners: moving every point
+    by d * normal moves each side by d. The miter is capped (at the horn)."""
+    t = np.diff(p, axis=0)
+    n = np.column_stack([t[:, 1], -t[:, 0]]) / np.linalg.norm(t, axis=1, keepdims=True)
+    a, b = np.vstack([n[:1], n]), np.vstack([n, n[-1:]])
+    m = (a + b) / np.maximum(1 + np.sum(a * b, axis=1, keepdims=True), 0.5)
+    m[0] = (1 / n[0, 0], 0.0)                     # the base stays on the bed
+    return m
+
+
+def bevel_depths(p: np.ndarray) -> np.ndarray:
+    """Bevel depth at each outline point, columns for the wedge edges on the (-, +) side of a
+    seam. An edge facing down gets the deepest bevel that overhangs at most BEVEL_TILT."""
+    r, z = p.T
+    d = np.diff(p, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    sides = np.vstack([d[:1], d]), np.vstack([d, d[-1:]])   # the outline before / after a point
+    ratio = np.linspace(0.0, 1.0, 41)[:, None]    # depth / width
+    size = BEVEL * np.clip((r - BEVEL_R[0]) / (BEVEL_R[1] - BEVEL_R[0]), 0, 1)
+    size = np.minimum(size, BEVEL_HORN * np.hypot(r - HORN[0], z - HORN[1]))
+    out = []
+    for side in (-1, 1):
+        # the bevel's plane, in (radial, tangential, z): along the edge, e, and across it from
+        # the groove up to the surface, q
+        ok = True
+        for tr, tz in (q.T for q in sides):
+            er, et, ez = tr, r * np.radians(TWIST_RATE) * tz, tz
+            qr, qt, qz = ratio * tz, side * JOINT.tilt(r), -ratio * tr
+            n = np.stack(np.broadcast_arrays(et * qz - ez * qt, ez * qr - er * qz,
+                                             er * qt - et * qr))
+            n = n * np.where(n[0] * tz - n[2] * tr < 0, -1, 1)    # out of the body
+            ok = ok & (-n[2] / np.linalg.norm(n, axis=0) <= np.sin(np.radians(BEVEL_TILT)))
+        best = ratio[np.maximum(np.cumprod(ok, axis=0).sum(axis=0) - 1, 0), 0]
+        # ease in and out of the shallow stretches: no steps along the edge
+        best = np.array([np.min(best + 0.1 * np.hypot(r - a, z - b)) for a, b in p])
+        out.append(size * best)
+    return np.column_stack(out)
+
+
+def grooved_body(outline: np.ndarray) -> Manifold:
+    """The outline revolved, with a V-groove along every twisted seam that leaves each wedge's
+    outer edges bevelled. Mesh columns twist with the seams, so the bevels' borders are
+    mesh edges."""
+    outline = np.asarray(outline)
+    keep = outline[:, 1] > 0.02                   # the base's corner: one point, not a cluster
+    keep[0] = True
+    outline = outline[keep]
+    p = outline[:-1]                              # the tip is the apex of a fan
+    r = p[:, 0]
+    normal, depth = _outline_normals(outline)[:-1], bevel_depths(outline)[:-1]
+    step = 2 * np.pi / N_WEDGES
+    half, width = _half_gap(r), BEVEL * JOINT.tilt(r)
+    # columns, from a seam's middle: one inside the gap (the groove runs on past the wedge's
+    # edge, so no mesh face lies along the seam's), then the bevel's border and the plain face
+    a_in = np.minimum(half / 2 / r, 0.1 * step)
+    a_out = np.minimum((half + width) / r, 0.35 * step)
+    inner = np.linspace(0, 1, SEGMENTS // N_WEDGES + 1)
+    angle = np.column_stack([a_in] + [a_out + f * (step - 2 * a_out) for f in inner]
+                            + [step - a_in])
+    sink = np.zeros_like(angle)
+    deeper = 1 + half / 2 / width
+    sink[:, 0], sink[:, -1] = depth[:, 1] * deeper, depth[:, 0] * deeper
+    angle = np.hstack([angle + k * step for k in range(N_WEDGES)])
+    sink = np.tile(sink, N_WEDGES)
+    rr = r[:, None] - sink * normal[:, :1]
+    zz = p[:, 1:] - sink * normal[:, 1:]
+    th = angle + np.radians(TWIST_RATE) * zz
+    m, n = angle.shape
+    verts = np.vstack([np.stack([rr * np.cos(th), rr * np.sin(th), zz], axis=2).reshape(-1, 3),
+                       [[0, 0, 0], [0, 0, outline[-1, 1]]]])
+    i, j = (g.ravel() for g in np.meshgrid(np.arange(m - 1) * n, np.arange(n), indexing="ij"))
+    a, b = i + j, i + (j + 1) % n
+    c, d = np.arange(n), (np.arange(n) + 1) % n
+    tris = np.vstack([np.column_stack([a, b, a + n]), np.column_stack([b, b + n, a + n]),
+                      np.column_stack([np.full(n, m * n), d, c]),
+                      np.column_stack([np.full(n, m * n + 1), c + (m - 1) * n, d + (m - 1) * n])])
+    return Manifold(Mesh64(verts, tris.astype(np.uint64)))
+
+
+def _bevel_ring(x: np.ndarray, y: np.ndarray, hw: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Tongue sections (x along its wedge's mid-plane, y across it) drawn in near the seams
+    that cross them: the wedges' bevels carried over the tongue. Fades out with hw, the
+    section's half-width, toward the tongue's point, and where the surface runs along the
+    seam instead of across it."""
+    step = 2 * np.pi / N_WEDGES
+    r, th = np.hypot(x, y), np.arctan2(y, x)
+    off = np.abs(th % step - step / 2) * r        # seams at +-step / 2, +-3 step / 2, ...
+    d = np.maximum(off - _half_gap(r), -GAP / 4) / JOINT.tilt(r)
+    dx, dy = (np.roll(q, -1, axis=1) - np.roll(q, 1, axis=1) for q in (x, y))
+    length = np.maximum(np.hypot(dx, dy), 1e-9)
+    across = np.abs(x * dy - y * dx) / (length * r)          # |surface normal . radius|
+    size = np.clip(hw / 2.5, 0, 1)[:, None] * np.clip(2 * across - 0.6, 0, 1)
+    sink = size * np.maximum(BEVEL - d, 0)
+    return x - sink * dy / length, y + sink * dx / length
+
+
+def _tongue(k: int, n: int = 256) -> Manifold:
+    """The tongue on wedge k: elliptical sections stacked along the wedge's twisted mid-plane,
+    bevelled where seams cross them."""
     dz, ro, ri, hw = tongue_sections().T
     t = np.linspace(0, 2 * np.pi, n, endpoint=False)
     x = ((ro + ri) / 2)[:, None] + ((ro - ri) / 2)[:, None] * np.cos(t)
     y = hw[:, None] * np.sin(t)
+    x, y = _bevel_ring(x, y, hw)
     z = NECK[1] + dz
     a = np.radians((k + 0.5) * 360 / N_WEDGES + z * TWIST_RATE)[:, None]
     rings = np.stack([np.cos(a) * x - np.sin(a) * y, np.sin(a) * x + np.cos(a) * y,
@@ -426,8 +546,27 @@ def moon_frieze() -> Manifold:
         OpType.Add)
 
 
+def seam_borders(border: float = RELIEF_BORDER) -> Manifold:
+    """The twisted slabs around all seams, outside the dovetails, reaching `border` past the
+    wedges' edges on both sides."""
+    r = np.linspace(SEAM_R0, SECTOR_R, 24)
+    h = (GAP / 2 + border) * JOINT.tilt(r)
+    strip = CrossSection([np.vstack([np.column_stack([r, -h]), np.column_stack([r, h])[::-1]])])
+    star = CrossSection.batch_boolean(
+        [strip.rotate(k * 360 / N_WEDGES) for k in range(N_WEDGES)], OpType.Add)
+    return Manifold.extrude(star, HEIGHT, n_divisions=JOINT.n_divisions,
+                            twist_degrees=HEIGHT * TWIST_RATE)
+
+
+def trim_relief(relief: Manifold) -> Manifold:
+    """A relief cut back to RELIEF_BORDER from the wedges' edges, without the bits too small
+    to read or print that this leaves."""
+    parts = (relief - seam_borders()).decompose()
+    return Manifold.batch_boolean([p for p in parts if p.volume() >= RELIEF_MIN], OpType.Add)
+
+
 def _extras() -> Manifold:
-    return side_flames() + sun_band() + moon_frieze()
+    return side_flames() + trim_relief(sun_band()) + trim_relief(moon_frieze())
 
 
 def flame_tip(body: Manifold) -> Manifold:
@@ -472,7 +611,7 @@ def _add_tip(wedges: list[Manifold], body: Manifold) -> list[Manifold]:
 
 
 SOYOMBO = TwistFidget("soyombo", soyombo_profile, JOINT, revolve_segments=SEGMENTS,
-                      extras=_extras, finish=_add_tip)
+                      extras=_extras, finish=_add_tip, solid=grooved_body)
 FIDGETS = {"soyombo": SOYOMBO}
 
 
