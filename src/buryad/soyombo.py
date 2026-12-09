@@ -6,7 +6,9 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
+from .grid import rects
 from .joints import ScrewSlideJoint
+from .ornaments import ORNAMENT1
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
 # tip, the moon's floor, a short stem (neck) carrying the sun clear of the moon, and the
@@ -40,6 +42,15 @@ TONGUE_ROOF = 2.0           # mm of drop per mm off the tongue's mid-plane: one 
 TIP_WEDGE = 0
 TIP_START = 20.0            # mm above the neck where the corbel leaves wedge 0
 TIP_SLOPE = 1.2             # corbel rise per mm across the hole (> 1: steeper than 45 deg)
+
+# Sun band: a Buryat meander (ornament #1, the bracelet1 band) wrapped around the sun in
+# raised relief, just above its equator: there the sphere faces up, so the relief's top
+# and its chamfered lower walls print without supports.
+SUN_BAND = ORNAMENT1        # '#' raised; rows top -> bottom
+SUN_BAND_N = 8              # periods around the sun
+SUN_BAND_LAT = 4.0          # deg, latitude of the band's lower edge (> 0: above the equator)
+SUN_BAND_H = 0.6            # mm, relief height
+SUN_BAND_RUN = 1.2          # lower-wall chamfer run / rise (> 1: flatter than 45 deg)
 
 
 HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, flame tip
@@ -270,6 +281,63 @@ def side_flames() -> Manifold:
     return t.refine_to_length(0.5).warp_batch(_twist)
 
 
+def _band_to_sun(v: np.ndarray) -> np.ndarray:
+    """Flat band frame -> sun sphere: x along the equator, y up the Mercator meridian
+    (both in mm at the equator), z off the surface. Mercator is conformal, so the
+    ornament's square cells stay square, shrinking by cos(latitude) toward the pole."""
+    theta = v[:, 0] / SUN_R
+    lat = 2 * np.arctan(np.exp(v[:, 1] / SUN_R)) - np.pi / 2
+    rho = SUN_R + v[:, 2]
+    return np.column_stack([rho * np.cos(lat) * np.cos(theta),
+                            rho * np.cos(lat) * np.sin(theta),
+                            SUN_C + rho * np.sin(lat)])
+
+
+def _mercator_y(lat_deg: float) -> float:
+    return SUN_R * float(np.log(np.tan(np.pi / 4 + np.radians(lat_deg) / 2)))
+
+
+def sun_band_cell() -> float:
+    """Ornament cell size at the equator, mm: SUN_BAND_N periods fill the circumference."""
+    return 2 * np.pi * SUN_R / (SUN_BAND_N * len(SUN_BAND[0]))
+
+
+def sun_band_lats() -> tuple[float, float]:
+    """(bottom, top) latitude of the band, deg."""
+    y1 = _mercator_y(SUN_BAND_LAT) + len(SUN_BAND) * sun_band_cell()
+    return SUN_BAND_LAT, float(np.degrees(2 * np.arctan(np.exp(y1 / SUN_R)) - np.pi / 2))
+
+
+def sun_band() -> Manifold:
+    """SUN_BAND ornament ('#' raised by SUN_BAND_H) wrapped around the sun above its equator.
+
+    Each '#' block is a box in the flat band frame, sunk 0.3 mm into the sphere. Its walls
+    along meridians and its upper wall are square to the surface (both face sideways or
+    up), but its lower wall faces down off a sphere above the equator, so it is chamfered
+    at SUN_BAND_RUN x its rise: printable without supports."""
+    c = sun_band_cell()
+    rows, cols = len(SUN_BAND), len(SUN_BAND[0])
+    y0 = _mercator_y(SUN_BAND_LAT)
+    top_lat = np.radians(sun_band_lats()[1])
+    sink, eps = 0.3, 0.02 * c        # eps: blocks overlap, so the union has no seams
+    foot = -0.05                     # chamfer from just under the sphere: its facets sag
+    inset = SUN_BAND_RUN * (SUN_BAND_H - foot) / np.cos(top_lat)  # flat y shrinks by cos(lat)
+    boxes = []
+    for p in range(SUN_BAND_N):
+        for k, h, j, n in rects(SUN_BAND):
+            xa, xb = (p * cols + j) * c - eps, (p * cols + j + n) * c + eps
+            ya, yb = y0 + (rows - k - h) * c - eps, y0 + (rows - k) * c + eps
+            base = [(x, y, z) for x in (xa, xb) for y in (ya, yb) for z in (-sink, foot)]
+            top = [(x, y, SUN_BAND_H) for x in (xa, xb) for y in (min(ya + inset, yb), yb)]
+            boxes.append(Manifold.hull_points(base + top))
+    band = Manifold.batch_boolean(boxes, OpType.Add)
+    return band.refine_to_length(0.4).warp_batch(_band_to_sun)
+
+
+def _extras() -> Manifold:
+    return side_flames() + sun_band()
+
+
 def flame_tip(body: Manifold) -> Manifold:
     """The main flame's point for wedge TIP_WEDGE: the body inside the hole (kept GAP clear
     of the other wedges) and inside that wedge's own slice of the hole, above a corbel that
@@ -302,7 +370,7 @@ def _add_tip(wedges: list[Manifold], body: Manifold) -> list[Manifold]:
 
 
 SOYOMBO = TwistFidget("soyombo", soyombo_profile, JOINT, revolve_segments=SEGMENTS,
-                      extras=side_flames, finish=_add_tip)
+                      extras=_extras, finish=_add_tip)
 FIDGETS = {"soyombo": SOYOMBO}
 
 

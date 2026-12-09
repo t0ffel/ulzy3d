@@ -34,7 +34,7 @@ def test_profile_overhang_max_45():
 def test_body_bbox():
     b = np.ravel(s.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
-    assert abs((b[3] - b[0]) - 2 * s.SUN_R) < 0.1
+    assert 2 * s.SUN_R - 0.1 < b[3] - b[0] <= 2 * (s.SUN_R + s.SUN_BAND_H) + 0.1  # + sun band
 
 
 def test_section_wall_survives_min_wall():
@@ -254,3 +254,27 @@ def test_three_tongues_peel_off_the_core_to_points():
     for k in range(1, 12):                        # tongues on 0, 4, 8 only; core elsewhere
         top = w[k].bounding_box()[5]
         assert top < s.HEIGHT - 3
+
+
+def test_sun_band_wraps_sun_above_equator():
+    band = s.sun_band()
+    assert len(band.decompose()) == 1                     # one closed ring of meander
+    v = band.to_mesh().vert_properties[:, :3]
+    d = np.linalg.norm(v - (0, 0, s.SUN_C), axis=1)
+    assert d.min() > s.SUN_R - 0.35 and d.max() < s.SUN_R + s.SUN_BAND_H + 0.01  # hugs the sun
+    lat = np.degrees(np.arcsin((v[:, 2] - s.SUN_C) / d))
+    lo, hi = s.sun_band_lats()
+    assert lat.min() > lo - 0.2 > 0 and lat.max() < hi + 0.2   # above the equator
+    assert s.NECK[1] - s.SUN_C > s.SUN_R * np.sin(np.radians(hi)) + 3  # clear of the flame
+    assert s.sun_band_cell() * np.cos(np.radians(hi)) >= MIN_XY_WALL  # strokes stay printable
+
+
+def test_sun_band_is_raised_meander():
+    body = s.body()
+    plain = s.SOYOMBO.__class__("plain", s.soyombo_profile, s.JOINT).body()
+    relief = body - plain
+    assert relief.volume() > 0.5 * s.sun_band().volume() * 0.6 / 0.9  # the part above the sun
+    lo, hi = s.sun_band_lats()
+    z = s.SUN_C + s.SUN_R * np.sin(np.radians((lo + hi) / 2))
+    sl = relief.slice(z)                                   # across the band: meander strokes
+    assert len(sl.decompose()) >= 2 * s.SUN_BAND_N         # broken up, not a plain ring
