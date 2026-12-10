@@ -8,7 +8,7 @@ Closing the bracelet brings the start piece's mouth to REACH past the end
 piece's left edge (closed()): the ring's hinge-line length is then
 LINKS * PITCH + span().
 
-Each clasp composes one or more joint primitives from `joints.py` and exposes
+Each clasp composes one or more joint primitives from `joints/` and exposes
 them via `clasp.joints()` so mechanical simulation runs automatically:
 
   BoxClasp    -- CantileverSnap + RampBarb (linear push-in snap box with relief)

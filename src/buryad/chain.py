@@ -6,7 +6,7 @@ links is one section (odd links mirrored left-right if mirror_odd); the grid
 cell size MODULE (and so link length and width) is derived so the closed
 bracelet fits WRIST with EASE to spare.
 
-Links are joined by `RevoluteHinge` instances, flush with the link faces and
+Links are joined by `GridHinge` instances, flush with the link faces and
 recessed into the links' end columns so adjacent motifs share one compact
 hinge-divider instead of two divider bars plus an external barrel.
 
@@ -24,7 +24,8 @@ from build123d import Compound, Pos, export_step
 from . import plate
 from .clasps import BoxClasp, Frame
 from .grid import rects
-from .joints import RevoluteHinge, box
+from .gridhinge import GridHinge
+from .joints import box
 
 
 class Chain:
@@ -52,7 +53,7 @@ class Chain:
         self.name = name
         self.LINKS = links
         self.MIRROR_ODD = mirror_odd
-        self.hinge = RevoluteHinge(
+        self.hinge = GridHinge(
             thickness=self.T,
             knuckle_r=self.KNUCKLE_R,
             edge_gap=self.EDGE_GAP,
@@ -256,7 +257,7 @@ class Chain:
     # ------------------------------------------------------------ joints
 
     def joints(self):
-        """Bound RevoluteHinge + clasp joints with built-in verification contracts."""
+        """Bound GridHinge + clasp joints with built-in verification contracts."""
         names = self.part_names()
         axes = self.hinge_axes()
         max_bend = max(self.hinge_turns()) + 5.0
