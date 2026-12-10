@@ -2,12 +2,10 @@
 from .bracelets import BRACELETS
 from .chain import Chain
 from .joints import (
-     DEFAULT_LIMITS,
     BoundJoint,
     CantileverSnap,
     DiamondDetent,
     Joint,
-    PrintLimits,
     RampBarb,
     RevoluteHinge,
     ScrewSlideJoint,
@@ -16,7 +14,9 @@ from .joints import (
     max_cantilever_deflection,
     verify_all,
 )
+from .limits import DEFAULT_LIMITS, PrintLimits
 from .piece import Piece
+from .printcheck import check_piece
 from .soyombo import FIDGETS, SOYOMBO, TwistFidget
 
 
@@ -44,6 +44,7 @@ __all__ = [
     "TwistFidget",
     "cantilever_strain",
     "catalogue",
+    "check_piece",
     "max_cantilever_deflection",
     "verify_all",
 ]

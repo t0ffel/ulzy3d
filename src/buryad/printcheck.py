@@ -1,6 +1,13 @@
-"""Printability without a printer: find the overhangs of a piece printed flat.
+"""Printability without a printer: what of a piece would need supports.
 
-Every face that looks down (outward normal below horizontal) and reaches above
+check_piece(piece) is the whole check, for any product in the catalogue: the problems of each
+part as it stands on the bed, against PrintLimits. It puts together three finders:
+
+  overhangs(shape)      -- B-rep shapes, for pieces that have an overhangs() method
+  mesh_overhangs(part)  -- meshes, for all other pieces: the worst slope, flat faces included
+  floating(part)        -- meshes, for every piece: layer islands that start in mid-air
+
+In a B-rep shape every face that looks down (outward normal below horizontal) and reaches above
 the first layer is classified:
 
   bridge     -- horizontal face held by walls on opposite sides; span = wall to wall
@@ -12,7 +19,12 @@ the first layer is classified:
                 span = steepest angle from vertical in degrees
   other      -- anything else looking down (spline, sphere, ...): always suspect
 
-A face is held at a point of its outline where the neighbouring face goes on
+A mesh only has slopes (90 deg = flat) and, in its layers,
+
+  floating   -- island with nothing of the layer below under it: always a problem;
+                span = its area in mm^2
+
+A B-rep face is held at a point of its outline where the neighbouring face goes on
 downward from there, i.e. a wall the printer has already built under it.
 """
 import math
@@ -21,20 +33,29 @@ from dataclasses import dataclass
 import numpy as np
 from build123d import GeomType, Vector
 
+from . import plate
+from .limits import DEFAULT_LIMITS, PrintLimits
+
 FLAT_NZ = 0.999   # |normal.Z| above this = horizontal face
 STEP = 0.25       # mm, sampling resolution for spans
+SLOPE_TOL = 0.01  # deg, rounding allowed on a slope right at the limit
+SLIVER = 1e-3     # mm^2, smaller triangles (boolean slivers) have meaningless normals
+SPECK = 0.05      # mm^2, smaller islands (less than a dab of the nozzle) are not printed at all
+HELD = 0.02       # fraction of an island on the layer below; with less it floats
 
 
 @dataclass
 class Overhang:
     kind: str
     z: float          # mm, lowest point of the face
-    span: float       # mm (degrees for slope)
-    face: object
+    span: float       # mm (degrees for slope, mm^2 for floating)
+    face: object = None                    # the B-rep face, if found on one
+    xy: tuple[float, float] | None = None  # mm, where, if found on a mesh
 
     def __str__(self):
-        unit = "deg" if self.kind == "slope" else "mm"
-        return f"{self.kind} at z={self.z:.2f}: {self.span:.2f} {unit}"
+        unit = {"slope": "deg", "floating": "mm^2"}.get(self.kind, "mm")
+        at = "" if self.xy is None else f"x={self.xy[0]:.1f} y={self.xy[1]:.1f} "
+        return f"{self.kind} at {at}z={self.z:.2f}: {self.span:.2f} {unit}"
 
 
 def _neighbours(piece, face):
@@ -113,7 +134,7 @@ def _min_nz(face):
                for u in np.linspace(0.05, 0.95, 7) for v in np.linspace(0.05, 0.95, 7))
 
 
-def overhangs(piece, layer=0.2):
+def overhangs(piece, layer=DEFAULT_LIMITS.layer):
     """All downward-looking faces of a flat-printed piece above its first layer
     (sliced at layer centres, so faces below 1.5 x layer never print as overhangs)."""
     found = []
@@ -150,3 +171,61 @@ def overhangs(piece, layer=0.2):
         elif _min_nz(f) < -0.1:
             found.append(Overhang("other", bb.min.Z, math.nan, f))
     return found
+
+
+# ------------------------------------------------------------------ meshes
+
+def mesh_overhangs(part, layer=DEFAULT_LIMITS.layer):
+    """The worst downward slope of a mesh above its first layer: one Overhang, or none.
+    Triangles do not tell a bridge from a shelf, so a flat underside is a slope of 90 deg."""
+    v, t = part
+    tri = v[t]                                                       # (m, 3 corners, xyz)
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    size = np.linalg.norm(n, axis=1)                                 # twice the area
+    nz = n[:, 2] / np.maximum(size, 1e-12)
+    seen = (size > 2 * SLIVER) & (tri[:, :, 2].max(1) > 1.5 * layer + 1e-6) & (nz < -1e-6)
+    if not seen.any():
+        return []
+    k = np.flatnonzero(seen)[nz[seen].argmin()]
+    x, y, _ = tri[k].mean(0)
+    return [Overhang("slope", float(tri[k, :, 2].min()), _from_vertical(nz[k]),
+                     xy=(float(x), float(y)))]
+
+
+def floating(part, layer=DEFAULT_LIMITS.layer):
+    """Every island of a mesh's layers that starts in mid-air. The bed is at z = 0."""
+    m = plate.to_manifold(part)
+    out, below = [], None
+    for z in np.arange(layer / 2, m.bounding_box()[5], layer):
+        here = m.slice(z)
+        if below is not None:
+            for i in here.decompose():
+                if i.area() > SPECK and (i ^ below).area() < HELD * i.area():
+                    x0, y0, x1, y1 = np.ravel(i.bounds())
+                    out.append(Overhang("floating", float(z), i.area(),
+                                        xy=(float(x0 + x1) / 2, float(y0 + y1) / 2)))
+        below = here
+    return out
+
+
+# ------------------------------------------------------------------ verdict
+
+def problems(found, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
+    """Those of the overhangs found that do not print without supports."""
+    allowed = {"bridge": limits.max_bridge, "pin": limits.max_bridge,
+               "cantilever": limits.max_cantilever, "hole": limits.max_hole_r,
+               "slope": limits.max_slope_deg + SLOPE_TOL}
+    return [str(o) for o in found
+            if not o.span <= allowed.get(o.kind, -1)]  # 'other' and 'floating' always fail
+
+
+def check_piece(piece, limits: PrintLimits = DEFAULT_LIMITS) -> dict[str, list[str]]:
+    """Problems by part name of any product (piece.Piece). Empty: prints without supports."""
+    parts = piece.parts()
+    if hasattr(piece, "overhangs"):
+        found = piece.overhangs(limits.layer)
+    else:
+        found = [mesh_overhangs(p, limits.layer) for p in parts]
+    bad = {name: problems(o + floating(p, limits.layer), limits)
+           for name, p, o in zip(piece.part_names(), parts, found, strict=True)}
+    return {name: b for name, b in bad.items() if b}

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from manifold3d import JoinType, Manifold, OpType
 from buryad import soyombo as s
-from printing import MIN_BED_CONTACT, MIN_XY_WALL
+from printing import LAYER, MAX_SLOPE_DEG, MIN_BED_CONTACT, MIN_XY_WALL
 from manifold3d import CrossSection
 
 
@@ -24,11 +24,11 @@ def test_profile_keeps_joint_zone():
     assert s.JOINT_R - s.HEAD_W / 2 - s.GAP >= s.tongue_sections()[:, 1].max()  # flame clear
 
 
-def test_profile_overhang_max_45():
+def test_profile_overhang_within_limit():
     p = s.profile()
     dr, dz = np.diff(p[:, 0]), np.diff(p[:, 1])
     outward = dr > 0                      # surface moving out while going up = overhang
-    assert np.all(dr[outward] <= dz[outward] + 1e-6)
+    assert np.all(dr[outward] <= dz[outward] * np.tan(np.radians(MAX_SLOPE_DEG)) + 1e-6)
 
 
 def test_body_bbox():
@@ -107,20 +107,6 @@ def test_fully_expanded_pose_is_collision_free(pose):
     for i in range(12):
         for j in range(i + 1, 12):
             assert (moved[i] ^ moved[j]).volume() < 1e-3, (pose, i, j)
-
-
-def test_wedge_prints_without_supports():
-    for k, m in enumerate(s.wedges()):        # tip, tongues and their seams differ by wedge
-        me = m.to_mesh()
-        v = np.asarray(me.vert_properties)[:, :3]
-        f = np.asarray(me.tri_verts)
-        a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-        n = np.cross(b - a, c - a)
-        area = np.linalg.norm(n, axis=1) / 2
-        nz = n[:, 2] / np.maximum(2 * area, 1e-12)
-        raised = np.minimum(np.minimum(a[:, 2], b[:, 2]), c[:, 2]) > 0.01  # not on the bed
-        real = area > 1e-3        # boolean slivers (~1e-6 mm^2) have meaningless normals
-        assert not np.any(raised & real & (nz < -np.cos(np.radians(45)))), k
 
 
 def test_wedge_captured_radially():
@@ -375,11 +361,11 @@ def _raise_dirs():
 
 
 def test_frieze_walls_print_on_the_overhanging_moon():
-    d, _, _ = _raise_dirs()                            # walls contain d: their normals are
-    assert np.all(-d[:, 2] > np.cos(np.radians(45)) + 0.01)   # never flatter than 45 deg down
+    d, _, _ = _raise_dirs()           # walls contain d, so they slope no more than it does
+    assert np.all(-d[:, 2] > np.cos(np.radians(MAX_SLOPE_DEG)) + 0.01)
 
 
-def _hanging(relief, layer=0.2):
+def _hanging(relief, layer=LAYER):
     """mm^2 of the moon's layers, relief on, further than a line's width (0.35 mm) outside the
     layer below: printed on air. The total and the worst layer's."""
     b = s.grooved_body(s.profile()) + s.trim_relief(relief)
@@ -447,26 +433,3 @@ def test_relief_stops_short_of_seams_without_slivers():
         assert (kept ^ near).volume() < 1e-3
         assert min(p.volume() for p in kept.decompose()) >= s.RELIEF_MIN
         assert kept.volume() > 0.6 * relief.volume()      # the ornament still reads
-
-
-def _floating(m, layer=0.2, speck=0.05):
-    """(z, mm^2, r) of every island of m's layers that starts in mid-air: nothing of the layer
-    below under it. Specks smaller than a dab of the nozzle are not printed at all."""
-    out, below = [], None
-    for z in np.arange(layer / 2, m.bounding_box()[5], layer):
-        here = m.slice(z)
-        if below is not None:
-            for i in here.decompose():
-                if i.area() > speck and (i ^ below).area() < 0.02 * i.area():
-                    x0, y0, x1, y1 = np.ravel(i.bounds())
-                    out.append((round(z, 2), round(i.area(), 3),
-                                round(float(np.hypot(x0 + x1, y0 + y1)) / 2, 1)))
-        below = here
-    return out
-
-
-def test_no_part_of_a_wedge_starts_in_mid_air():
-    for k, m in enumerate(s.wedges()):
-        assert not _floating(m), k
-    bare = s.JOINT.build_wedges(s.grooved_body(s.profile()))[1]
-    assert _floating(bare)                    # control: dovetails cut off by the sun's underside
