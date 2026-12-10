@@ -453,3 +453,26 @@ def test_relief_stops_short_of_seams_without_slivers():
         assert (kept ^ near).volume() < 1e-3
         assert min(p.volume() for p in kept.decompose()) >= s.RELIEF_MIN
         assert kept.volume() > 0.6 * relief.volume()      # the ornament still reads
+
+
+def _floating(m, layer=0.2, speck=0.05):
+    """(z, mm^2, r) of every island of m's layers that starts in mid-air: nothing of the layer
+    below under it. Specks smaller than a dab of the nozzle are not printed at all."""
+    out, below = [], None
+    for z in np.arange(layer / 2, m.bounding_box()[5], layer):
+        here = m.slice(z)
+        if below is not None:
+            for i in here.decompose():
+                if i.area() > speck and (i ^ below).area() < 0.02 * i.area():
+                    x0, y0, x1, y1 = np.ravel(i.bounds())
+                    out.append((round(z, 2), round(i.area(), 3),
+                                round(float(np.hypot(x0 + x1, y0 + y1)) / 2, 1)))
+        below = here
+    return out
+
+
+def test_no_part_of_a_wedge_starts_in_mid_air():
+    for k, m in enumerate(s.SOYOMBO.wedges()):
+        assert not _floating(m), k
+    bare = s.JOINT.build_wedges(grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
+    assert _floating(bare)                    # control: dovetails cut off by the sun's underside
