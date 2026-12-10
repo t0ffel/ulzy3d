@@ -58,11 +58,9 @@ def test_no_support_in_gcode(report):
     assert report.support_mm == 0
 
 
-def test_slicer_wants_no_support(request, model, slicer):
-    """Told to support critical regions, the slicer finds none."""
-    if model.stem == "soyombo":
-        request.applymarker(pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-            "known: the slicer wants support under the Soyombo's wedges, up to z ~ 11 mm")))
+def test_slicer_wants_no_support(model, slicer):
+    """Told to support critical regions, the slicer finds none: what it would otherwise warn
+    about as "floating regions"."""
     r = slice_and_check(model, model.parent / "probe", slicer, SUPPORT_PROBE)
     assert r.support_mm == 0, (f"{r.support_mm:.0f} mm of support, "
                                f"z {r.support_layers[0]:.1f}..{r.support_layers[-1]:.1f}")
