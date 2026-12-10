@@ -83,6 +83,8 @@ bound joints from `.joints()` gets full mechanical simulation tests automaticall
 Clasps: bracelet1 snap box, bracelet2 T-bar toggle, bracelet3 fold-over latch. Pick one
 with `Chain(section, clasp=ToggleClasp)`; the links resize so the closed ring still fits
 the wrist. New clasp: subclass `Clasp` (start/end pieces, `reach`, `length`, `joints`).
+`reach` and `length` are classmethods (class constants only): the chain is sized from them,
+then the clasp is built from the resulting `Frame` (width, hinge, ornament).
 
 - **Toggle**: push the T-bar up into the ring's pocket from the wrist side (window faces
   out). To open, slacken the bracelet and push the bar down through the window.
