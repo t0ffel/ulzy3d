@@ -11,10 +11,12 @@ from ulzy3d.chain import Chain
 from ulzy3d.fidget import TwistFidget
 from ulzy3d.gridhinge import GridHinge
 from ulzy3d.joints import (
+    BayonetSocket,
     CantileverSnap,
     DiamondDetent,
     RampBarb,
     RevoluteHinge,
+    PlanetaryGears,
     RollerBearing,
     ScrewSlideJoint,
     TBarJoint,
@@ -472,3 +474,109 @@ def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
     fat = [k.scale((1.1, 1.1, 1.0)) for k in rollers]
     assert any("mm <" in e for e in base.check_mechanics(inner, outer, fat))
     assert base.check_mechanics(inner, outer, rollers[1:]) == ["expected 18 rollers, got 17"]
+
+
+# ======================================= Negative Controls: PlanetaryGears
+
+
+def test_planetary_gears_invariants_catch_bad_parameters():
+    base = PlanetaryGears()
+    assert not base.check_invariants()
+    for change, message in [(dict(n_planets=5), "evenly"),
+                            (dict(planet_teeth=10), "tooth would meet tooth"),
+                            (dict(gap=0.22), "across the flanks"),
+                            (dict(n_planets=8), "apart"),
+                            (dict(wall=1.0), "wall 1.00"),
+                            (dict(bore=6.0), "planet body"),
+                            (dict(wall=8.0), "no room"),
+                            (dict(helix_deg=50.0), "overhang"),
+                            (dict(tooth=1.2), "tips"),
+                            (dict(helix_deg=5.0), "too little to lock")]:
+        assert any(message in e for e in replace(base, **change).check_invariants()), message
+
+
+@pytest.mark.slow
+def test_planetary_gears_mechanics_catch_loose_jammed_and_fused_gears():
+    base = PlanetaryGears()
+    hub, ring, planets = base.build()
+    base.verify(hub, ring, planets)
+
+    # something on the ring reaches over the planets: free as printed, not when turned
+    post = (Manifold.cylinder(1.0, 0.5).translate((base.orbit_r, 0, base.height - 1.0))
+            .rotate((0, 0, 180 / base.n_planets)))
+    assert any("ring jams" in e for e in base.check_mechanics(hub, ring + post, planets))
+
+    # a planet put in half a tooth off
+    off = (planets[0].translate((-base.orbit_r, 0, 0)).rotate((0, 0, 180 / base.planet_teeth))
+           .translate((base.orbit_r, 0, 0)))
+    errs = base.check_mechanics(hub, ring, [off, *planets[1:]])
+    assert any("planet 0 to hub" in e for e in errs) and any("gears jam" in e for e in errs)
+
+    assert base.check_mechanics(hub, ring, planets[1:]) == ["expected 6 planets, got 5"]
+
+
+@pytest.mark.slow
+def test_planetary_gears_mechanics_catch_straight_teeth():
+    """Nothing holds them along the axis."""
+    straight = replace(PlanetaryGears(), helix_deg=0.0, foot=0.01)
+    errs = straight.check_mechanics(*straight.build())
+    for way in ("up", "down"):
+        assert f"hub falls out {way}" in errs and f"planets fall out {way}" in errs
+
+
+# ======================================== Negative Controls: BayonetSocket
+
+
+def test_bayonet_socket_invariants_catch_bad_parameters():
+    base = BayonetSocket()
+    assert not base.check_invariants()
+    for change, message in [(dict(fit=0.0), "no clearance"),
+                            (dict(wall=3.5), "hoop behind the lugs"),
+                            (dict(collar=1.0), "collar 1.00"),
+                            (dict(rim=8.6), "flange"),
+                            (dict(floor=0.4), "floor"),
+                            (dict(lug_top=6.0), "ledge"),
+                            (dict(height=5.0), "does not hold it"),
+                            (dict(lug=0.25), "do not catch"),
+                            (dict(slot_deg=29.0), "no wider"),
+                            (dict(turn=30.0), "reach into their slots"),
+                            (dict(n_lugs=5), "next slot"),
+                            (dict(bump_at=29.0), "bumps must lie"),
+                            (dict(bite=0.0), "no click"),
+                            (dict(bite=0.5), "strains")]:
+        assert any(message in e for e in replace(base, **change).check_invariants()), message
+
+
+@pytest.mark.slow
+def test_bayonet_socket_mechanics_catch_what_does_not_close_or_hold():
+    base = BayonetSocket()
+    ball, hoop, cap = Manifold.sphere(base.ball_r, 96), base.hoop(), base.cap()
+    base.verify(ball, hoop, cap)
+
+    def errors(ball=ball, hoop=hoop, cap=cap):
+        return " / ".join(base.check_mechanics(ball, hoop, cap))
+
+    assert "does not click" in errors(hoop=hoop - base.bumps())
+    late = replace(base, bump_at=33.0)
+    assert "bumps press on the closed cap" in late.check_mechanics(ball, late.hoop(), late.cap())
+
+    # no lugs: nothing holds the cap, and with it the ball
+    tube = Manifold.cylinder(20, 30) - Manifold.cylinder(20, base.collar_r + 0.01, -1, 160)
+    lugless = cap - (tube ^ Manifold.cylinder(base.rim, 30))
+    assert "closed cap lifts off" in errors(cap=lugless)
+    assert "closed cap turns on" in errors(cap=lugless)
+
+    # a hoop without slots; a post in a channel
+    slots = Manifold.cylinder(base.rim, base.channel_r + 0.1) - Manifold.cylinder(
+        base.rim, base.collar_r + base.fit, -1, 160)
+    slotless = hoop + (slots ^ Manifold.cube((99, 99, 1.5), True).translate((0, 0, base.rim - 0.75)))
+    assert "cap does not go in" in errors(hoop=slotless)
+    post = Manifold.cylinder(3, 0.4).translate((base.collar_r + 0.6, 0, base.floor)).rotate((0, 0, -40))
+    assert "cap jams" in errors(hoop=hoop + post)
+
+    # balls too big, too small, and not round
+    assert "ball comes within" in errors(ball=ball.scale((1.01,) * 3))
+    small = errors(ball=ball.scale((0.94,) * 3))
+    assert "out of the front" in small and "out of the back" in small
+    wart = ball + Manifold.sphere(2.5, 24).translate((base.ball_r, 0, 0)).rotate((0, 0, 38))
+    assert "ball does not go in" in errors(ball=wart)

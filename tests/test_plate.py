@@ -49,6 +49,13 @@ def test_from_manifold():
     assert plate.volume((v, t)) == pytest.approx(6)
 
 
+def test_centre_of_mass():
+    big, small = Manifold.cube((2, 2, 2)), Manifold.cube((1, 1, 1)).translate((4, 0, 0))
+    assert plate.centre_of_mass(plate.from_manifold(big)) == pytest.approx([1, 1, 1])
+    both = plate.from_manifold(big + small)
+    assert plate.centre_of_mass(both) == pytest.approx([12.5 / 9, 8.5 / 9, 8.5 / 9])
+
+
 def test_check_closed_rejects_an_open_mesh():
     v, t = tetra()
     with pytest.raises(ValueError, match="open"):

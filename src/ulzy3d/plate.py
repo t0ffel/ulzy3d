@@ -9,9 +9,10 @@ from_shape (build123d) and from_manifold (manifold3d) turn models into meshes.
 
 Each model becomes ONE 3MF object with its parts as separate shells, so its
 print-in-place parts (hinges, clasp, wedges) keep their relative positions and
-clearances. Models are placed side by side along y, GAP apart, and the group is
-centred on the plate with its bottom at z = 0; the whole group is turned 90 deg
-(or 45 deg) if that is what it takes to fit.
+clearances. Only a model whose parts are loose, to be put together by hand,
+becomes one object per part. Models are placed side by side along y, GAP apart,
+and the group is centred on the plate with its bottom at z = 0; the whole group
+is turned 90 deg (or 45 deg) if that is what it takes to fit.
 """
 import zipfile
 from pathlib import Path
@@ -93,6 +94,13 @@ def volume(part):
     v, t = part
     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
     return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6)
+
+
+def centre_of_mass(part):
+    v, t = part
+    a, b, c = v[t].transpose(1, 0, 2)
+    w = np.einsum("ij,ij->i", a, np.cross(b, c))
+    return ((a + b + c) / 4 * w[:, None]).sum(0) / w.sum()
 
 
 # ------------------------------------------------------------------ layout
@@ -208,11 +216,18 @@ def write_3mf(models, path, title="ulzy3d"):
         z.writestr("3D/3dmodel.model", xml)
 
 
-def export_3mf(models, path, gap=GAP):
+def export_3mf(models, path, gap=GAP, loose=None):
     """Lay {name: model} out on the plate and write it to a 3MF at path.
 
+    loose: {name: part names} of the models to write as one object per part, 'NAME PART'.
     Returns {name: placed model}.
     """
     placed = dict(zip(models, place_on_bed(side_by_side(list(models.values()), gap))))
-    write_3mf(placed, path)
+    objects = {}
+    for name, model in placed.items():
+        if name in (loose or {}):
+            objects |= {f"{name} {p}": [part] for p, part in zip(loose[name], model, strict=True)}
+        else:
+            objects[name] = model
+    write_3mf(objects, path)
     return placed

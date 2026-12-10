@@ -14,7 +14,8 @@ if TYPE_CHECKING:
 
 
 class Piece(Protocol):
-    """A printable product made of parts that print together, in place.
+    """A printable product made of parts that print together: in place or, if `loose`,
+    side by side.
 
     part_names() and parts() go through the parts in the same order.
 
@@ -25,6 +26,12 @@ class Piece(Protocol):
                             which knows bridges, pins and holes. Without it
                             printcheck.check_piece judges the meshes, more strictly: every
                             face is a slope there, so no flat bridges.
+
+    Optional, for pieces to be put together by hand:
+
+      loose = True       -- parts() lie apart on the bed. On the plate each is an object of its
+                            own, to give it its own colour or move it to another plate.
+      assembled_parts()  -- the same parts where they belong once put together, for pictures.
     """
     name: str
 

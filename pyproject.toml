@@ -8,6 +8,7 @@ dependencies = [
     "manifold3d>=4.0.0",
     "numpy>=2.0",
     "pillow>=13.0.0",
+    "scipy>=1.17",
 ]
 
 [project.scripts]

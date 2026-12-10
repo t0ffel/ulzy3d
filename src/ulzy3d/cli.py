@@ -38,11 +38,13 @@ def cmd_plate(args):
     pieces = _pieces(args.names)
     stem = "+".join(args.names)
     out = args.out or Path("build") / stem / f"{stem}.3mf"
-    placed = export_3mf({p.name: p.parts() for p in pieces}, out)
+    loose = {p.name: p.part_names() for p in pieces if getattr(p, "loose", False)}
+    placed = export_3mf({p.name: p.parts() for p in pieces}, out, loose=loose)
     for name, model in placed.items():
         x, y, z = size(model)
         print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm, {len(model)} part(s)")
-    print(f"{out}: {len(placed)} object(s), centred on P2S plate")
+    objects = sum(len(loose.get(name, [name])) for name in placed)
+    print(f"{out}: {objects} object(s), centred on P2S plate")
 
 
 def cmd_export(args):
@@ -64,7 +66,7 @@ def cmd_render(args):
 
     for piece in _pieces(args.names):
         out = Path(args.dir or Path("build") / piece.name) / f"{piece.name}.png"
-        write_png(piece.parts(), out)
+        write_png(getattr(piece, "assembled_parts", piece.parts)(), out)     # see piece.Piece
         print(out)
 
 

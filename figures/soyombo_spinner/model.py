@@ -11,9 +11,10 @@ the horns, and a small flame within the flame, with a lick up each tongue.
 from functools import cached_property
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold, OpType
+from manifold3d import CrossSection, Manifold, OpType
 
-from ulzy3d import plate
+from ulzy3d import emblem, plate
+from ulzy3d.emblem import BULB, disc, moon_circles, slab
 from ulzy3d.fidget import spline
 from ulzy3d.joints import RollerBearing
 from ulzy3d.pattern import PathBuilder, Stroke
@@ -23,22 +24,9 @@ BEARING = RollerBearing()
 R = BEARING.outer_r     # mm, the emblem's sun disc: all proportions follow from it
 FLAT = 6.0              # mm, thickness of flame and moon: lower than the bearing
 BEVEL = 0.6             # mm, along their front edges; also the radius of their points
-BEVEL_STEP = 0.1        # mm, the bevel is cut in steps this high: half a layer, so none shows
-SEGMENTS = 160
 
-# Moon as on the flag of Buryatia: two equal circles half a sun radius apart, a clear gap under
-# the sun, horns ending just below the sun's centre. (centre y, radius)
-MOON_OUT = (-R / 3, R * 4 / 3)
-MOON_IN = (R / 6, R * 4 / 3)
+MOON_OUT, MOON_IN = moon_circles(R)     # (centre y, radius)
 
-# Flame as in the Mongolian state emblem: a round bulb, drop-shaped notches, wavy tongues, the
-# middle one an S. Units: the bulb's radius is 62, its centre the origin.
-BULB = 62.0
-SIDE = [(-62, 0), (-59, 18), (-47, 37), (-49, 54), (-39, 74)]       # bulb -> left tip
-NOTCH_L = [(-39, 74), (-37, 58), (-28, 38), (-35, 19), (-36, 8), (-25, -1), (-14, 8), (-14, 20),
-           (-21, 45), (-10, 84), (-12, 113), (-2, 135)]             # left tip -> middle tip
-NOTCH_R = [(-2, 135), (-1, 119), (12, 97), (24, 53), (14, 20), (14, 8), (25, -1), (36, 8),
-           (35, 19), (28, 38), (37, 58), (39, 74)]                  # middle tip -> right tip
 FLAME_SCALE = 0.2035    # mm per unit: the flame balances the moon about the sun
 FLAME_GAP = 1.5         # mm, bulb to outer race
 
@@ -72,31 +60,12 @@ LOBE_CURL = (1.4, 0.6)  # mm, radius of the curls where they start, at their tip
 LOBE_W = 0.7            # mm, width of their groove
 
 
-def _disc(y: float, r: float) -> CrossSection:
-    return CrossSection.circle(r, SEGMENTS).translate((0, y))
-
-
 def moon_section() -> CrossSection:
-    return _disc(*MOON_OUT) - _disc(*MOON_IN)
+    return disc(*MOON_OUT) - disc(*MOON_IN)
 
 
 def flame_section() -> CrossSection:
-    """Splines between the tongues' points, the bulb an arc."""
-    right = [(-x, y) for x, y in SIDE[::-1]]
-    a = np.radians(np.linspace(0, -180, 49))[:-1]
-    outline = np.vstack([*(spline(p, 16)[:-1] for p in (SIDE, NOTCH_L, NOTCH_R, right)),
-                         BULB * np.column_stack([np.cos(a), np.sin(a)])])
-    centre = (0, R + FLAME_GAP + BULB * FLAME_SCALE)
-    return CrossSection([outline[::-1] * FLAME_SCALE + centre])
-
-
-def slab(section: CrossSection) -> Manifold:
-    """The section FLAT mm thick, its upper edges bevelled, its points rounded."""
-    core = section.offset(-BEVEL, JoinType.Round, 2, 48).simplify(0.01)
-    insets = np.arange(0, BEVEL - 1e-9, BEVEL_STEP)
-    return Manifold.batch_boolean(
-        [core.offset(float(BEVEL - t), JoinType.Round, 2, 48).extrude(float(FLAT - BEVEL + t + BEVEL_STEP))
-         for t in insets], OpType.Add)
+    return emblem.flame_section(FLAME_SCALE, R + FLAME_GAP + BULB * FLAME_SCALE)
 
 
 def _mirrored(section: CrossSection) -> CrossSection:
@@ -195,7 +164,7 @@ def webs() -> Manifold:
     bulb = BULB * FLAME_SCALE
     flame, flame_curls = _cloud(FLAME_CLOUD, R + FLAME_GAP + bulb, -bulb)
     moon, moon_curls = _cloud(MOON_CLOUD, -MOON_IN[0], MOON_IN[1])
-    web = flame + moon.mirror((0, 1)) - _disc(0, R - BITE)
+    web = flame + moon.mirror((0, 1)) - disc(0, R - BITE)
     return engrave(web.extrude(WEB_H), flame_curls + moon_curls.mirror((0, 1)), WEB_H)
 
 
@@ -207,8 +176,8 @@ class SoyomboSpinner:
     @cached_property
     def _solids(self) -> dict[str, Manifold]:
         inner, outer, rollers = self.bearing.build()
-        flame = engrave(slab(flame_section()) - eyelet(), flame_ornament(), FLAT)
-        moon = engrave(slab(moon_section()), moon_scroll(), FLAT)
+        flame = engrave(slab(flame_section(), FLAT, BEVEL) - eyelet(), flame_ornament(), FLAT)
+        moon = engrave(slab(moon_section(), FLAT, BEVEL), moon_scroll(), FLAT)
         body = outer + flame + moon + webs()
         return {"body": body, "inner": inner, **{f"roller{k}": r for k, r in enumerate(rollers)}}
 

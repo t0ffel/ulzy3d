@@ -1,21 +1,17 @@
 """The Soyombo spinner. Its bearing and printability are checked in checks/."""
 import numpy as np
 import pytest
+from manifold3d import JoinType
 
 from figures.soyombo_spinner import model as f
+from ulzy3d import plate
+from ulzy3d.emblem import SIDE_TIP
 from ulzy3d.limits import DEFAULT_LIMITS
-
-
-def centre_of_mass(part):
-    v, t = part
-    a, b, c = v[t].transpose(1, 0, 2)
-    w = np.einsum("ij,ij->i", a, np.cross(b, c))
-    return ((a + b + c) / 4 * w[:, None]).sum(0) / w.sum()
 
 
 def test_spins_balanced_about_the_sun():
     body = f.PIECE.parts()[f.PIECE.part_names().index("body")]
-    assert np.hypot(*centre_of_mass(body)[:2]) < 0.3
+    assert np.hypot(*plate.centre_of_mass(body)[:2]) < 0.3
 
 
 def test_names_match_the_solids():
@@ -46,7 +42,7 @@ def test_flame_has_three_tongues_the_middle_one_tallest():
 
     def tongues(y):
         return flame ^ f.CrossSection.square((100, 0.1)).translate((-50, y))
-    side_tip = y0 + (f.BULB + 74) * f.FLAME_SCALE
+    side_tip = y0 + (f.BULB + SIDE_TIP) * f.FLAME_SCALE
     assert len(tongues(side_tip - 2).decompose()) == 3
     assert len(tongues(side_tip + 1).decompose()) == 1
 
@@ -57,7 +53,7 @@ def test_hangs_upright_by_a_hole_in_the_flame():
     assert x0 == pytest.approx(-x1) and y0 > f.R          # over the sun, the centre of mass
     cord = f.Manifold.cylinder(20, 1.0).translate((0, y0 + f.EYE_R, -5))
     assert all((cord ^ m).volume() < 1e-6 for m in f.PIECE.solids().values())
-    around = hole.offset(f.EYE_EDGE + DEFAULT_LIMITS.min_xy_wall, f.JoinType.Round)
+    around = hole.offset(f.EYE_EDGE + DEFAULT_LIMITS.min_xy_wall, JoinType.Round)
     flame = f.flame_section().offset(-f.BEVEL)
     assert (around - flame).area() < 1e-6                 # a full wall all round, bevels aside
     assert (around ^ f.flame_ornament()).area() < 1e-6
@@ -78,8 +74,8 @@ def test_engraving_leaves_no_slivers(section, ornament):
     """Whatever stands between the grooves is wide enough to print, but for the tips of the
     wedges where two grooves part."""
     front = section().offset(-f.BEVEL) - ornament()
-    printed = front.offset(-BEAD / 2, f.JoinType.Round).offset(BEAD / 2 + 0.01, f.JoinType.Round)
-    near = ornament().offset(2 * BEAD, f.JoinType.Round)        # not the horns' own points
+    printed = front.offset(-BEAD / 2, JoinType.Round).offset(BEAD / 2 + 0.01, JoinType.Round)
+    near = ornament().offset(2 * BEAD, JoinType.Round)        # not the horns' own points
     assert max((c.area() for c in ((front - printed) ^ near).decompose()), default=0) < 0.15
 
 

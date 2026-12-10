@@ -28,6 +28,17 @@ from ulzy3d.chain import Chain
 from ulzy3d.ornaments import ORNAMENT1_SECTION
 PIECE = Chain(ORNAMENT1_SECTION, name="band")
 """,
+    "kit": """
+from types import SimpleNamespace
+from manifold3d import Manifold
+from ulzy3d import plate
+PIECE = SimpleNamespace(
+    name="kit", loose=True, part_names=lambda: ["box", "lid"], summary=lambda: "kit: two cubes",
+    parts=lambda: [plate.from_manifold(Manifold.cube((5, 5, 5)).translate((x, 0, 0)))
+                   for x in (0, 9)],
+    assembled_parts=lambda: [plate.from_manifold(Manifold.cube((5, 5, 5)).translate((0, 0, z)))
+                             for z in (0, 5)])
+""",
     "broken": "raise RuntimeError('loaded')",
     "misnamed": "from types import SimpleNamespace\nPIECE = SimpleNamespace(name='other')",
 }
@@ -64,7 +75,7 @@ def objects(path):
 # ------------------------------------------------------------------ finding and loading
 
 def test_a_folder_with_a_model_is_a_figure(toys):
-    assert figures.names() == ["band", "bead", "broken", "misnamed"]
+    assert figures.names() == ["band", "bead", "broken", "kit", "misnamed"]
     assert figures.sketches() == ["draft"]
 
 
@@ -96,6 +107,15 @@ def test_plate_goes_to_the_figures_own_folder(toys):
     assert objects("build/bead/bead.3mf")[0] == ["bead"]
 
 
+def test_plate_has_an_object_for_each_loose_part(toys, capsys):
+    cli.main(["plate", "kit", "bead"])
+    names, v = objects("build/kit+bead/kit+bead.3mf")
+    assert names == ["kit box", "kit lid", "bead"]
+    assert "3 object(s)" in capsys.readouterr().out
+    box, lid = v[:8], v[8:16]
+    assert lid.min(0) - box.min(0) == pytest.approx([9, 0, 0])      # where the kit has them
+
+
 @pytest.mark.slow
 def test_plate_takes_several_in_the_order_named(toys):
     cli.main(["plate", "bead", "band"])
@@ -115,6 +135,14 @@ def test_export_goes_to_each_figures_own_folder(toys, capsys):
     stl = read_stl(Path("build/bead/bead.stl"))
     plate.check_closed(stl)
     assert bodies(stl) == 6
+
+
+def test_render_shows_loose_parts_put_together(toys, monkeypatch):
+    drawn = []
+    monkeypatch.setattr("ulzy3d.render.write_png", lambda model, path: drawn.append(model))
+    cli.main(["render", "kit", "bead"])
+    assert plate.size(drawn[0]) == pytest.approx((5, 5, 10))        # the lid on the box
+    assert len(drawn[1]) == 6
 
 
 def test_render_goes_to_the_figures_own_folder(toys):
