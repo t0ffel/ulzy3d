@@ -2,7 +2,7 @@ RUN := uv run ulzy3d
 BUILD := build
 SRC := $(wildcard src/ulzy3d/*.py src/ulzy3d/*/*.py)
 
-.PHONY: all plate soyombo mixed export list test test-slicer clean
+.PHONY: all plate soyombo mixed export list test test-fast test-slicer clean
 
 all: plate
 
@@ -35,9 +35,13 @@ list:
 	$(RUN) list
 
 ## make test JOBS=4 -> fewer parallel workers; JOBS=0 -> one process
-JOBS ?= 8
+JOBS ?= 6
 test:
 	uv run pytest -n $(JOBS)
+
+## Without the tests marked slow (heavy geometry): a quick check while editing
+test-fast:
+	uv run pytest -n $(JOBS) -m "not slow"
 
 ## Slice the plates with headless OrcaSlicer / Bambu Studio and check the G-code
 test-slicer:

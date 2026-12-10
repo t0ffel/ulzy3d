@@ -242,8 +242,12 @@ class Chain:
     def _pieces(self):
         axes = self.hinge_axes()
         pieces = [self.clasp.start(-2 * self.D)]
-        pieces += [self.link(axes[i], mirror=self.MIRROR_ODD and i % 2 == 1)
-                   for i in range(self.LINKS)]
+        # all links of one orientation are equal: build the first, place copies of it
+        firsts = [self.link(x, mirror=i == 1)
+                  for i, x in enumerate(axes[:2 if self.MIRROR_ODD else 1])]
+        for i in range(self.LINKS):
+            k = i % len(firsts)
+            pieces.append(Pos(axes[i] - axes[k], 0, 0) * firsts[k])
         pieces.append(self.clasp.end(self.clasp_end_x()))
         return tuple(pieces)
 

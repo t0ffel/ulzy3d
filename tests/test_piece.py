@@ -32,6 +32,7 @@ def dummy(monkeypatch):
 
 # ------------------------------------------------------------------ the interface
 
+@pytest.mark.slow
 def test_parts_are_closed_and_named(assembly):
     parts, names = assembly.parts(), assembly.part_names()
     assert len(parts) == len(names) == len(set(names)) > 1
@@ -59,6 +60,7 @@ def test_plate_takes_a_new_fidget_in_the_order_named(dummy, tmp_path):
     assert re.findall(r'<object id="\d+" name="([^"]+)"', xml) == ["dummy", "bracelet1"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ["soyombo", "dummy"])
 def test_export_fidget_writes_closed_stl_and_skips_step(name, dummy, tmp_path, capsys):
     cli.main(["export", name, "--dir", str(tmp_path)])
@@ -70,6 +72,7 @@ def test_export_fidget_writes_closed_stl_and_skips_step(name, dummy, tmp_path, c
     assert plate.volume(stl) == pytest.approx(sum(w.volume() for w in wedges), rel=1e-5)
 
 
+@pytest.mark.slow
 def test_default_is_all_bracelets_not_fidgets(dummy, tmp_path, capsys):
     cli.main(["export", "--dir", str(tmp_path)])
     assert {p.name for p in tmp_path.iterdir()} == {f"{n}.{e}" for n in BRACELETS

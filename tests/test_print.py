@@ -17,6 +17,7 @@ from printing import LAYER
 B1 = BRACELETS["bracelet1"]
 
 
+@pytest.mark.slow
 def test_prints_without_supports(assembly):
     assert not check_piece(assembly)
 
@@ -111,6 +112,7 @@ def test_flags_island_that_starts_in_mid_air():
     assert floating(cone(0, z=1.0), LAYER)                # a whole part off the bed
 
 
+@pytest.mark.slow
 def test_flags_dovetails_cut_off_by_the_suns_underside():
     bare = s.JOINT.build_wedges(                          # without dovetail_ramps
         grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
@@ -138,6 +140,7 @@ def test_new_fidget_is_checked_with_no_code_of_its_own():
     assert all("slope" in p[0] for p in bad.values())
 
 
+@pytest.mark.slow
 def test_limits_decide():
     tight = replace(DEFAULT_LIMITS, max_bridge=1.0)
     assert any("bridge" in p for p in check_piece(B1, tight)["box"])
