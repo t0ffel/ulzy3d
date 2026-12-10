@@ -4,6 +4,8 @@ All curved motif centerlines/outlines are constructed from G1-continuous chains 
 circular arcs, biarcs, and Hermite splines:
   - ever_ugalz   (эвэр угалз): single or mirror-paired tapering argali horn scroll
   - uulen_khee   (үүлэн хээ): seamless periodic cloud band with tangential volute curls
+  - uulen_scroll: the cloud band in its simplest form, one curl per half period, which can
+                  be centred between (leaning) seams
   - ulzy         (Buryat үлзы, Khalkha өлзий): authentic 10-crossing unicursal
                   endless knot (Shrivatsa), with optional over/under interlace gaps
   - lotus_petal  (бадма): ogee-tipped lotus petal (filled relief, double-rimmed, or openwork)
@@ -189,6 +191,44 @@ def uulen_khee(
             Stroke(tr, width=(0.9 * w, 0.5 * w)),
         ]
     )
+
+
+def uulen_scroll_paths(
+    period: float, amplitude: float, curl_r: tuple[float, float], lean: float = 0.0
+) -> list[StrokePath]:
+    """G1-continuous paths for one period of a bolder, simpler үүлэн хээ: a low wave with a
+    single curl under each crest and one over each trough, for reliefs cut up by seams.
+
+    The curls' first-turn centres lie on the lines u = (1/4 + k/2) * period + lean * v, so on
+    a band cut by seams u = k/2 * period + lean * v each curl sits midway between two of them.
+    The wave runs from trough to trough, horizontal at both ends: repetition gives an unbroken
+    G1 ribbon. curl_r: the curls' radius where they leave the wave and at their tips.
+    """
+    L, A = float(period), float(amplitude)
+    r0, r1 = curl_r
+    rise = lean * (A - r0)                       # centres are r0 below a crest, above a trough
+    crest, trough = 0.25 * L + rise, 0.75 * L - rise
+    wave = (
+        PathBuilder((trough - L, -A), heading=0.0)
+        .biarc_to((crest, A), end_heading=0.0)
+        .biarc_to((trough, -A), end_heading=0.0)
+        .build(closed=False)
+    )
+    curls = [
+        PathBuilder((u, v), heading=0.0)
+        .spiral_turn(turn * 1.4 * np.pi, r_start=r0, r_end=r1, steps=8)
+        .build(closed=False)
+        for u, v, turn in ((crest, A, -1), (trough, -A, 1))
+    ]
+    return [wave, *curls]
+
+
+def uulen_scroll(
+    period: float, amplitude: float, curl_r: tuple[float, float], width: float, lean: float = 0.0
+) -> Pattern2D:
+    """One period of uulen_scroll_paths in strokes of one width, ready for FriezeGroup('p1')."""
+    return Union2D([Stroke(p, width=width)
+                    for p in uulen_scroll_paths(period, amplitude, curl_r, lean)])
 
 
 # ---------------------------------------------------------------------------

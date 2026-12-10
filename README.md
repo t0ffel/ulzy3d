@@ -20,7 +20,8 @@ STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidget i
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
 `ulzy3d plate soyombo` writes the twist fidget: prints upright as exported, no supports.
-An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.5 mm.
+An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.8 mm, with one
+whole curl on every wedge.
 
 ## Layout
 
@@ -42,7 +43,7 @@ src/ulzy3d/
   pattern/              cultural ornament engine (pure NumPy, no CAD):
     strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
-    motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, ulzy, lotus_petal)
+    motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, Soyombo)
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   piece.py              Piece: the interface every product has, all the CLI relies on

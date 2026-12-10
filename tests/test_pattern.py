@@ -49,6 +49,7 @@ from ulzy3d.pattern import (
     shell_openwork_sdf,
     uulen_khee,
     uulen_khee_paths,
+    uulen_scroll_paths,
     wrap_frieze,
     wrap_wallpaper,
 )
@@ -313,6 +314,16 @@ def test_ever_ugalz_g1_continuity_and_bilateral_symmetry():
     mirrored = pts * np.array([-1.0, 1.0])
     assert np.allclose(motif.sdf(pts), motif.sdf(mirrored), atol=1e-7)
     assert np.min(motif.sdf(pts)) < 0.0  # hits solid horn / bud
+
+
+def test_uulen_scroll_g1_paths_and_curls_centred_between_leaning_seams():
+    L, A, r0, lean = 20.0, 1.8, 3.0, 0.8
+    wave, *curls = uulen_scroll_paths(L, A, (r0, 2.0), lean)
+    assert all(p.is_g1_continuous() for p in (wave, *curls))
+    assert np.allclose(wave.end - wave.start, (L, 0.0))          # repeats into one ribbon
+    for k, (c, side) in enumerate(zip(curls, (-1, 1))):
+        u, v = c.start + (0.0, side * r0)                        # centre of the first turn
+        assert np.isclose(u - lean * v, (0.25 + 0.5 * k) * L)
 
 
 def test_uulen_khee_g1_paths_and_seamless_periodic_frieze():
