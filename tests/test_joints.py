@@ -41,6 +41,7 @@ def test_catalogue_joint_invariants(bound_joint):
     bound_joint.verify_invariants()
 
 
+@pytest.mark.slow
 def test_catalogue_joint_mechanics(bound_joint):
     bound_joint.verify_mechanics()
 
@@ -154,10 +155,12 @@ class HingedSnapCuff:
         ]
 
 
+@pytest.mark.slow
 def test_new_jewelry_piece_gets_full_simulation_automatically():
     verify_all(HingedSnapCuff())
 
 
+@pytest.mark.slow
 def test_new_twist_fidget_gets_full_simulation_automatically():
     bead_joint = ScrewSlideJoint(
         height=24.0,
@@ -277,6 +280,7 @@ def test_cantilever_snap_invariants_catch_overstrain_and_detent_flaws():
     assert any("will not catch" in e for e in bad_barb.check_invariants())
 
 
+@pytest.mark.slow
 def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     cuff = HingedSnapCuff()
     catch_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * cuff.catch_piece()
@@ -305,7 +309,8 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
 
     # 3. Solid plug inside cavity jams insertion altogether
     jammed_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
-    errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj)
+    # every squeeze collides, so each pose tries them all: a few poses and squeezes will do
+    errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj[::4], squeeze_step=0.5)
     assert any("jams" in e for e in errs_jam)
 
 
@@ -387,6 +392,7 @@ def test_screw_slide_joint_invariants_catch_bad_dovetail():
     assert any("morphological survival" in e for e in thin_neck.check_invariants())
 
 
+@pytest.mark.slow
 def test_screw_slide_joint_mechanics_catch_coarse_faceting_and_uncaptured_sectors():
     # Coarse vertical slicing (2 divisions over 30 mm with 4.5 deg/mm twist -> 67.5 deg/slice)
     # both shrinks 3D min_gap and binds on off-slice-grid screw motions.

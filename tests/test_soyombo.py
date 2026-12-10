@@ -45,6 +45,7 @@ def test_section_wall_survives_min_wall():
     assert len(sec.offset(-MIN_XY_WALL / 2).decompose()) == 1  # neck/head not thinner than 1.2
 
 
+@pytest.mark.slow
 def test_twelve_connected_wedges():
     w = s.SOYOMBO.wedges()
     assert len(w) == 12
@@ -52,18 +53,21 @@ def test_twelve_connected_wedges():
     assert all(m.genus() == 0 for m in w)
 
 
+@pytest.mark.slow
 def test_neighbour_gap():
     w = s.SOYOMBO.wedges()
     for k in range(12):
         assert w[k].min_gap(w[(k + 1) % 12], 1.0) >= 0.35
 
 
+@pytest.mark.slow
 def test_flame_tip_clears_every_wedge():
     w = s.SOYOMBO.wedges()                    # the tip spike over the hole is near all of them
     for k in range(1, 12):
         assert w[s.TIP_WEDGE].min_gap(w[k], 1.0) >= 0.35
 
 
+@pytest.mark.slow
 def test_wedge_slides_along_spiral():
     w = s.SOYOMBO.wedges()
     for dz in (-3.25, 0.25, 3.25):  # off the 0.5 mm slice grid, so faceting shows
@@ -84,6 +88,7 @@ def test_stroke_covers_the_full_height():
     assert STROKE.min() < -s.HEIGHT + 3 and STROKE.max() > s.HEIGHT - 3
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("k", range(s.N_WEDGES - 1))  # tip, side flames and tongues differ by wedge
 def test_every_wedge_slides_full_stroke(k):           # one test per wedge, to run in parallel
     w = s.SOYOMBO.wedges()
@@ -93,6 +98,7 @@ def test_every_wedge_slides_full_stroke(k):           # one test per wedge, to r
         assert (s.SOYOMBO.screw(w[k], dz) ^ rest).volume() < 1e-3, dz
 
 
+@pytest.mark.slow
 def test_wrong_handed_screw_jams():
     w = s.SOYOMBO.wedges()                    # control: the stroke check can fail
     rest = _others(w, 0)
@@ -101,6 +107,7 @@ def test_wrong_handed_screw_jams():
         assert (moved ^ rest).volume() > 1
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("pose", ["alternate", "staircase", "half_out"])
 def test_fully_expanded_pose_is_collision_free(pose):
     h = s.HEIGHT
@@ -114,6 +121,7 @@ def test_fully_expanded_pose_is_collision_free(pose):
             assert (moved[i] ^ moved[j]).volume() < 1e-3, (pose, i, j)
 
 
+@pytest.mark.slow
 def test_wedge_captured_radially():
     w = s.SOYOMBO.wedges()
     a = np.radians(15)                       # wedge 0's mid-angle
@@ -140,6 +148,7 @@ def test_tongue_blocks_radial_slide():
     assert (s0.translate(tuple(u)) ^ s1).area() > 0.5  # 1 mm along the seam: head hits pocket
 
 
+@pytest.mark.slow
 def test_3mf_one_object_on_bed(tmp_path):
     out = tmp_path / "nested" / "soyombo.3mf"
     main(["plate", "soyombo", "--out", str(out)])
@@ -151,6 +160,7 @@ def test_3mf_one_object_on_bed(tmp_path):
     assert np.allclose((v[:, :2].min(0) + v[:, :2].max(0)) / 2, (BED_X / 2, BED_Y / 2), atol=0.1)
 
 
+@pytest.mark.slow
 def test_to_face_carries_the_mesh():
     from build123d import BoundBox
     from OCP.BRep import BRep_Tool
@@ -168,6 +178,7 @@ def test_to_face_carries_the_mesh():
     assert np.allclose([bb.max.X, bb.max.Y, bb.max.Z], v.max(0), atol=0.05)
 
 
+@pytest.mark.slow
 def test_show_soyombo(monkeypatch):
     shown = {}
     monkeypatch.setattr("ocp_vscode.show", lambda *a, **k: shown.update(shapes=a, **k))
@@ -231,6 +242,7 @@ def _top_area(m, z):
     return m.slice(z).area()
 
 
+@pytest.mark.slow
 def test_main_flame_has_sharp_point():
     w = s.SOYOMBO.wedges()
     tip = w[s.TIP_WEDGE]
@@ -275,6 +287,7 @@ def test_tongue_tapers_to_a_point_on_one_wedge():
     assert len(parts) == s.SIDE_N
 
 
+@pytest.mark.slow
 def test_main_point_grows_out_of_the_flame():
     """The corbel carrying the point is all inside the hole: hidden by the other wedges."""
     ends = min(m.bounding_box()[5] for k, m in enumerate(s.SOYOMBO.wedges())
@@ -345,6 +358,7 @@ def _band_scale():
     return surf, v[inside], lam[inside]
 
 
+@pytest.mark.slow
 def test_frieze_relief_height_and_stroke_width():
     v = np.asarray(s.moon_frieze().to_mesh().vert_properties)[:, :3]
     h = s.RevolvedSurface(s.SOYOMBO.profile(), closed_solid=True).project(v).h
@@ -384,6 +398,7 @@ def _hanging(relief, layer=LAYER):
     return sum(a), max(a)
 
 
+@pytest.mark.slow
 def test_frieze_lower_edges_stand_on_the_moon(monkeypatch):
     total, worst = _hanging(s.moon_frieze())
     assert total < 1.0 and worst < 0.15                # specks, smaller than a bead is wide
@@ -391,6 +406,7 @@ def test_frieze_lower_edges_stand_on_the_moon(monkeypatch):
     assert _hanging(s.moon_frieze())[0] > 2.5
 
 
+@pytest.mark.slow
 def test_frieze_relief_stays_on_its_wedge():
     _, p0, p1 = _raise_dirs()                          # foot and top on the same twisted seam
     seam = lambda p: np.degrees(np.arctan2(p[:, 1], p[:, 0])) - p[:, 2] * s.TWIST_RATE
@@ -418,6 +434,7 @@ def _rim_at_seams(m, z, border):
     return np.array(out)
 
 
+@pytest.mark.slow
 def test_wedge_edges_are_bevelled():
     w = Manifold.batch_boolean(s.SOYOMBO.wedges(), OpType.Add)
     for z in (s.SUN_C, s.SUN_C + 8):              # across the meander, and on the bare sun
@@ -435,6 +452,7 @@ def test_bevel_spares_horn_and_flame_tip():
     assert np.all(d[p[:, 0] <= s.BEVEL.radii[0]] < 1e-6)
 
 
+@pytest.mark.slow
 def test_relief_stops_short_of_seams_without_slivers():
     near = seam_borders(s.JOINT, s.RELIEF_BORDER - 0.05)
     for relief in (s.sun_band(), s.moon_frieze()):

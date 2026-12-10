@@ -77,6 +77,7 @@ def test_box_printable_walls(box_chain):
     assert k.WIN_Z[0] >= LOAD_Z_WALL, f"strip under window {k.WIN_Z[0]} mm"
 
 
+@pytest.mark.slow
 def test_box_roof_carries_ornament_relief(box_chain, box_pieces):
     """The box roof is engraved with the chain's ornament rather than left blank."""
     class BlankBox(BoxClasp):
@@ -121,20 +122,24 @@ def box_assembly(box_chain):
     )
 
 
+@pytest.mark.slow
 def test_box_assembly_never_jams(box_assembly):
     stuck = [dx for dx, need in box_assembly if need is None]
     assert not stuck, f"tongue cannot pass at dx={stuck}"
 
 
+@pytest.mark.slow
 def test_box_assembly_requires_snap(box_assembly):
     assert max(need for _, need in box_assembly) > 0, "prongs never flex: clasp would not hold"
 
 
+@pytest.mark.slow
 def test_box_assembly_latches_relaxed(box_assembly):
     dx, need = box_assembly[-1]
     assert dx == pytest.approx(0) and need == 0, "prongs stay squeezed when closed: no latch"
 
 
+@pytest.mark.slow
 def test_box_assembly_flex_is_safe_for_pla(box_chain, box_assembly):
     k = box_chain.clasp
     deflection = max(need for _, need in box_assembly)

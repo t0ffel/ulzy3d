@@ -41,6 +41,7 @@ def test_knows_no_particular_fidget():
     assert "soyombo" not in inspect.getsource(fidget).lower()
 
 
+@pytest.mark.slow
 def test_plain_fidget_passes_every_joint_check(plain):
     assert len(plain.wedges()) == 7
     verify_all(plain)
