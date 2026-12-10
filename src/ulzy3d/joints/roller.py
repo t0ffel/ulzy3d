@@ -17,48 +17,55 @@ HIT = 1e-3      # mm^3, overlap that counts as a collision
 class RollerBearing(Joint):
     """Two races round a ring of rollers, axis along z, printed flat with no cage.
 
-    The rollers are fat in the middle and run in a groove in either race, so the races cannot
-    leave each other along the axis. The rollers nearly fill the ring: however they bunch up,
-    there are some on every side.
+    The rollers are hourglasses: a ridge round either race runs in their waists, so the races
+    cannot leave each other along the axis. Whichever way up, a roller hangs on the ridges by its
+    upper end, its weight below. (Barrels in grooves stand on their lower slope instead, top-heavy:
+    printed, they fell over along the ring.) The rollers nearly fill the ring: however they bunch
+    up, there are some on every side.
     """
     height: float = 8.0
     n_rollers: int = 18
-    r_mid: float = 2.9              # roller radius at its middle ...
-    r_end: float = 1.8              # ... and at its ends
-    end: float = 1.6                # height of either straight end: rollers that widen lower down
-                                    #   (1.0) look top-heavy to the slicer, which wants support
-    flank: float = 1.2              # height of the slope from end to middle
+    r_mid: float = 1.8              # roller radius at its waist ...
+    r_end: float = 2.9              # ... and at its ends
+    end: float = 1.6                # height of either straight end
+    flank: float = 1.2              # height of the slope from end to waist
     gap: float = 0.3                # roller to race, radially
     between: float = 0.4            # roller to roller
     wall: float = 2.25              # thinnest wall of either race
     foot: float = 0.3               # the first layers' edges along the gaps are drawn back this
                                     #   much, so that squashed first layers do not weld
     max_play: float = 1.0           # most the races may shift along the axis
+    max_lean: int = 22              # deg, most a roller may lean over along the ring
     segments: int = 160
+
+    @property
+    def r_max(self) -> float:
+        """Radius of a roller where it is widest."""
+        return max(self.r_mid, self.r_end)
 
     @property
     def pitch_r(self) -> float:
         """Radius of the circle through the rollers' axes."""
-        return float((2 * self.r_mid + self.between) / (2 * np.sin(np.pi / self.n_rollers)))
+        return float((2 * self.r_max + self.between) / (2 * np.sin(np.pi / self.n_rollers)))
 
     @property
     def bore_r(self) -> float:
         """Radius of the hole through the inner race."""
-        return self.pitch_r - self.r_mid - self.gap - self.wall
+        return self.pitch_r - self.r_max - self.gap - self.wall
 
     @property
     def outer_r(self) -> float:
-        return self.pitch_r + self.r_mid + self.gap + self.wall
+        return self.pitch_r + self.r_max + self.gap + self.wall
 
     @property
     def flank_deg(self) -> float:
         """Overhang of the flanks, deg from vertical."""
-        return float(np.degrees(np.arctan2(self.r_mid - self.r_end, self.flank)))
+        return float(np.degrees(np.arctan2(abs(self.r_end - self.r_mid), self.flank)))
 
     @property
     def widest_deg(self) -> float:
         """Angle between two neighbouring rollers' axes when all the others are pushed together."""
-        touching = 2 * np.degrees(np.arcsin(self.r_mid / self.pitch_r))
+        touching = 2 * np.degrees(np.arcsin(self.r_max / self.pitch_r))
         return float(360 - (self.n_rollers - 1) * touching)
 
     # ---------------------------------------------------------- geometry
@@ -100,11 +107,14 @@ class RollerBearing(Joint):
         if self.flank_deg > limits.max_slope_deg:
             errs.append(f"flanks overhang {self.flank_deg:.0f} deg > {limits.max_slope_deg:.0f} deg")
         if 2 * (self.end + self.flank) >= self.height:
-            errs.append("ends and flanks leave the rollers no middle to roll on")
+            errs.append("ends and flanks leave the rollers no waist")
         if 2 * (self.r_end - self.foot) < limits.min_bed_contact:
             errs.append("rollers' feet too small to stick to the bed")
-        if self.r_mid - self.r_end <= 2 * self.gap:
-            errs.append(f"rollers {self.r_mid - self.r_end:.2f} mm fatter in the middle do not "
+        if 2 * self.r_mid < limits.min_xy_wall:
+            errs.append(f"rollers' waists {2 * self.r_mid:.2f} mm < min_xy_wall "
+                        f"{limits.min_xy_wall:.2f} mm")
+        if self.r_end - self.r_mid <= 2 * self.gap:
+            errs.append(f"rollers {self.r_end - self.r_mid:.2f} mm slimmer at the waist do not "
                         f"catch: the gaps on both sides add up to {2 * self.gap:.2f} mm")
         if self.widest_deg > 90:
             errs.append(f"rollers can bunch up and leave {self.widest_deg:.0f} deg without any")
@@ -123,6 +133,18 @@ class RollerBearing(Joint):
                        for r in [roller.translate((x, 0, way * d * f))]):
                 return float(d)
         return None
+
+    def _lean(self, inner: Manifold, outer: Manifold, roller: Manifold) -> int:
+        """How far (whole deg) the races let the roller, at angle 0, lean over along the ring.
+        Its neighbours do not count: they can bunch up elsewhere and leave it room to fall."""
+        races = inner + outer
+        centred = roller.translate((-self.pitch_r, 0, -self.height / 2))
+        for deg in range(1, 91):
+            leaning = centred.rotate((deg, 0, 0)).translate((self.pitch_r, 0, self.height / 2))
+            if not any((leaning.translate((x, 0, 0)) ^ races).volume() < HIT
+                       for x in np.linspace(-2 * self.gap, 2 * self.gap, 17)):
+                return deg - 1
+        return 90
 
     def check_mechanics(self, inner: Manifold, outer: Manifold, rollers: Sequence[Manifold], *,
                         limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
@@ -159,4 +181,7 @@ class RollerBearing(Joint):
                 errs.append(f"inner race slides {play:.1f} mm {name} > {self.max_play:.1f} mm")
             if self._escape(inner, outer, rollers[0], way, push_race=False) is None:
                 errs.append(f"rollers fall out {name}")
+        lean = self._lean(inner, outer, rollers[0])
+        if lean > self.max_lean:
+            errs.append(f"rollers lean over {lean} deg > {self.max_lean} deg")
         return errs

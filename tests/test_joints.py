@@ -442,9 +442,10 @@ def test_roller_bearing_invariants_catch_bad_parameters():
                             (dict(between=0.1), "apart"),
                             (dict(wall=1.0), "race wall"),
                             (dict(flank=0.8), "overhang"),
-                            (dict(height=4.4), "no middle"),
-                            (dict(r_end=0.6, flank=2.5), "stick to the bed"),
-                            (dict(r_end=2.4), "do not catch"),
+                            (dict(height=4.4), "no waist"),
+                            (dict(r_end=0.6), "stick to the bed"),
+                            (dict(r_mid=0.5, flank=2.4, end=1.0), "waists"),
+                            (dict(r_mid=2.4), "do not catch"),
                             (dict(between=2.0), "bunch up"),
                             (dict(n_rollers=5), "no room")]:
         assert any(message in e for e in replace(base, **change).check_invariants()), message
@@ -457,17 +458,21 @@ def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
     base.verify(inner, outer, rollers)
 
     # straight rollers in straight races: nothing holds anything
-    straight = replace(base, r_end=base.r_mid, foot=0.0)
+    straight = replace(base, r_mid=base.r_end, foot=0.0)
     errs = straight.check_mechanics(*straight.build())
     for way in ("up", "down"):
         assert f"inner race falls out {way}" in errs and f"rollers fall out {way}" in errs
 
     # long shallow flanks hold, but let the races rattle
-    loose = replace(base, r_end=2.2, end=1.0, flank=2.5)
+    loose = replace(base, r_mid=2.2, end=1.0, flank=2.5)
     assert any("slides" in e for e in loose.check_mechanics(*loose.build()))
 
+    # barrels in grooves, as first printed: they fell over
+    barrels = replace(base, r_mid=base.r_end, r_end=base.r_mid)
+    assert barrels.check_mechanics(*barrels.build()) == ["rollers lean over 90 deg > 22 deg"]
+
     # something on the outer race reaches over the rollers: free as printed, not when turned
-    peg = Manifold.cylinder(1.0, 0.5).translate((base.pitch_r + 1.8, 0, base.height - 1.0))
+    peg = Manifold.cylinder(1.0, 0.5).translate((base.pitch_r + 2.9, 0, base.height - 1.0))
     finger = outer + peg.rotate((0, 0, 180 / base.n_rollers))
     assert any("jams" in e for e in base.check_mechanics(inner, finger, rollers))
 
