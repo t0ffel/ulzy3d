@@ -52,17 +52,55 @@ def test_flame_has_three_tongues_the_middle_one_tallest():
 
 
 def test_hangs_upright_by_a_hole_in_the_flame():
-    x0, y0, x1, y1 = f.eyelet().slice(f.FLAT / 2).bounds()
+    hole = f.eyelet().slice(f.FLAT / 2)
+    x0, y0, x1, y1 = hole.bounds()
     assert x0 == pytest.approx(-x1) and y0 > f.R          # over the sun, the centre of mass
-    cord = f.Manifold.cylinder(20, 1.0).translate((0, (y0 + y1) / 2, -5))
+    cord = f.Manifold.cylinder(20, 1.0).translate((0, y0 + f.EYE_R, -5))
     assert all((cord ^ m).volume() < 1e-6 for m in f.PIECE.solids().values())
-    wide = f.CrossSection.circle(f.EYE_R + f.EYE_EDGE + DEFAULT_LIMITS.min_xy_wall)
-    around = wide.translate((0, (y0 + y1) / 2))
+    around = hole.offset(f.EYE_EDGE + DEFAULT_LIMITS.min_xy_wall, f.JoinType.Round)
     flame = f.flame_section().offset(-f.BEVEL)
     assert (around - flame).area() < 1e-6                 # a full wall all round, bevels aside
+    assert (around ^ f.flame_ornament()).area() < 1e-6
+
+
+ORNAMENTS = [(f.moon_section, f.moon_scroll), (f.flame_section, f.flame_ornament)]
+BEAD = 0.42     # mm, a line of plastic
+
+
+@pytest.mark.parametrize("section, ornament", ORNAMENTS)
+def test_engraving_leaves_a_rim(section, ornament):
+    """At least a line of the front between the ornament and the bevel."""
+    assert (ornament() - section().offset(-f.BEVEL - BEAD)).area() < 1e-6
+
+
+@pytest.mark.parametrize("section, ornament", ORNAMENTS)
+def test_engraving_leaves_no_slivers(section, ornament):
+    """Whatever stands between the grooves is wide enough to print, but for the tips of the
+    wedges where two grooves part."""
+    front = section().offset(-f.BEVEL) - ornament()
+    printed = front.offset(-BEAD / 2, f.JoinType.Round).offset(BEAD / 2 + 0.01, f.JoinType.Round)
+    near = ornament().offset(2 * BEAD, f.JoinType.Round)        # not the horns' own points
+    assert max((c.area() for c in ((front - printed) ^ near).decompose()), default=0) < 0.15
+
+
+def test_moon_scroll_is_even_and_shrinks_towards_the_horns():
+    scroll = f.moon_scroll()
+    assert (scroll - scroll.mirror((1, 0))).area() < 1e-3
+    _, thick = f.moon_chart(np.column_stack([np.linspace(0, 4, 9), np.zeros(9)]))
+    assert (np.diff(thick) < 0).all()
+
+
+def test_moon_chart_spans_the_moon():
+    u = np.linspace(-3, 3, 13)
+    for v, (y, r) in ((-0.5, f.MOON_OUT), (0.5, f.MOON_IN)):
+        p, _ = f.moon_chart(np.column_stack([u, np.full_like(u, v)]))
+        assert np.hypot(p[:, 0], p[:, 1] - y) == pytest.approx(r)
 
 
 def test_webs_are_strong_enough():
-    assert f.WEB_H >= DEFAULT_LIMITS.load_z_wall
-    assert 2 * min(f.WEB_MOON, f.WEB_FLAME) >= 5 * DEFAULT_LIMITS.min_xy_wall
-    assert f.webs().volume() == pytest.approx(f.webs().slice(1.0).area() * f.WEB_H)
+    """Under the engraving they are load-bearing, and wide where the gaps are cut across."""
+    assert f.WEB_H - f.ENGRAVE >= DEFAULT_LIMITS.load_z_wall
+    ring = f.CrossSection.circle(f.R + 0.8, 256) - f.CrossSection.circle(f.R + 0.7, 256)
+    cut = [c.area() / 0.1 for c in (f.webs().slice(1.0) ^ ring).decompose()]
+    assert len(cut) == 2                                  # to the flame and to the moon
+    assert min(cut) >= 5 * DEFAULT_LIMITS.min_xy_wall
