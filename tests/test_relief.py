@@ -1,10 +1,10 @@
-"""Flat relief wrapped onto pattern surfaces (buryad.relief): strokes to sections, the raise
+"""Flat relief wrapped onto pattern surfaces (ulzy3d.relief): strokes to sections, the raise
 along the normal, and the whole route from a symmetry group to a closed mesh."""
 import numpy as np
 import pytest
 from manifold3d import CrossSection, Error, Manifold, OpType
 
-from buryad.pattern import (
+from ulzy3d.pattern import (
     CylinderSurface,
     DomedCuffSurface,
     EllipticCuffSurface,
@@ -15,7 +15,7 @@ from buryad.pattern import (
     Stroke,
     StrokePath,
 )
-from buryad.relief import normal_raise, stroke_section, wrap_relief
+from ulzy3d.relief import normal_raise, stroke_section, wrap_relief
 from printing import LAYER, MIN_XY_WALL
 
 

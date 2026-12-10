@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 from manifold3d import CrossSection, Manifold
 
-from buryad import fidget
-from buryad.fidget import Bevel, TwistFidget, grooved_body, seam_borders, trim_relief
-from buryad.joints import ScrewSlideJoint, verify_all
+from ulzy3d import fidget
+from ulzy3d.fidget import Bevel, TwistFidget, grooved_body, seam_borders, trim_relief
+from ulzy3d.joints import ScrewSlideJoint, verify_all
 
 JOINT = ScrewSlideJoint(height=24.0, n_wedges=7, twist_rate=3.0, gap=0.6, joint_r=9.0,
                         sector_r=20.0, neck_w=2.2, neck_l=2.2, head_w=4.6, head_l=2.2,

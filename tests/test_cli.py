@@ -1,4 +1,4 @@
-"""End to end: the `buryad` CLI writes printable files."""
+"""End to end: the `ulzy3d` CLI writes printable files."""
 import re
 import struct
 import subprocess
@@ -10,14 +10,14 @@ import pytest
 import numpy as np
 from build123d import Box, Pos
 
-from buryad import plate
-from buryad.bracelets import BRACELETS
+from ulzy3d import plate
+from ulzy3d.bracelets import BRACELETS
 
 MIN_PLATE_GAP = 5.0  # mm, between bracelets on the plate
 
 
 def run(*args, cwd):
-    return subprocess.run([sys.executable, "-m", "buryad", *args], check=True, cwd=cwd,
+    return subprocess.run([sys.executable, "-m", "ulzy3d", *args], check=True, cwd=cwd,
                           capture_output=True, text=True, timeout=600)
 
 

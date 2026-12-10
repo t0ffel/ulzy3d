@@ -1,15 +1,15 @@
 """The P2S plates after slicing (pytest --slicer): headless OrcaSlicer, or Bambu Studio, slices
-the 3MF that `buryad plate` writes and the G-code is checked against the 3MF's bodies."""
+the 3MF that `ulzy3d plate` writes and the G-code is checked against the 3MF's bodies."""
 import pytest
 from manifold3d import Manifold
 
-from buryad import FIDGETS, plate
-from buryad.cli import main
-from buryad.slicecheck import SUPPORT_PROBE, find_slicer, slice_and_check
+from ulzy3d import FIDGETS, plate
+from ulzy3d.cli import main
+from ulzy3d.slicecheck import SUPPORT_PROBE, find_slicer, slice_and_check
 
 pytestmark = pytest.mark.slicer
 
-PLATES = {"bracelets": [], **{name: [name] for name in FIDGETS}}   # arguments of `buryad plate`
+PLATES = {"bracelets": [], **{name: [name] for name in FIDGETS}}   # arguments of `ulzy3d plate`
 MIN_BEAD_GAP = 0.2      # mm, beads of neighbouring bodies stay at least half a line apart
 MAX_TIP_LOSS = 1.0      # mm, height a pointed top may lose: too thin for any bead
 
@@ -19,7 +19,7 @@ def slicer():
     s = find_slicer()
     if s is None:
         pytest.fail("--slicer: no OrcaSlicer or Bambu Studio with Bambu Lab profiles found; set "
-                    "BURYAD_SLICER (and BURYAD_SLICER_PROFILES, its resources/profiles/BBL)")
+                    "ULZY3D_SLICER (and ULZY3D_SLICER_PROFILES, its resources/profiles/BBL)")
     print(f"slicing with {s.exe}")
     return s
 

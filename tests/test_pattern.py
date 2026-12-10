@@ -1,8 +1,8 @@
-"""Verification suite for buryad.pattern:
+"""Verification suite for ulzy3d.pattern:
   1. Pure-NumPy isolation (zero CAD imports)
   2. G1-continuous strokes, biarcs, splines, and 2D SDF accuracy
   3. All 7 frieze and 17 wallpaper crystallographic groups (closure, invariance, distinctness)
-  4. Curved Buryat motifs (ever_ugalz, uulen_khee, olzii, lotus_petal) & legacy grid bridge
+  4. Curved Buryat motifs (ever_ugalz, uulen_khee, ulzy, lotus_petal) & legacy grid bridge
   5. Conformal UV charts (E == G == lambda^2, F == 0, 90-deg angle preservation) & seamless
      3D SDF wrapping onto rings, curved cuffs, and the revolved Soyombo flame/sun/moon body
 """
@@ -14,10 +14,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import buryad.pattern as pat
-from buryad import soyombo
-from buryad.ornaments import ORNAMENT1_SECTION, ORNAMENT2_SECTION
-from buryad.pattern import (
+import ulzy3d.pattern as pat
+from ulzy3d import soyombo
+from ulzy3d.ornaments import ORNAMENT1_SECTION, ORNAMENT2_SECTION
+from ulzy3d.pattern import (
     FRIEZE_GROUPS,
     FRIEZE_ORBIFOLDS,
     WALLPAPER_GROUPS,
@@ -44,8 +44,8 @@ from buryad.pattern import (
     g1_spline,
     lotus_petal,
     lotus_petal_path,
-    olzii,
-    olzii_path,
+    ulzy,
+    ulzy_path,
     shell_openwork_sdf,
     uulen_khee,
     uulen_khee_paths,
@@ -334,8 +334,8 @@ def test_uulen_khee_g1_paths_and_seamless_periodic_frieze():
     assert np.allclose(left, right, atol=1e-4)
 
 
-def test_olzii_unicursal_g1_ten_crossings_and_interlace():
-    loop = olzii_path(scale=20.0)
+def test_ulzy_unicursal_g1_ten_crossings_and_interlace():
+    loop = ulzy_path(scale=20.0)
     assert loop.closed
     assert loop.is_g1_continuous(pos_tol=1e-8, angle_tol=1e-8)
 
@@ -365,16 +365,16 @@ def test_olzii_unicursal_g1_ten_crossings_and_interlace():
                     crossings.append(pt)
     assert len(crossings) == 10, f"expected 10 Shrivatsa crossings, got {len(crossings)}"
 
-    # Planar olzii has full D2 (horizontal + vertical) mirror symmetry
-    flat_knot = olzii(scale=20.0, interlace_gap=0.0)
+    # Planar ulzy has full D2 (horizontal + vertical) mirror symmetry
+    flat_knot = ulzy(scale=20.0, interlace_gap=0.0)
     rng = np.random.default_rng(19)
     q = rng.uniform(-10.0, 10.0, size=(100, 2))
     assert np.allclose(flat_knot.sdf(q), flat_knot.sdf(q * [-1.0, 1.0]), atol=1e-8)
     assert np.allclose(flat_knot.sdf(q), flat_knot.sdf(q * [1.0, -1.0]), atol=1e-8)
 
-    # Interlaced olzii stays solid right AT every crossing center (the over-strand passes through)
+    # Interlaced ulzy stays solid right AT every crossing center (the over-strand passes through)
     # while carving positive-SDF weave gaps on the under-strand beside every crossing!
-    woven_knot = olzii(scale=20.0, width=1.1, interlace_gap=0.45)
+    woven_knot = ulzy(scale=20.0, width=1.1, interlace_gap=0.45)
     c_arr = np.asarray(crossings)
     assert np.all(woven_knot.sdf(c_arr) < -0.4)
     # Sample a small circle around each crossing: flat knot has 4 solid arms, woven has 2 solid + 2 cut
@@ -525,7 +525,7 @@ def test_seamless_360_wrapping_across_branch_cut_on_ring_and_soyombo():
     horn_frieze = wrap_frieze(
         soy, ever_ugalz(scale=0.8), group="p1m1", n_repeats=12, v_offset=14.0, motif_period=1.0
     )
-    knot_wall = wrap_wallpaper(soy, olzii(scale=0.75), group="cmm", n_repeats_u=12, motif_a=1.0)
+    knot_wall = wrap_wallpaper(soy, ulzy(scale=0.75), group="cmm", n_repeats_u=12, motif_a=1.0)
 
     prof = soy.profile[10:-20:12]  # sample radii & heights along moon, groove, sun, flame
     r_s, z_s = prof[:, 0], prof[:, 1]
@@ -543,7 +543,7 @@ def test_seamless_360_wrapping_across_branch_cut_on_ring_and_soyombo():
 
 def test_emboss_deboss_and_curved_cuff_relief_semantics():
     cuff = EllipticCuffSurface(rx=33.0, ry=26.0, width=18.0, open_angle_deg=65.0)
-    motif = wrap_frieze(cuff, olzii(scale=0.82), group="p2mm", n_repeats=7, motif_period=1.0)
+    motif = wrap_frieze(cuff, ulzy(scale=0.82), group="p2mm", n_repeats=7, motif_period=1.0)
 
     # Probe along an outward normal ray where motif is solid vs where motif is void
     us = np.linspace(-20.0, 20.0, 81)
@@ -577,7 +577,7 @@ def test_emboss_deboss_and_curved_cuff_relief_semantics():
 
 
 # ---------------------------------------------------------------------------
-# 6. What buryad.relief builds meshes from: half-widths, meridian, smooth normals
+# 6. What ulzy3d.relief builds meshes from: half-widths, meridian, smooth normals
 # ---------------------------------------------------------------------------
 
 

@@ -1,6 +1,6 @@
 """Verification contracts for composable joint primitives and automatic catalogue testing.
 
-Every registered assembly in `buryad.catalogue()` (bracelets and fidgets) exposes its
+Every registered assembly in `ulzy3d.catalogue()` (bracelets and fidgets) exposes its
 mechanical joints via `.joints()`. Adding a new jewelry piece or fidget automatically
 runs all closed-form invariants and 3D/2D motion-trajectory simulations here.
 """
@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import pytest
 from build123d import Cylinder, Pos
 
-from buryad import BRACELETS, Chain
-from buryad.fidget import TwistFidget
-from buryad.gridhinge import GridHinge
-from buryad.joints import (
+from ulzy3d import BRACELETS, Chain
+from ulzy3d.fidget import TwistFidget
+from ulzy3d.gridhinge import GridHinge
+from ulzy3d.joints import (
     DEFAULT_LIMITS,
     CantileverSnap,
     DiamondDetent,

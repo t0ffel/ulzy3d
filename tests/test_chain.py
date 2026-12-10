@@ -6,10 +6,10 @@ import math
 import pytest
 from build123d import Compound, Kind, Plane, Pos, Rot, mirror, offset, section
 
-from buryad.bracelets import BRACELETS
-from buryad.chain import Chain
-from buryad.clasps import BoxClasp, LatchClasp, ToggleClasp
-from buryad.ornaments import ORNAMENT2_HALF
+from ulzy3d.bracelets import BRACELETS
+from ulzy3d.chain import Chain
+from ulzy3d.clasps import BoxClasp, LatchClasp, ToggleClasp
+from ulzy3d.ornaments import ORNAMENT2_HALF
 from printing import LAYER, LOAD_Z_WALL, MIN_BED_CONTACT, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))

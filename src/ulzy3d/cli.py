@@ -1,13 +1,13 @@
-"""buryad command line.
+"""ulzy3d command line.
 
-  buryad list                           every piece (bracelets and fidgets) and its size
-  buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, pieces side by side
+  ulzy3d list                           every piece (bracelets and fidgets) and its size
+  ulzy3d plate [NAME...] [--out PATH]   one P2S-ready 3MF, pieces side by side
                                         (default out: build/bracelets_p2s.3mf)
-  buryad export [NAME...] [--dir DIR]   an STL per piece, and a STEP where the piece has
+  ulzy3d export [NAME...] [--dir DIR]   an STL per piece, and a STEP where the piece has
                                         exact CAD geometry (default dir: build/)
-  buryad show [NAME...]                 OCP CAD Viewer, pieces side by side
+  ulzy3d show [NAME...]                 OCP CAD Viewer, pieces side by side
 
-NAME is any piece from `buryad list`; with none given, all bracelets.
+NAME is any piece from `ulzy3d list`; with none given, all bracelets.
 """
 import argparse
 from pathlib import Path
@@ -61,11 +61,11 @@ def cmd_show(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="buryad", description=__doc__.splitlines()[0],
+    ap = argparse.ArgumentParser(prog="ulzy3d", description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="\n".join(__doc__.splitlines()[2:]))
     names = dict(nargs="*", metavar="NAME",
-                 help="pieces from `buryad list` (default: all bracelets)")
+                 help="pieces from `ulzy3d list` (default: all bracelets)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("list", help="every piece and its size").set_defaults(func=cmd_list)

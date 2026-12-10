@@ -7,7 +7,7 @@ import pytest
 from build123d import Box, Cylinder, Pos
 from manifold3d import Manifold
 
-from buryad import plate
+from ulzy3d import plate
 
 NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
 

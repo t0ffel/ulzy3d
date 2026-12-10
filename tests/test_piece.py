@@ -7,7 +7,7 @@ import numpy as np
 import ocp_vscode
 import pytest
 
-from buryad import BRACELETS, FIDGETS, ScrewSlideJoint, TwistFidget, cli, plate
+from ulzy3d import BRACELETS, FIDGETS, ScrewSlideJoint, TwistFidget, cli, plate
 
 STL_RECORD = np.dtype([("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("attr", "<u2")])
 
@@ -33,7 +33,7 @@ def dummy(monkeypatch):
 
 @pytest.fixture
 def shown(monkeypatch):
-    """What `buryad show` sends to the viewer: a list of (name, colour, shape)."""
+    """What `ulzy3d show` sends to the viewer: a list of (name, colour, shape)."""
     out = []
     monkeypatch.setattr(ocp_vscode, "show", lambda *shapes, names, colors:
                         out.extend(zip(names, colors, shapes, strict=True)))

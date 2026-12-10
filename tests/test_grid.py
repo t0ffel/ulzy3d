@@ -3,9 +3,9 @@ from collections import Counter
 
 import pytest
 
-from buryad.bracelets import BRACELETS
-from buryad.grid import col_runs, connected, framed, rects
-from buryad.ornaments import ORNAMENT2, ORNAMENT2_HALF
+from ulzy3d.bracelets import BRACELETS
+from ulzy3d.grid import col_runs, connected, framed, rects
+from ulzy3d.ornaments import ORNAMENT2, ORNAMENT2_HALF
 from conftest import cells
 
 B1, B2, B3 = (BRACELETS[n] for n in ("bracelet1", "bracelet2", "bracelet3"))

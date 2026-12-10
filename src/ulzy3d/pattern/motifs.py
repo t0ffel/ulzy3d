@@ -4,10 +4,10 @@ All curved motif centerlines/outlines are constructed from G1-continuous chains 
 circular arcs, biarcs, and Hermite splines:
   - ever_ugalz   (эвэр угалз): single or mirror-paired tapering argali horn scroll
   - uulen_khee   (үүлэн хээ): seamless periodic cloud band with tangential volute curls
-  - olzii        (өлзий): authentic 10-crossing unicursal endless knot (Shrivatsa),
-                  with optional over/under interlace gaps
+  - ulzy         (Buryat үлзы, Khalkha өлзий): authentic 10-crossing unicursal
+                  endless knot (Shrivatsa), with optional over/under interlace gaps
   - lotus_petal  (бадма): ogee-tipped lotus petal (filled relief, double-rimmed, or openwork)
-  - from_grid:   converts legacy `#/.` raster grids (buryad.grid) into exact 2D SDFs
+  - from_grid:   converts legacy `#/.` raster grids (ulzy3d.grid) into exact 2D SDFs
 """
 from __future__ import annotations
 
@@ -196,7 +196,7 @@ def uulen_khee(
 # ---------------------------------------------------------------------------
 
 # Canonical 16-vertex unicursal 10-crossing Shrivatsa polygon on {-2.5, -1.5, -0.5, 0.5, 1.5, 2.5}^2
-_OLZII_RAW_VERTICES: tuple[tuple[float, float], ...] = (
+_ULZY_RAW_VERTICES: tuple[tuple[float, float], ...] = (
     (2.5, 2.5),
     (2.5, -0.5),
     (-1.5, -0.5),
@@ -219,7 +219,7 @@ _OLZII_RAW_VERTICES: tuple[tuple[float, float], ...] = (
 # (cx, cy, over_is_vertical) alternating over/under at every adjacent crossing!
 # Checkerboard parity (-1)**(int(cx - 0.5) + int(cy - 0.5)) makes every horizontal and
 # vertical strand alternate strictly over -> under -> over -> under.
-_OLZII_CROSSINGS: tuple[tuple[float, float, bool], ...] = tuple(
+_ULZY_CROSSINGS: tuple[tuple[float, float, bool], ...] = tuple(
     (cx, cy, ((int(round(cx - 0.5)) + int(round(cy - 0.5))) % 2 == 0))
     for cx, cy in (
         (1.5, -0.5),
@@ -236,7 +236,7 @@ _OLZII_CROSSINGS: tuple[tuple[float, float, bool], ...] = tuple(
 )
 
 
-def olzii_path(
+def ulzy_path(
     scale: float = 1.0,
     corner_radius: float = 0.36,
     rotate_deg: float = -45.0,
@@ -246,13 +246,13 @@ def olzii_path(
     At default `rotate_deg=-45.0`, the knot stands upright in its traditional horizontal/vertical
     symmetric diamond-lozenge posture, normalized to span ~[-scale/2, +scale/2].
     """
-    loop = _rounded_orthogonal_loop(_OLZII_RAW_VERTICES, corner_radius=corner_radius)
+    loop = _rounded_orthogonal_loop(_ULZY_RAW_VERTICES, corner_radius=corner_radius)
     # Raw diagonal span from (-2.5, -2.5) to (2.5, 2.5) is 5*sqrt(2)
     norm = float(scale) / (5.0 * float(np.sqrt(2.0)))
     return loop.scale(norm).rotate(float(np.radians(rotate_deg)))
 
 
-def olzii(
+def ulzy(
     scale: float = 1.0,
     width: float | None = None,
     corner_radius: float = 0.36,
@@ -270,19 +270,19 @@ def olzii(
     ang = float(np.radians(rotate_deg))
 
     if interlace_gap <= 0.0:
-        return Stroke(olzii_path(scale=s, corner_radius=corner_radius, rotate_deg=rotate_deg), width=w)
+        return Stroke(ulzy_path(scale=s, corner_radius=corner_radius, rotate_deg=rotate_deg), width=w)
 
     # Build in pre-rotated grid units, carving under-strands at all 10 alternating crossings,
     # then apply uniform scale + rotation.
     w_grid = w / norm
     gap_grid = float(interlace_gap) / norm
-    raw_loop = _rounded_orthogonal_loop(_OLZII_RAW_VERTICES, corner_radius=corner_radius)
+    raw_loop = _rounded_orthogonal_loop(_ULZY_RAW_VERTICES, corner_radius=corner_radius)
     base: Pattern2D = Stroke(raw_loop, width=w_grid)
 
     over_bridges: list[Pattern2D] = []
     under_cuts: list[Pattern2D] = []
     span = 0.5 * w_grid + gap_grid + 0.05
-    for cx, cy, over_is_vert in _OLZII_CROSSINGS:
+    for cx, cy, over_is_vert in _ULZY_CROSSINGS:
         if over_is_vert:
             over_seg = StrokePath([Line((cx, cy - span), (cx, cy + span))])
             cut_seg = StrokePath([Line((cx - span, cy), (cx + span, cy))])
@@ -352,7 +352,7 @@ def lotus_petal(
 
 
 # ---------------------------------------------------------------------------
-# 5. Legacy `#/.` Grid Adapter (from buryad.grid)
+# 5. Legacy `#/.` Grid Adapter (from ulzy3d.grid)
 # ---------------------------------------------------------------------------
 
 
@@ -362,9 +362,9 @@ def from_grid(
     corner_radius: float = 0.0,
     centered: bool = True,
 ) -> Pattern2D:
-    """Convert a `#/.` string grid (buryad.grid) into an exact 2D SDF Pattern2D.
+    """Convert a `#/.` string grid (ulzy3d.grid) into an exact 2D SDF Pattern2D.
 
-    Rows run top -> bottom as in buryad.grid. When `centered=True`, centers the grid on (0, 0);
+    Rows run top -> bottom as in ulzy3d.grid. When `centered=True`, centers the grid on (0, 0);
     otherwise places it on [0, ncols*module] x [0, nrows*module].
     """
     if not grid or len({len(r) for r in grid}) != 1:

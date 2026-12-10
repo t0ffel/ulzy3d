@@ -703,17 +703,17 @@ def _profiles_near(exe):
 
 
 def find_slicer(exe=None):
-    """A Slicer from exe, $BURYAD_SLICER, PATH, or the usual install places; None if no
-    slicer with Bambu Lab profiles is found. $BURYAD_SLICER_PROFILES overrides the
+    """A Slicer from exe, $ULZY3D_SLICER, PATH, or the usual install places; None if no
+    slicer with Bambu Lab profiles is found. $ULZY3D_SLICER_PROFILES overrides the
     profile directory (the one holding machine/, process/, filament/)."""
-    names = [exe] if exe else ([os.environ["BURYAD_SLICER"]] if os.environ.get("BURYAD_SLICER")
+    names = [exe] if exe else ([os.environ["ULZY3D_SLICER"]] if os.environ.get("ULZY3D_SLICER")
                                else _CANDIDATES)
     for n in names:
         p = shutil.which(n) or os.path.expanduser(n)
         if not p or not Path(p).is_file():
             continue
         p = Path(p).resolve()
-        prof = os.environ.get("BURYAD_SLICER_PROFILES")
+        prof = os.environ.get("ULZY3D_SLICER_PROFILES")
         prof = Path(prof) if prof else _profiles_near(p)
         if prof and (prof / "machine").is_dir():
             return Slicer(p, prof)
@@ -725,7 +725,7 @@ def slice_and_check(model, workdir, slicer=None, process=None):
     and check the result: a Report."""
     slicer = slicer or find_slicer()
     if slicer is None:
-        raise FileNotFoundError("no OrcaSlicer / Bambu Studio found; set BURYAD_SLICER")
+        raise FileNotFoundError("no OrcaSlicer / Bambu Studio found; set ULZY3D_SLICER")
     tp = parse_gcode(slicer.slice(model, workdir, process))
     ignored = {k: tp.config.get(k) for k, v in (process or {}).items()
                if tp.config.get(k) != str(v)}

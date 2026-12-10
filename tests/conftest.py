@@ -1,13 +1,13 @@
 import pytest
 
-from buryad import catalogue
-from buryad.bracelets import BRACELETS
+from ulzy3d import catalogue
+from ulzy3d.bracelets import BRACELETS
 
 
 def pytest_addoption(parser):
     parser.addoption("--slicer", action="store_true",
                      help="also slice the P2S plates with headless OrcaSlicer (or Bambu Studio) "
-                          "and check the G-code; $BURYAD_SLICER names the executable")
+                          "and check the G-code; $ULZY3D_SLICER names the executable")
 
 
 def pytest_configure(config):

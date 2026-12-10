@@ -1,6 +1,6 @@
-RUN := uv run buryad
+RUN := uv run ulzy3d
 BUILD := build
-SRC := $(wildcard src/buryad/*.py src/buryad/*/*.py)
+SRC := $(wildcard src/ulzy3d/*.py src/ulzy3d/*/*.py)
 
 .PHONY: all plate soyombo mixed export list show show-% test test-slicer clean
 
@@ -22,12 +22,12 @@ $(BUILD)/soyombo.3mf: $(SRC)
 ## All bracelets and the Soyombo fidget on one P2S plate
 mixed: $(BUILD)/mixed_p2s.3mf
 
-BRACELET_NAMES = $(shell uv run python -c "from buryad.bracelets import BRACELETS; print(*BRACELETS)")
+BRACELET_NAMES = $(shell uv run python -c "from ulzy3d.bracelets import BRACELETS; print(*BRACELETS)")
 
 $(BUILD)/mixed_p2s.3mf: $(SRC)
 	$(RUN) plate $(BRACELET_NAMES) soyombo --out $@
 
-## STL + STEP per bracelet; for other pieces: uv run buryad export NAME
+## STL + STEP per bracelet; for other pieces: uv run ulzy3d export NAME
 export: $(SRC)
 	$(RUN) export --dir $(BUILD)
 

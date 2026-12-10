@@ -17,7 +17,7 @@ Primitives:
   ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
 
 One module per mechanism, each using one CAD kernel (build123d unless noted above).
-`beam` and `base` use none. The limits are the whole package's (buryad.limits).
+`beam` and `base` use none. The limits are the whole package's (ulzy3d.limits).
 
 Assemblies expose bound joints via `obj.joints() -> list[BoundJoint]`; calling
 `verify_all(obj)` (or `bound.verify()`) runs every invariant and trajectory simulation.
