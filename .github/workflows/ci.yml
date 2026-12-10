@@ -32,7 +32,7 @@ jobs:
       - name: Build every figure
         run: |
           for m in figures/*/model.py; do
-            make figure export FIG="$(basename "$(dirname "$m")")"
+            make figure export render FIG="$(basename "$(dirname "$m")")"
           done
       - uses: actions/upload-artifact@v7.0.2
         with:

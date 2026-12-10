@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from ulzy3d import cli, figures, plate
 from stl import bodies, read_stl
@@ -116,7 +117,13 @@ def test_export_goes_to_each_figures_own_folder(toys, capsys):
     assert bodies(stl) == 6
 
 
-@pytest.mark.parametrize("cmd", ["plate", "export"])
+def test_render_goes_to_the_figures_own_folder(toys):
+    cli.main(["render", "bead"])
+    with Image.open("build/bead/bead.png") as im:
+        assert im.format == "PNG" and max(im.size) == 1600
+
+
+@pytest.mark.parametrize("cmd", ["plate", "export", "render"])
 def test_builds_only_figures_it_is_given(cmd, toys):
     with pytest.raises(SystemExit, match=r"unknown figure\(s\): nope; .*band, bead"):
         cli.main([cmd, "bead", "nope"])
