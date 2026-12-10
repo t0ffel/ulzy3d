@@ -175,8 +175,8 @@ vertical.
 
 ## Build
 
-- `src/buryad/soyombo.py`: profile, 2D section, wedges, intersect, 3MF writer.
-- CLI: `buryad soyombo --out build/soyombo.3mf` (and a `make soyombo` target).
+- `src/ulzy3d/soyombo.py`: profile, 2D section, wedges, intersect, 3MF writer.
+- CLI: `ulzy3d plate soyombo --out build/soyombo.3mf` (and a `make soyombo` target).
 - 3MF: one object with 12 parts (or 12 meshes in one object), bottom at z = 0, centred on
   the P2S bed. Written directly as 3MF XML (manifold3d has no 3MF writer).
 - Dependency: `manifold3d`.
