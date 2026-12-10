@@ -179,3 +179,17 @@ then the clasp is built from the resulting `Frame` (width, hinge, ornament).
   out). To open, slacken the bracelet and push the bar down through the window.
 - **Fold-over latch**: fold the lever down into the catch until the teeth click. To open,
   lift the end of the lever.
+
+## License
+
+The code is under two licenses:
+
+- **Engine and tooling** (`src/ulzy3d/`, `tests/`, `checks/`, the Makefile and the rest of the
+  repository outside `figures/`): [MIT](LICENSE). Use it for anything, including your own
+  commercial designs.
+- **Figures** (`figures/`) and everything built from them (the 3MF, STL, STEP and PNG files in
+  `build/`, and prints of them): [CC BY-NC-SA 4.0](figures/LICENSE). Share and remix them with
+  credit, under the same license, but don't sell them or prints of them.
+
+The traditional ornaments themselves (the meander, the Soyombo) belong to no one; the license
+covers only these models of them. For commercial use of a figure, ask the author.
