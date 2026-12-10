@@ -2,6 +2,8 @@
 clipped by an outer body (revolved moon / sun / main flame plus twisted side flames, a
 meander round the sun and a үүлэн хээ cloud frieze round the moon), built on
 `ScrewSlideJoint`."""
+from functools import partial
+
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, Mesh, OpType
 
@@ -9,7 +11,8 @@ from .fidget import Bevel, TwistFidget, half_gap, resample_pieces, spline, trim_
 from .grid import col_runs
 from .joints import ScrewSlideJoint
 from .ornaments import ORNAMENT1
-from .pattern import RevolvedSurface, Stroke, uulen_khee
+from .pattern import RevolvedSurface, uulen_khee
+from .relief import normal_raise, stroke_section, wrap_relief
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
 # tip, the moon's floor, a short stem carrying the sun clear of the moon, and the waist under
@@ -96,6 +99,7 @@ HEAD_W, HEAD_L = 3.6, 1.6   # mm, head width x length before shrink: shoulder, t
 HEAD_S = 0.8        # mm, square shoulder at the head's base: sharp barbs would round off
 SEGMENTS = 128      # segments per full circle
 MAX_EDGE = 1.0      # mm, longest section edge: long edges sag between twisted slices
+RELIEF_EDGE = 0.4   # mm, longest edge of the flat reliefs before they are wrapped
 
 # Clean wedge edges: each wedge's outer edges are bevelled, and the reliefs stop short of the
 # seams, so none is sliced into slivers.
@@ -234,25 +238,10 @@ def side_flames() -> Manifold:
     return Manifold.batch_boolean([_tongue(k) for k in tongue_wedges()], OpType.Add)
 
 
-def _band_to_sun(v: np.ndarray) -> np.ndarray:
-    """Flat band frame -> sun sphere: x along the equator, y up the Mercator meridian
-    (both in mm at the equator), z off the surface. Mercator is conformal, so the
+def sun_surface() -> RevolvedSurface:
+    """The sun's sphere with its conformal (Mercator) chart, to scale at the equator: the
     ornament's square cells stay square, shrinking by cos(latitude) toward the pole."""
-    theta = v[:, 0] / SUN_R
-    lat = 2 * np.arctan(np.exp(v[:, 1] / SUN_R)) - np.pi / 2
-    rho = SUN_R + v[:, 2]
-    return np.column_stack([rho * np.cos(lat) * np.cos(theta),
-                            rho * np.cos(lat) * np.sin(theta),
-                            SUN_C + rho * np.sin(lat)])
-
-
-def _mercator_y(lat_deg: float) -> float:
-    return SUN_R * float(np.log(np.tan(np.pi / 4 + np.radians(lat_deg) / 2)))
-
-
-def _mercator_lat(y: float) -> float:
-    """Latitude, deg, at flat height y: the inverse of _mercator_y."""
-    return float(np.degrees(2 * np.arctan(np.exp(y / SUN_R)) - np.pi / 2))
+    return RevolvedSurface(_sun_arc(), r_ref=SUN_R, closed_solid=False)
 
 
 def sun_band_cell() -> float:
@@ -260,45 +249,52 @@ def sun_band_cell() -> float:
     return 2 * np.pi * SUN_R / (SUN_BAND_N * len(SUN_BAND[0]))
 
 
-def _sun_band_y0() -> float:
-    """Flat height of the band's lower edge."""
-    return _mercator_y(SUN_BAND_LAT) - len(SUN_BAND) * sun_band_cell() / 2
+def _sun_band_v0() -> float:
+    """The band's lower edge in the sun's chart."""
+    lat = np.radians(SUN_BAND_LAT)
+    mid = sun_surface().project([SUN_R * np.cos(lat), 0.0, SUN_C + SUN_R * np.sin(lat)]).v
+    return float(mid) - len(SUN_BAND) * sun_band_cell() / 2
 
 
 def sun_band_lats() -> tuple[float, float]:
     """(bottom, top) latitude of the band, deg."""
-    y0 = _sun_band_y0()
-    return _mercator_lat(y0), _mercator_lat(y0 + len(SUN_BAND) * sun_band_cell())
+    v0 = _sun_band_v0()
+    _, _, nr, nz = sun_surface().meridian([v0, v0 + len(SUN_BAND) * sun_band_cell()])
+    lo, hi = np.degrees(np.arctan2(nz, nr))
+    return float(lo), float(hi)
 
 
-def sun_band() -> Manifold:
-    """SUN_BAND ornament ('#' raised by SUN_BAND_H) wrapped around the sun's equator.
+def sun_band_slab() -> Manifold:
+    """One period of the SUN_BAND ornament in the sun's chart (u, v) and t, mm off the sphere.
 
-    Each vertical run of '#' is a box in the flat band frame, sunk 0.3 mm into the sphere.
-    Its walls along meridians and its upper wall are square to the surface (they face
-    sideways or up). Its lower wall faces down, so it is chamfered to overhang by
-    SUN_BAND_TILT. The sphere at latitude lat already overhangs by -lat, which leaves
-    SUN_BAND_TILT + lat for the chamfer."""
-    c = sun_band_cell()
+    Each vertical run of '#' is a box, sunk 0.3 mm into the sphere. Its walls along meridians
+    and its upper wall are square to the surface (they face sideways or up). Its lower wall
+    faces down, so it is chamfered to overhang by SUN_BAND_TILT. The sphere at latitude lat
+    already overhangs by -lat, which leaves SUN_BAND_TILT + lat for the chamfer."""
+    surf, c, v0 = sun_surface(), sun_band_cell(), _sun_band_v0()
     rows, cols = len(SUN_BAND), len(SUN_BAND[0])
-    y0 = _sun_band_y0()
-    sink, eps = 0.3, 0.02 * c        # eps: blocks overlap, so the union has no seams
+    sink, eps = 0.3, 0.02 * c        # eps: blocks (and periods) overlap: no seams in the union
     foot = -0.05                     # chamfer from just under the sphere: its facets sag
     boxes = []
     for j in range(cols):
+        ua, ub = j * c - eps, (j + 1) * c + eps
         for k, h in col_runs([row[j] for row in SUN_BAND]):
-            ya, yb = y0 + (rows - k - h) * c - eps, y0 + (rows - k) * c + eps
-            lat = np.radians(_mercator_lat(ya))
-            run = (SUN_BAND_H - foot) / np.tan(np.radians(SUN_BAND_TILT) + lat)
-            yt = ya + run / np.cos(lat)                  # flat y shrinks by cos(lat)
-            assert yt < yb, "sun band: chamfer wider than the stroke"
-            for p in range(SUN_BAND_N):
-                xa, xb = (p * cols + j) * c - eps, (p * cols + j + 1) * c + eps
-                base = [(x, y, z) for x in (xa, xb) for y in (ya, yb) for z in (-sink, foot)]
-                top = [(x, y, SUN_BAND_H) for x in (xa, xb) for y in (yt, yb)]
-                boxes.append(Manifold.hull_points(base + top))
-    band = Manifold.batch_boolean(boxes, OpType.Add)
-    return band.refine_to_length(0.4).warp_batch(_band_to_sun)
+            va, vb = v0 + (rows - k - h) * c - eps, v0 + (rows - k) * c + eps
+            r, _, nr, nz = surf.meridian(va)
+            run = (SUN_BAND_H - foot) / np.tan(np.radians(SUN_BAND_TILT) + np.arctan2(nz, nr))
+            vt = va + run * surf.r_ref / r               # mm on the sun -> chart
+            assert vt < vb, "sun band: chamfer wider than the stroke"
+            base = [(u, v, t) for u in (ua, ub) for v in (va, vb) for t in (-sink, foot)]
+            top = [(u, v, SUN_BAND_H) for u in (ua, ub) for v in (vt, vb)]
+            boxes.append(Manifold.hull_points(base + top))
+    return Manifold.batch_boolean(boxes, OpType.Add)
+
+
+def sun_band() -> Manifold:
+    """SUN_BAND ornament ('#' raised by SUN_BAND_H) wrapped around the sun's equator."""
+    surf = sun_surface()
+    return wrap_relief(sun_band_slab(), normal_raise(surf), surf.u_period / SUN_BAND_N,
+                       SUN_BAND_N, RELIEF_EDGE)
 
 
 def moon_surface() -> RevolvedSurface:
@@ -306,21 +302,11 @@ def moon_surface() -> RevolvedSurface:
     return RevolvedSurface(_moon_arc(), r_ref=FRIEZE_R_REF, closed_solid=False)
 
 
-def _stroke_section(stroke: Stroke, step: float = 0.2, segs: int = 24) -> CrossSection:
-    """A (tapered) stroke as a CrossSection: hulls of discs strung along its centreline."""
-    p = stroke.path.sample(max_step=step)
-    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
-    hw = np.broadcast_to(stroke._half_width(s / s[-1]), len(p))
-    discs = [CrossSection.circle(float(r), segs).translate(tuple(q)) for q, r in zip(p, hw)]
-    return CrossSection.batch_boolean(
-        [CrossSection.batch_hull([a, b]) for a, b in zip(discs, discs[1:])], OpType.Add)
-
-
 def frieze_cell() -> CrossSection:
     """One period of the cloud band in the moon's (u, v) chart, u in ~[0, period]."""
     period = moon_surface().u_period / FRIEZE_N
     motif = uulen_khee(period=period, amplitude=FRIEZE_AMP * period)
-    cell = CrossSection.batch_boolean([_stroke_section(c) for c in motif.children], OpType.Add)
+    cell = CrossSection.batch_boolean([stroke_section(c) for c in motif.children], OpType.Add)
     # drop near-collinear outline vertices: their sliver triangles tilt once wrapped
     return cell.simplify(0.01).translate((0.0, FRIEZE_V))
 
@@ -343,30 +329,18 @@ def frieze_raise(surf: RevolvedSurface, u: np.ndarray, v: np.ndarray,
     """Chart point (u, v) raised to t * FRIEZE_H off the moon: out by dr, then screwed down
     by FRIEZE_RUN * dr (turning with the wedges' twist), dr chosen so the height measured
     along the surface normal is t * FRIEZE_H."""
-    r, z, _, _ = surf._v_to_rz_normal(v)
-    # the arc's own normal: the chart's is constant per polyline segment, and its jumps would
-    # crease the relief's top into steps that face down
-    nr, nz = r / MOON_R, (z - MOON_C) / MOON_R
-    dr =FRIEZE_H * t / (nr - FRIEZE_RUN * nz)   # normal . (dr, -RUN dr) = t * FRIEZE_H
+    r, z, nr, nz = surf.meridian(v)
+    dr = FRIEZE_H * t / (nr - FRIEZE_RUN * nz)   # normal . (dr, -RUN dr) = t * FRIEZE_H
     dz = -FRIEZE_RUN * dr
     theta = u / surf.r_ref + np.radians(TWIST_RATE) * dz
     return np.column_stack([(r + dr) * np.cos(theta), (r + dr) * np.sin(theta), z + dz])
 
 
 def moon_frieze() -> Manifold:
-    """The үүлэн хээ band: each period's slab wrapped onto the moon by
-    (u, v, t) -> frieze_raise. Periods are wrapped one at a time (none wraps onto itself)
-    and overlap at their seams."""
+    """The үүлэн хээ band wrapped onto the moon, raised by frieze_raise."""
     surf = moon_surface()
-    period = surf.u_period / FRIEZE_N
-
-    def wrap(v: np.ndarray) -> np.ndarray:
-        return frieze_raise(surf, v[:, 0], v[:, 1], v[:, 2])
-
-    slab = frieze_slab().refine_to_length(0.4)
-    return Manifold.batch_boolean(
-        [slab.translate((k * period, 0, 0)).warp_batch(wrap) for k in range(FRIEZE_N)],
-        OpType.Add)
+    return wrap_relief(frieze_slab(), partial(frieze_raise, surf), surf.u_period / FRIEZE_N,
+                       FRIEZE_N, RELIEF_EDGE)
 
 
 def _extras(joint: ScrewSlideJoint) -> Manifold:
