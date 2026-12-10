@@ -13,9 +13,10 @@ the ring is a cap, held by a bayonet lock as on a camera lens. To put it togethe
 Should the pin ever slip, the closed ring still holds both domes.
 
 The cap's rim is the sun's rays, long and short, which also give the fingers a grip. A meander
-band (ornament #1) circles the ball on either side, in sunk relief: the ground is cut away and the
-pattern stands level with the ball, so that it still turns. A groove round the middle hides where
-the domes meet. Lines run up the flame's tongues, a ridge along the moon.
+band (ornament #1) runs right round the ball at its widest, in sunk relief: the ground is cut away
+and the pattern stands level with the ball, so that it still turns. The domes meet across the band,
+in the middle of two of its bars; the six-sided pin lines them up. Lines run up the flame's
+tongues, a ridge along the moon.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 """
@@ -60,16 +61,14 @@ RAY_BEVEL = 0.4
 HALO_R = 17.6           # mm, V groove round the cap's front, inside the rays
 
 BAND = ORNAMENT1[1:-1]  # its edge bars are the plain ball above and below
-BAND_N = 5              # periods round the ball
-BAND_LAT = 40.0         # deg, middle of the band; the ball's equator is 0, its pole 90
+BAND_N = 6              # periods round the ball, half of them on each dome: even
 BAND_CUT = 0.7          # mm, how deep the ground lies
-BAND_WALL = 50.0        # deg from flat, the ground's walls: no overhang over 45 from vertical
-SEAM = 0.6              # mm, the domes' edges cut back: together a V groove that hides the seam
+BAND_WALL = 50.0        # deg from flat at least, walls that face down: no overhang
 
 FOOT = 0.3              # mm, edges on the bed drawn back against elephant's foot
 
-PIN_R, PIN_L = 3.0, 16.0    # mm, hole radius and pin length
-PRESS = 0.05            # mm, the six-sided pin's corners bite this much into the round hole
+PIN_R, PIN_L = 3.0, 16.0    # mm, six-sided hole, to its corners; pin length
+PLAY = 0.06             # mm, pin to hole: printed holes come out small, so a push fit
 
 # Moon as on the flag of Buryatia, in ring radii: two equal circles half a radius apart,
 # a clear gap under the sun, horns ending level with the sun's centre.
@@ -165,38 +164,47 @@ def rays():
 
 
 def band_ground():
-    """What to cut from a dome to leave the meander. Laid out in square cells, Mercator fashion,
-    so that the pattern keeps its right angles on the ball."""
+    """What to cut from a dome to leave its half of the meander, which runs over the top from
+    edge to edge. Laid out in square cells, Mercator fashion, so that it keeps its right angles.
+
+    Cut square to the ball, walls would overhang low on the dome; cut at a slant, the lips below
+    them would be thin as a knife. What both cuts have in common has neither fault."""
     cols, rows = len(BAND[0]), len(BAND)
     cell = 2 * np.pi / (BAND_N * cols)
-    mid = np.arcsinh(np.tan(np.radians(BAND_LAT)))
     cells = [CrossSection.square((1, 1)).translate((c, rows - 1 - r))
              for r, row in enumerate(BAND) for c, ch in enumerate(row) if ch == "."]
-    flat = CrossSection.batch_boolean(cells, OpType.Add).extrude(1).refine_to_length(0.25)
-    out, up = np.cos(np.radians(BAND_WALL)), np.sin(np.radians(BAND_WALL))
+    plan = CrossSection.batch_boolean(cells, OpType.Add)
 
-    def wrap(q):
-        lon, lat = q[:, 0] * cell, np.arctan(np.sinh(mid + (q[:, 1] - rows / 2) * cell))
-        t = -1.2 + 2.2 * q[:, 2]        # mm, from well under the ground to clear of the ball
-        r = BALL_R * np.cos(lat) + t * out
-        return np.c_[r * np.cos(lon), r * np.sin(lon), BALL_R * np.sin(lat) + t * up]
-    one = flat.warp_batch(wrap)
-    turns = [one.rotate((0, 0, 360 * k / BAND_N)) for k in range(BAND_N)]
-    return Manifold.batch_boolean(turns, OpType.Add) - Manifold.sphere(BALL_R - BAND_CUT, SEG)
+    def wrapped(section, k, steepest):
+        def wrap(q):
+            a = (q[:, 0] - 0.5 + k * cols) * cell       # the domes meet in mid bar
+            lat = np.arctan(np.sinh((q[:, 1] - rows / 2) * cell))
+            n = np.c_[np.cos(lat) * np.cos(a), -np.sin(lat), np.cos(lat) * np.sin(a)]
+            up = np.maximum(np.arcsin(np.clip(n[:, 2], -1, 1)), steepest)
+            flat = n[:, :2] / np.maximum(np.hypot(n[:, 0], n[:, 1]), 1e-9)[:, None]
+            way = np.c_[flat * np.cos(up)[:, None], np.sin(up)]
+            return BALL_R * n + (-1.2 + 1.8 * q[:, 2:]) * way
+        return section.extrude(1).refine_to_length(0.25).warp_batch(wrap)
+    wide = plan.offset(0.02, JoinType.Miter)
+    cuts = [wrapped(wide, k, -np.pi / 2) ^ wrapped(plan, k, np.radians(BAND_WALL))
+            for k in range(BAND_N // 2)]
+    return Manifold.batch_boolean(cuts, OpType.Add) - Manifold.sphere(BALL_R - BAND_CUT, SEG)
 
 
 def dome():
-    """Half the ball on its flat face, with a blind hole for the pin, roofed by a cone."""
-    a = np.linspace(np.arcsin(SEAM / BALL_R), np.pi / 2, 49)[:-1]
+    """Half the ball on its flat face, with a blind hole for the pin, roofed to a point."""
+    a = np.linspace(np.arcsin(FOOT / BALL_R), np.pi / 2, 49)[:-1]
     side = [(BALL_R * np.cos(t), BALL_R * np.sin(t)) for t in a]
+    half = revolve([(0, 0), (BALL_R - FOOT, 0), *side, (0, BALL_R)])
     deep = PIN_L / 2 + 0.3
-    half = revolve([(PIN_R + FOOT, 0), (BALL_R - SEAM, 0), *side, (0, BALL_R),
-                    (0, deep + PIN_R), (PIN_R, deep), (PIN_R, FOOT)])
-    return half - band_ground()
+    hole = (Manifold.cylinder(deep + 1, PIN_R, PIN_R, 6).translate((0, 0, -1))
+            + Manifold.cylinder(PIN_R, PIN_R, 0, 6).translate((0, 0, deep))
+            + Manifold.cylinder(2 * FOOT, PIN_R + 2 * FOOT, PIN_R, 6).translate((0, 0, -FOOT)))
+    return half - hole - band_ground()
 
 
 def pin():
-    r, c = PIN_R + PRESS, 0.6
+    r, c = PIN_R - PLAY, 0.6
     tip = Manifold.cylinder(c, r - c, r, 6)
     return (tip + Manifold.cylinder(PIN_L - 2 * c, r, r, 6).translate((0, 0, c))
             + tip.mirror((0, 0, 1)).translate((0, 0, PIN_L)))
@@ -318,7 +326,7 @@ def main():
     # goes together: the ball, then the open cap, come down from the front; the cap turns shut
     def clash(a, b):
         return (a ^ b).volume()
-    ball = half + half.rotate((180, 0, 0))
+    ball = half + half.rotate((0, 180, 0))
     seated = ball.translate((0, 0, RING_H / 2))
     opened = cap.rotate((0, 0, TURN))
     for name, p, rest in (("ball", seated, body), ("cap", opened, body + seated)):
@@ -360,7 +368,7 @@ def main():
 
     def placed(*turn):
         return [(p.rotate(turn).translate(centre), c) for p, c in
-                ((half, sun), (half.rotate((180, 0, 0)), sun2))]
+                ((half, sun), (half.rotate((0, 180, 0)), sun2))]
     base = [(flame, blue), (moon, blue), (hoop, blue), (web, deep)]
     flat = [*base, (cap, gold)]
     inside = (peg.translate((0, 0, RING_H / 2 - PIN_L / 2)), dark)
@@ -368,7 +376,7 @@ def main():
     cut = [(p.rotate((0, 0, TURN)) ^ back, c) for p, c in [*flat, *placed(0, 0, 0), inside]]
     cut = [(p, c) for p, c in cut if not p.is_empty()]
     apart = [*base, *((p.translate((0, 0, d)), c) for (p, c), d in
-                      (((half.rotate((180, 0, 0)), sun2), 32), ((peg, dark), 30), ((half, sun), 50),
+                      (((half.rotate((0, 180, 0)), sun2), 32), ((peg, dark), 30), ((half, sun), 50),
                        ((opened, gold), 72)))]
     views = [("front", render(flat + placed(0, 0, 0))),
              ("ball turned in the ring", render(flat + placed(50, 0, -15), tilt=58, turn=30)),
