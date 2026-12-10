@@ -44,7 +44,7 @@ def test_clasp_is_pluggable_and_sizes_the_chain():
     chains = [Chain(B1.SECTION, clasp=k) for k in (BoxClasp, ToggleClasp, LatchClasp)]
     for c in chains:
         assert c.inner_fit() == pytest.approx(chains[0].inner_fit(), abs=1.0)
-        assert c.closed_length() == pytest.approx(c.LINKS * c.PITCH + c.clasp.span())
+        assert c.closed_length() == pytest.approx(c.LINKS * c.PITCH + c.CLASP_SPAN)
     assert chains[1].L > chains[0].L, "shorter clasp, longer links"
 
 
@@ -135,13 +135,13 @@ def test_hinges_bend_enough_to_close_ring(b, pieces, sign):
         assert (pieces[i] & moved).volume < 1e-6, f"hinge {i} jams at {angle:.0f} deg"
 
 
-def test_clasp_closed_without_interference(b, pieces):
-    start, end = b.clasp.closed(pieces)
+def test_clasp_closed_without_interference(b):
+    start, end = b.closed_clasp()
     assert (start & end).volume < 1e-6
 
 
-def test_clasp_holds_when_pulled(b, pieces):
-    start, end = b.clasp.closed(pieces)
+def test_clasp_holds_when_pulled(b):
+    start, end = b.closed_clasp()
     assert ((Pos(b.clasp.PULL_SLACK, 0, 0) * start) & end).volume > 0.05, "clasp pulls apart"
 
 
