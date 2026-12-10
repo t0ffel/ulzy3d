@@ -126,6 +126,19 @@ The emblem's flame has exactly three tongues. Revision 5's 4 side tongues made 5
   the main flame, as with a flat emblem.
 - Tongue and main flame shapes, size, joints, sun and moon unchanged.
 
+## Revision 7 (2026-12-10): end stops
+
+The first print fell apart: the wedges slid all the way out along the spiral. This spec had
+said the egg has no end stop. It has one, hidden inside the joints, the same at all 12 seams:
+
+- **Egg**: at mid-height (z 22.5-25.4) the tongue's head carries a peg, which runs in a deeper
+  groove at the back of the neighbour's slot. The groove is closed at z 1.0 and from z ~46.5
+  up, so neighbours stop about 21 mm either way.
+- **Soyombo**: the same, inside the sun (`STOP_ZONE`), where the body walls the groove in.
+  The peg's underside and the groove's roof are ramps that print without supports. Neighbours
+  stop about 8 mm either way, up to 6 x 8 mm across the ring.
+- Outside shape, dovetails and gaps unchanged.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
@@ -197,4 +210,4 @@ vertical.
 - Exact tongue shape; mesh resolution (circular segments, extrusion slices — twist needs
   enough `n_divisions` for smooth spirals).
 - 3MF writer details (Bambu Studio must open it as one object).
-- Whether the stretched shape needs an end stop: not in the egg; first print decides.
+- ~~Whether the stretched shape needs an end stop~~: it does, see revision 7.

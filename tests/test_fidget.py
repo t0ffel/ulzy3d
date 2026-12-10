@@ -12,7 +12,8 @@ from ulzy3d.joints import ScrewSlideJoint, verify_all
 
 JOINT = ScrewSlideJoint(height=24.0, n_wedges=7, twist_rate=3.0, gap=0.6, joint_r=9.0,
                         sector_r=20.0, neck_w=2.2, neck_l=2.2, head_w=4.6, head_l=2.2,
-                        head_s=1.2)     # a bigger dovetail, for the wider gap
+                        head_s=1.2,      # a bigger dovetail, for the wider gap
+                        stop_zone=(1.5, 15.0))
 BEVEL = Bevel(size=0.7)
 OUTLINES = {"flat_top": [(13.5, 0), (16.0, 6), (17.0, 12), (16.0, 18), (13.5, 24)],
             "pointed": [(13.5, 0), (16.0, 5), (16.5, 10), (13.0, 16), (6.0, 21), (0, 24)]}
