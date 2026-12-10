@@ -19,10 +19,10 @@ Every piece has its top and bottom outline chamfered (CHAMFER, BED_CHAMFER) for 
 import math
 from functools import cached_property
 
-from build123d import Compound, GeomType, Pos, export_step
+from build123d import Compound, Pos, export_step
 
 from . import plate
-from .clasps import BoxClasp
+from .clasps import BoxClasp, Frame
 from .grid import rects
 from .joints import RevoluteHinge, box
 
@@ -63,8 +63,11 @@ class Chain:
         )
         self.D = self.hinge.d                               # un-recessed edge -> hinge axis
         self.ZC = self.hinge.zc                             # hinge axis height
-        self.clasp = clasp(self)
-        self.SEGMENTS = links + self.clasp.SEGMENTS         # rigid pieces around the wrist
+        assert clasp.SEGMENTS == 1, "ring model assumes a one-segment clasp"
+        self.SEGMENTS = links + clasp.SEGMENTS              # rigid pieces around the wrist
+        # hinge-line length the closed clasp adds to the ring: the links are sized around
+        # it, so it comes from the clasp class; the clasp itself is built once W is known
+        self.CLASP_SPAN = clasp.reach() + clasp.length() + 2 * self.D
         self.SECTION = section
         self.NROWS = len(section)
         self.NCOLS = len(section[0])
@@ -73,10 +76,17 @@ class Chain:
         self.MODULE = round(self._solve_module(self.WRIST + self.EASE), 2)
         self.L = self.NCOLS * self.MODULE                   # link tile length (chain direction, x)
         self.W = self.NROWS * self.MODULE                   # link width (y)
-        self.YC = self.W / 2
         self.PITCH = self._link_pitch(self.MODULE)
         self.SEG = self.hinge.seg(self.W)                   # full-width knuckle segment length
-        self.clasp.derive()
+        self.frame = Frame(
+            W=self.W,
+            MODULE=self.MODULE,
+            SECTION=tuple(section),
+            hinge=self.hinge,
+            CHAMFER=self.CHAMFER,
+            BED_CHAMFER=self.BED_CHAMFER,
+        )
+        self.clasp = clasp(self.frame)
 
     def _end_offsets(self, m, mirror=False):
         """(d_left, d_right): signed distance from a link tile's left/right edge
@@ -97,8 +107,7 @@ class Chain:
     def ring_sides(self, pitch=None):
         """Hinge-to-hinge length of every rigid piece of the closed ring: the links,
         then the closed clasp (one rigid segment)."""
-        assert self.clasp.SEGMENTS == 1, "ring model assumes a one-segment clasp"
-        return [self.PITCH if pitch is None else pitch] * self.LINKS + [self.clasp.span()]
+        return [self.PITCH if pitch is None else pitch] * self.LINKS + [self.CLASP_SPAN]
 
     @staticmethod
     def _ring(sides):
@@ -194,17 +203,9 @@ class Chain:
 
     def closed_length(self):
         """Hinge-line circumference when closed: links (each with its hinge) + clasp."""
-        return self.LINKS * self.PITCH + self.clasp.span()
+        return self.LINKS * self.PITCH + self.CLASP_SPAN
 
     # ---------------------------------------------------------- geometry
-
-    def outer_knuckles(self, x_edge):
-        """Two outer knuckles on the right edge of a full-width piece, joined by the pin."""
-        return self.hinge.outer_knuckles(x_edge, self.W)
-
-    def middle_knuckle(self, x_edge):
-        """Middle knuckle on the left edge of a full-width piece, with clearance hole."""
-        return self.hinge.middle_knuckle(x_edge, self.W)
 
     def tile(self, mirror=False):
         """Openwork section: only the ornament strokes, x 0..L, y 0..W, z 0..T.
@@ -214,28 +215,6 @@ class Chain:
         boxes = [self.box(col * m, (col + n) * m, self.W - (k + h) * m, self.W - k * m, 0, self.T)
                  for k, h, col, n in rects(section)]
         return boxes[0].fuse(*boxes[1:])  # one boolean, not one per box
-
-    def soften(self, part):
-        """Chamfer the edges of a piece's top outline (CHAMFER) and bottom outline
-        (BED_CHAMFER, smaller: thin strokes keep their grip on the bed). Only
-        removes material, so clearances can only grow.
-
-        Outline edges are picked by where they lie (flat in the z = min or z = max
-        plane), not by grouping edge centres, so any edge type in those planes is
-        caught. Horizontal edges at intermediate heights (tongue/prong tops, barbs,
-        windows) sit inside other pieces when worn and are deliberately left sharp."""
-        s = part.solid()
-        for top, size in ((True, self.CHAMFER), (False, self.BED_CHAMFER)):
-            bb, tol = s.bounding_box(), 1e-4
-            z = bb.max.Z if top else bb.min.Z
-            edges = [e for e in s.edges() for eb in [e.bounding_box()]
-                     if eb.size.Z < tol and abs(eb.min.Z - z) < tol]
-            # a knuckle meets top and bottom at an obtuse angle: nothing to soften,
-            # and a chamfer there leaves a near-flat lip on the first layer
-            round_ = [e for f in s.faces() if f.geom_type == GeomType.CYLINDER
-                      for e in f.edges()]
-            s = s.chamfer(size, None, [e for e in edges if not any(e.is_same(r) for r in round_)])
-        return s
 
     def link(self, xc_left, mirror=False):
         """One link spanning from left hinge axis xc_left to its right hinge axis."""
@@ -248,7 +227,7 @@ class Chain:
                                    [r[0] for r in sec], self.MODULE, self.W)
         p = self.hinge.recess_right(p, xc_right, x_tile + self.L - self.MODULE,
                                     [r[-1] for r in sec], self.MODULE, self.W)
-        return self.soften(p.clean())
+        return self.frame.soften(p.clean())
 
     def build(self):
         """Flat chain: clasp start piece, links, clasp end piece, along +x.
@@ -263,8 +242,16 @@ class Chain:
         pieces = [self.clasp.start(-2 * self.D)]
         pieces += [self.link(axes[i], mirror=self.MIRROR_ODD and i % 2 == 1)
                    for i in range(self.LINKS)]
-        pieces.append(self.clasp.end(axes[-1] + self.D))
+        pieces.append(self.clasp.end(self.clasp_end_x()))
         return tuple(pieces)
+
+    def clasp_end_x(self):
+        """x of the clasp end piece's left edge, flat chain."""
+        return self.hinge_axes()[-1] + self.D
+
+    def closed_clasp(self):
+        """Clasp (start, end) pieces with the start piece moved to where it sits when closed."""
+        return Pos(self.closed_length(), 0, 0) * self._pieces[0], self._pieces[-1]
 
     # ------------------------------------------------------------ joints
 
@@ -283,7 +270,11 @@ class Chain:
             )
             for i, xc in enumerate(axes)
         ]
-        out.extend(self.clasp.joints())
+        out.extend(self.clasp.joints(
+            name=f"{self.name}/clasp({self.clasp.LABEL})",
+            x_end=self.clasp_end_x(),
+            closed=self.closed_clasp,
+        ))
         return out
 
     # ------------------------------------------------------------ product (piece.Piece)

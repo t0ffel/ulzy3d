@@ -9,8 +9,8 @@ from build123d import Pos, Rot
 
 from buryad.bracelets import BRACELETS
 from buryad.chain import Chain
-from buryad.clasps import BoxClasp, LatchClasp, ToggleClasp
-from buryad.joints import CantileverSnap, cantilever_strain as prong_strain, squeezes
+from buryad.clasps import BoxClasp, Frame, LatchClasp, ToggleClasp
+from buryad.joints import CantileverSnap, RevoluteHinge, cantilever_strain as prong_strain, squeezes
 from printing import LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, MIN_Z_WALL, PLA_MAX_STRAIN
 
 SQUEEZE_STEP = 0.1     # mm, resolution of prong deflection search
@@ -20,6 +20,17 @@ def chains_with(kind):
     names = [n for n, b in BRACELETS.items() if isinstance(b.clasp, kind)]
     assert names, f"no bracelet uses {kind.__name__}: its tests would not run"
     return pytest.fixture(scope="module", params=names)(lambda request: BRACELETS[request.param])
+
+
+@pytest.mark.parametrize("kind", [BoxClasp, ToggleClasp, LatchClasp])
+def test_clasp_needs_only_a_frame(kind):
+    """No chain: a hand-made Frame gives a complete clasp, as long as its class says."""
+    frame = Frame(W=15.0, MODULE=3.0, SECTION=("###", "#.#", "#.#", "#.#", "###"),
+                  hinge=RevoluteHinge(), CHAMFER=0.3, BED_CHAMFER=0.2)
+    k = kind(frame)
+    start, end = k.start(0.0), k.end(0.0)
+    assert start.is_valid and end.is_valid
+    assert -start.bounding_box().min.X == pytest.approx(kind.length(), abs=1e-3)
 
 
 # ================================================================ box clasp
@@ -80,17 +91,17 @@ def test_box_roof_carries_ornament_relief(box_chain, box_pieces):
     assert floors, f"expected upward relief floor at z={z_floor:.2f}"
 
 
-def test_box_barbs_must_flex_to_enter(box_chain, box_pieces):
+def test_box_barbs_must_flex_to_enter(box_chain):
     k = box_chain.clasp
-    box_, tongue = k.closed(box_pieces)
+    box_, tongue = box_chain.closed_clasp()
     # box pulled back (+x) until its mouth walls sit over the middle of the barbs
     half_in = k.BARB_X + k.BARB_LEN / 2
     assert ((Pos(half_in, 0, 0) * box_) & tongue).volume > 0, "no snap: barbs never touch"
 
 
-def test_box_tongue_slides_in_when_prongs_flex(box_chain, box_pieces):
+def test_box_tongue_slides_in_when_prongs_flex(box_chain):
     b, k = box_chain, box_chain.clasp
-    box_, _ = k.closed(box_pieces)
+    box_, _ = box_chain.closed_clasp()
     bare = k.end(b.LINKS * b.PITCH, barbs=False)
     # dx = how far the box is still pulled back (+x) from fully closed
     for dx in (k.TONGUE_L - 1, k.TONGUE_L / 2, 2.0, 0.5, 0.0):
@@ -98,10 +109,10 @@ def test_box_tongue_slides_in_when_prongs_flex(box_chain, box_pieces):
 
 
 @pytest.fixture(scope="module")
-def box_assembly(box_chain, box_pieces):
+def box_assembly(box_chain):
     """Slide the tongue into the box; record the prong squeeze needed at each depth."""
     b, k = box_chain, box_chain.clasp
-    box_, _ = k.closed(box_pieces)
+    box_, _ = box_chain.closed_clasp()
     return k.snap.sweep_insertion(
         box_,
         lambda sq: k.end(b.LINKS * b.PITCH, squeeze=sq),
@@ -142,9 +153,9 @@ def test_box_barbs_reach_box_outline(box_chain, box_pieces):
         f"barbs span y {bb.min.Y:.2f}..{bb.max.Y:.2f}, box is 0..{b.W:.2f}"
 
 
-def test_box_releases_when_barbs_pressed(box_chain, box_pieces):
+def test_box_releases_when_barbs_pressed(box_chain):
     b, k = box_chain, box_chain.clasp
-    box_, _ = k.closed(box_pieces)
+    box_, _ = box_chain.closed_clasp()
     pressed = k.end(b.LINKS * b.PITCH, squeeze=k.BARB_H)
     for dx in (0.0, 0.3, 1.0, k.BARB_X, k.TONGUE_L / 2, k.TONGUE_L):
         assert ((Pos(dx, 0, 0) * box_) & pressed).volume < 1e-6, f"cannot release at {dx:.1f}"
@@ -158,7 +169,7 @@ FINGERTIP = 3.0        # mm, smallest window a fingertip / nail can push the bar
 
 @pytest.fixture(scope="module")
 def toggle_closed(toggle_chain):
-    return toggle_chain.clasp.closed(toggle_chain.build())
+    return toggle_chain.closed_clasp()
 
 
 def test_toggle_printable(toggle_chain):
@@ -216,12 +227,12 @@ FOLD_ANGLES = (-30, -20, -15, -12, -10, -8, -7, -6, -5, -4, -3, -2, -1, 0)  # de
 
 @pytest.fixture(scope="module")
 def latch_closed(latch_chain):
-    return latch_chain.clasp.closed(latch_chain.build())
+    return latch_chain.closed_clasp()
 
 
 def fold(chain, piece, deg):
     """Lever turned about its hinge (last link fixed); negative = tip raised."""
-    hx, zc = chain.clasp.hinge_x(), chain.ZC
+    hx, zc = chain.hinge_axes()[-1], chain.ZC
     return Pos(hx, 0, zc) * Rot(0, deg, 0) * Pos(-hx, 0, -zc) * piece
 
 
@@ -255,7 +266,7 @@ def latch_folding(latch_chain, latch_closed):
     return k.snap.sweep_insertion(
         catch,
         lambda sq: k.end(b.LINKS * b.PITCH, squeeze=sq),
-        CantileverSnap.fold_trajectory(k.hinge_x(), b.ZC, FOLD_ANGLES),
+        CantileverSnap.fold_trajectory(b.hinge_axes()[-1], b.ZC, FOLD_ANGLES),
         squeeze_limit=k.TOOTH + 0.2,
         squeeze_step=SQUEEZE_STEP,
     )
