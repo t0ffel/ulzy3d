@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     import numpy as np
-    from build123d import Shape
 
     from .joints import BoundJoint
 
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 class Piece(Protocol):
     """A printable product made of parts that print together, in place.
 
-    part_names(), parts() and view() all go through the parts in the same order.
+    part_names() and parts() go through the parts in the same order.
 
     Optional, for pieces with exact B-rep geometry:
 
@@ -34,9 +33,6 @@ class Piece(Protocol):
     def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
         """One closed (vertices, triangles) mesh per part, as plate.py takes them,
         standing as printed: the bed is at z = 0."""
-
-    def view(self) -> list[tuple[Shape, str]]:
-        """(shape, colour) per part for the OCP CAD Viewer, placed as in parts()."""
 
     def joints(self) -> list[BoundJoint]: ...
 

@@ -5,7 +5,6 @@
                                         (default out: build/bracelets_p2s.3mf)
   ulzy3d export [NAME...] [--dir DIR]   an STL per piece, and a STEP where the piece has
                                         exact CAD geometry (default dir: build/)
-  ulzy3d show [NAME...]                 OCP CAD Viewer, pieces side by side
 
 NAME is any piece from `ulzy3d list`; with none given, all bracelets.
 """
@@ -54,12 +53,6 @@ def cmd_export(args):
             print(f"{stem}.stl (STEP skipped: mesh-only piece) -- {piece.summary()}")
 
 
-def cmd_show(args):
-    from .viewer import show
-
-    show(_pieces(args.names))
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="ulzy3d", description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -79,10 +72,6 @@ def main(argv=None):
     p.add_argument("names", **names)
     p.add_argument("--dir", default="build", help="output directory")
     p.set_defaults(func=cmd_export)
-
-    p = sub.add_parser("show", help="open pieces in OCP CAD Viewer, side by side")
-    p.add_argument("names", **names)
-    p.set_defaults(func=cmd_show)
 
     args = ap.parse_args(argv)
     args.func(args)

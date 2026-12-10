@@ -16,7 +16,6 @@ from manifold3d import CrossSection, Manifold, Mesh64, OpType
 
 from . import plate
 from .joints import ScrewSlideJoint
-from .viewer import to_face
 
 
 # ------------------------------------------------------------------ outlines
@@ -272,11 +271,6 @@ class TwistFidget:
     def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
         """wedges() as closed meshes, for the plate and STL."""
         return [plate.from_manifold(w) for w in self._wedges]
-
-    def view(self):
-        """wedges() as viewer shapes, in alternating colours."""
-        return [(to_face(w), ("goldenrod", "darkgoldenrod")[k % 2])
-                for k, w in enumerate(self._wedges)]
 
     def summary(self) -> str:
         return (f"{self.name}: {self.joint.n_wedges} sliding wedges, "

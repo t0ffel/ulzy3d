@@ -2,7 +2,7 @@ RUN := uv run ulzy3d
 BUILD := build
 SRC := $(wildcard src/ulzy3d/*.py src/ulzy3d/*/*.py)
 
-.PHONY: all plate soyombo mixed export list show show-% test test-fast test-slicer clean
+.PHONY: all plate soyombo mixed export list test test-fast test-slicer clean
 
 all: plate
 
@@ -33,14 +33,6 @@ export: $(SRC)
 
 list:
 	$(RUN) list
-
-## make show -> all bracelets in OCP CAD Viewer; make show-bracelet1 -> one;
-## make show-soyombo -> the twist fidget
-show:
-	$(RUN) show
-
-show-%:
-	$(RUN) show $*
 
 ## make test JOBS=4 -> fewer parallel workers; JOBS=0 -> one process
 JOBS ?= 6

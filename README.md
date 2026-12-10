@@ -7,16 +7,14 @@ make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu
 make soyombo    # build/soyombo.3mf: Soyombo twist fidget
 make mixed      # build/mixed_p2s.3mf: all bracelets and the fidget on one plate
 make export     # build/<name>.stl + .step per bracelet
-make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one,
-                #   make show-soyombo: the fidget)
 make test       # the whole suite on 6 parallel workers
 make test-fast  # the same without the slow geometry tests
 make test-slicer    # slice the plates headless and check the G-code (see below)
 uv run ulzy3d --help
 ```
 
-`ulzy3d list` shows every piece, bracelets and fidgets. `plate`, `export` and `show` take any
-of those names; with none they mean all bracelets. `ulzy3d export NAME` writes an STL, plus a
+`ulzy3d list` shows every piece, bracelets and fidgets. `plate` and `export` take any of
+those names; with none they mean all bracelets. `ulzy3d export NAME` writes an STL, plus a
 STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidget is mesh only.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
@@ -57,8 +55,7 @@ src/ulzy3d/
   fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
                         with bevelled edges and reliefs trimmed at the seams
   soyombo.py            the Soyombo: silhouette, flames, sun band, moon frieze; FIDGETS catalogue
-  viewer.py             pieces in OCP CAD Viewer, side by side; meshes as viewer shapes
-  cli.py                `ulzy3d` command (list / plate / export / show)
+  cli.py                `ulzy3d` command (list / plate / export)
 tests/
   test_grid.py          grids and sections, no CAD
   test_joints.py        automatic joint contract verification across catalogue + negative controls
@@ -101,7 +98,7 @@ New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
 
 New fidget: build a `TwistFidget` (`fidget.py`) and add it to `FIDGETS` in `soyombo.py`;
-`list`, `plate`, `export`, `show` and the joint, printability and slicer tests pick it up by
+`list`, `plate`, `export` and the joint, printability and slicer tests pick it up by
 name. Another kind of product needs only the methods of `Piece` (`piece.py`) and a place in
 `catalogue()`; `export_step` and `overhangs` are optional.
 
