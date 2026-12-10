@@ -35,7 +35,7 @@ def test_profile_overhang_within_limit():
 def test_body_bbox():
     b = np.ravel(s.SOYOMBO.body().bounding_box())  # (xmin, ymin, zmin, xmax, ymax, zmax)
     assert abs(b[2]) < 1e-6 and abs(b[5] - s.HEIGHT) < 1e-6
-    assert abs((b[3] - b[0]) - 2 * s.MOON_R) < 0.2  # the moon is widest, sun band included
+    assert 0 < (b[3] - b[0]) - 2 * s.MOON_R <= 2 * s.FRIEZE_H + 0.01  # the moon is widest, frieze on
     assert b[5] - b[2] <= 72                      # hand-sized, egg-like
 
 
@@ -307,9 +307,9 @@ def test_moon_carries_uulen_khee_frieze():
     assert raised.volume() > 100                       # stands proud of the moon
     bb = np.ravel(raised.bounding_box())
     assert bb[2] > 1.0                                 # clear of the bed ...
-    assert bb[5] < s.HORN_FROM_Z - 3                   # ... and well below the horns
+    assert bb[5] < s.HORN_FROM_Z                       # ... and below the horns
     v = np.asarray(raised.to_mesh().vert_properties)[:, :3]
-    assert np.hypot(v[:, 0], v[:, 1]).max() < s.MOON_R + 0.1  # barely past the moon's girth
+    assert np.hypot(v[:, 0], v[:, 1]).max() < s.MOON_R + s.FRIEZE_H + 0.01
     assert (s.SOYOMBO.body() - _revolved_body()).volume() > raised.volume() - 1  # part of the body
 
 
@@ -320,44 +320,51 @@ def test_frieze_repeats_seamlessly_around_the_moon():
     assert (f - f.rotate((0, 0, 180 / s.FRIEZE_N))).volume() > 0.2 * f.volume()  # control
 
 
-def _band_scale():
-    """(v, conformal scale) along the moon's chart, restricted to the frieze band."""
-    surf = s.moon_surface()
-    v, lam = surf._s_to_v_and_scale(np.linspace(0, surf.arc_length, 400))
-    b = s.frieze_cell().bounds()
-    inside = (v >= b[1]) & (v <= b[3])
-    return surf, v[inside], lam[inside]
-
-
 @pytest.mark.slow
 def test_frieze_relief_height_and_stroke_width():
     v = np.asarray(s.moon_frieze().to_mesh().vert_properties)[:, :3]
     h = s.RevolvedSurface(s.SOYOMBO.profile(), closed_solid=True).project(v).h
-    assert 0.4 < h.max() <= s.FRIEZE_H + 0.05          # a readable, shallow relief
-    surf, _, lam = _band_scale()
-    thinnest = min(min(c.width) if isinstance(c.width, tuple) else c.width
-                   for c in s.uulen_khee(period=surf.u_period / s.FRIEZE_N).children)
-    assert thinnest * lam.min() >= 0.5                 # curl tips wider than a nozzle
-
-
-def _raise_dirs():
-    """Unit raise directions (world) across the frieze band, and the band's chart v."""
+    assert 0.7 < h.max() <= s.FRIEZE_H + 0.05          # stands out next to the seams' grooves
+    _, v0, _, v1 = np.ravel(s.frieze_cell().bounds())
     surf = s.moon_surface()
-    b = s.frieze_cell().bounds()
-    v = np.linspace(b[1], b[3], 50)
-    u = np.zeros_like(v)
-    p0, p1 = (s.frieze_raise(surf, u, v, np.full_like(v, t)) for t in (0.0, 1.0))
-    d = p1 - p0
-    return d / np.linalg.norm(d, axis=1, keepdims=True), p0, p1
+    r, *_ = surf.meridian(np.linspace(v0, v1, 50))
+    assert min(c.width for c in s.frieze_strokes()) * r.min() / surf.r_ref >= MIN_XY_WALL
 
 
-def test_frieze_walls_print_on_the_overhanging_moon():
-    d, _, _ = _raise_dirs()           # walls contain d, so they slope no more than it does
-    assert np.all(-d[:, 2] > np.cos(np.radians(MAX_SLOPE_DEG)) + 0.01)
+def _trimmed(relief, border=s.FRIEZE_BORDER):
+    return trim_relief(relief, s.JOINT, border, s.RELIEF_MIN)
 
 
-def _trimmed(relief):
-    return trim_relief(relief, s.JOINT, s.RELIEF_BORDER, s.RELIEF_MIN)
+@pytest.mark.slow
+def test_every_wedge_carries_one_whole_curl():
+    frieze = s.moon_frieze()
+    kept = _trimmed(frieze)
+    assert len(kept.decompose()) == s.N_WEDGES         # one piece each: no scraps
+    assert kept.volume() > 0.75 * frieze.volume()
+    surf = s.moon_surface()
+    seen = set()
+    for j in range(s.FRIEZE_N):
+        for c in s.frieze_strokes()[1:]:
+            p = c.path.sample(max_step=0.2)
+            r, z, *_ = surf.meridian(p[:, 1])
+            at = (p[:, 0] + j * surf.u_period / s.FRIEZE_N) / surf.r_ref - np.radians(s.TWIST_RATE) * z
+            k = at / (2 * np.pi / s.N_WEDGES)          # in wedges: whole numbers are seams
+            assert len(set(np.floor(k))) == 1          # the curl never crosses a seam
+            edge = np.minimum(k % 1, 1 - k % 1) * 2 * np.pi * r / s.N_WEDGES / s.JOINT.tilt(r)
+            whole = edge > s.GAP / 2 + s.FRIEZE_BORDER + c.width / 2
+            assert whole.mean() > 0.8                  # and hardly loses any of its stroke
+            assert edge.min() > s.GAP / 2 + s.FRIEZE_BORDER
+            seen.add(int(np.floor(k[0])) % s.N_WEDGES)
+    assert len(seen) == s.N_WEDGES
+
+
+def test_frieze_curls_stay_open():
+    """The chamfers under the strokes leave the moon showing inside the curls."""
+    foot = s.frieze_slab().slice(0.0)
+    for c in s.frieze_strokes()[1:]:
+        p = c.path.sample(max_step=0.2)
+        eye = CrossSection.circle(0.5).translate(tuple((p.min(0) + p.max(0)) / 2))
+        assert (eye ^ foot).area() < 0.25 * eye.area()
 
 
 def _hanging(relief, layer=LAYER):
@@ -373,19 +380,13 @@ def _hanging(relief, layer=LAYER):
 def test_frieze_lower_edges_stand_on_the_moon(monkeypatch):
     total, worst = _hanging(s.moon_frieze())
     assert total < 1.0 and worst < 0.15                # specks, smaller than a bead is wide
-    monkeypatch.setattr(s, "FRIEZE_FOOT", 0.0)         # control: without the foot, lips hang
+    monkeypatch.setattr(s, "_frieze_run", np.zeros_like)   # control: unchamfered, edges hang
     assert _hanging(s.moon_frieze())[0] > 2.5
 
 
-@pytest.mark.slow
-def test_frieze_relief_stays_on_its_wedge():
-    _, p0, p1 = _raise_dirs()                          # foot and top on the same twisted seam
-    seam = lambda p: np.degrees(np.arctan2(p[:, 1], p[:, 0])) - p[:, 2] * s.TWIST_RATE
-    assert np.allclose(seam(p0), seam(p1), atol=1e-9)
-    surf = s.moon_surface()
-    h = s.RevolvedSurface(s.SOYOMBO.profile(), closed_solid=True).project(p1).h
-    assert np.allclose(h, s.FRIEZE_H, atol=0.05)       # same height off the moon all down the band
-    assert all(m.genus() == 0 for m in s.SOYOMBO.wedges())     # so no lip of relief bridges a seam
+def test_frieze_too_low_on_the_moon_is_refused():
+    with pytest.raises(ValueError, match="too low"):
+        s._frieze_run(np.array([2.0]))
 
 
 def _rim_at_seams(m, z, border):
@@ -425,9 +426,10 @@ def test_bevel_spares_horn_and_flame_tip():
 
 @pytest.mark.slow
 def test_relief_stops_short_of_seams_without_slivers():
-    near = seam_borders(s.JOINT, s.RELIEF_BORDER - 0.05)
-    for relief in (s.sun_band(), s.moon_frieze()):
-        kept = _trimmed(relief)
+    for relief, border in ((s.sun_band(), s.RELIEF_BORDER), (s.moon_frieze(), s.FRIEZE_BORDER)):
+        assert border > s.BEVEL.size                      # clear of the bevelled edges
+        near = seam_borders(s.JOINT, border - 0.05)
+        kept = _trimmed(relief, border)
         assert (relief ^ near).volume() > 1               # control: it did cross the seams
         assert (kept ^ near).volume() < 1e-3
         assert min(p.volume() for p in kept.decompose()) >= s.RELIEF_MIN

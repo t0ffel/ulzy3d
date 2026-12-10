@@ -2,7 +2,6 @@
 clipped by an outer body (revolved moon / sun / main flame plus twisted side flames, a
 meander round the sun and a үүлэн хээ cloud frieze round the moon), built on
 `ScrewSlideJoint`."""
-from functools import partial
 
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, Mesh, OpType
@@ -11,8 +10,8 @@ from .fidget import Bevel, TwistFidget, half_gap, resample_pieces, spline, trim_
 from .grid import col_runs
 from .joints import ScrewSlideJoint
 from .ornaments import ORNAMENT1
-from .pattern import RevolvedSurface, uulen_khee
-from .relief import normal_raise, stroke_section, wrap_relief
+from .pattern import RevolvedSurface, Stroke, uulen_scroll
+from .relief import normal_raise, stroke_discs, stroke_section, wrap_relief
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
 # tip, the moon's floor, a short stem carrying the sun clear of the moon, and the waist under
@@ -65,29 +64,25 @@ SUN_BAND_LAT = 0.0          # deg, latitude of the band's middle (0: on the equa
 SUN_BAND_H = 0.6            # mm, relief height
 SUN_BAND_TILT = 42.0        # deg from vertical, overhang of the chamfered lower walls (< 45)
 
-# Moon frieze: үүлэн хээ (cloud band) raised on the moon's convex outside. Laid out in its
-# conformal (Mercator) chart, so the curls keep their shape as the moon widens. Raised not
-# along the surface normal (the moon's lower half overhangs: walls square to it would face
-# down) but outward and then down the wedges' screw, FRIEZE_RUN mm down per mm out: the
-# twisted seams map onto themselves under that, so each wedge keeps its relief whole (no lip
-# of relief top over a seam), and walls containing it stay steeper than 45 deg.
-FRIEZE_N = 7                # cloud periods around the moon
-FRIEZE_R_REF = 20.0         # mm, radius at which the chart is to scale (mid-band)
-FRIEZE_V = 8.2              # band centre in the chart's v, mm (base 0 -> HORN_FROM_Z ~17.7)
-FRIEZE_AMP = 0.24           # wave amplitude, fraction of the period (uulen_khee's own shape)
-FRIEZE_H = 0.5              # mm, relief height off the surface
-FRIEZE_RUN = 3.0            # mm down the screw per mm out (> 1 / sqrt(1 - (r k)^2) ~ 2.1)
-FRIEZE_SINK = 0.5           # fraction of FRIEZE_H the relief reaches back into the moon
-# Raised downward like that, the clouds' lower edges alone would be thin lips hanging in the
-# air off the moon's underside. So the relief is stepped: the lower a step, the further its
-# foot reaches down the moon, and each stands on the one below.
-FRIEZE_FOOT = 1.7           # mm (chart v) the foot reaches below the clouds' lower edges
-FRIEZE_STEPS = 10           # steps: each leaves a lip a fraction of a layer high, too
-                            #   low to show up as an island of its own when sliced
+# Moon frieze: үүлэн хээ (cloud band) raised on the moon's convex outside, in the steep stretch
+# under the horns. A ribbon with one curl per wedge, hanging from its crests and standing in its
+# troughs in turn. Every curl is centred on its wedge, so the seams cut the ribbon only, between
+# the curls. Laid out in the moon's conformal (Mercator) chart, so the curls stay round.
+FRIEZE_R_REF = 22.5         # mm, radius at which the chart is to scale (mid-band)
+FRIEZE_V = 15.2             # band centre in the chart's v, mm (base 0 -> HORN_FROM_Z ~19.9)
+FRIEZE_AMP = 1.8            # mm, ribbon's wave: flat enough to cross the seams, not follow them
+FRIEZE_CURL = (3.0, 2.1)    # mm, radius of a curl's centreline where it leaves the ribbon, at its tip
+FRIEZE_W = 1.4              # mm, stroke width on top
+FRIEZE_H = 0.8              # mm, relief height off the surface
+FRIEZE_SINK = 0.3           # mm, how far the relief reaches back into the moon
+FRIEZE_FOOT_T = -0.05       # mm, the chamfers start just under the moon: its facets sag
+FRIEZE_TILT = 41.5          # deg from vertical, overhang of the chamfered lower walls (< 45)
+FRIEZE_BORDER = 0.6         # mm, from a wedge's edge to the frieze: just clear of the bevel
 
 
 HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, flame tip
 N_WEDGES = 12
+FRIEZE_N = N_WEDGES // 2     # cloud periods around the moon: two curls, two wedges each
 TWIST_RATE = 2.2    # deg of twist per mm of height
 HOLE_R = 2.0        # mm, central hole
 GAP = 0.4           # mm, clearance between wedges
@@ -106,7 +101,7 @@ RELIEF_EDGE = 0.4   # mm, longest edge of the flat reliefs before they are wrapp
 BEVEL_HORN = 0.12   # bevel depth per mm from the moon's horn: the knife edge stays whole
 BEVEL = Bevel(size=0.5, tilt=43.5, radii=(3.0, 6.0),
               max_depth=lambda r, z: BEVEL_HORN * np.hypot(r - HORN[0], z - HORN[1]))
-RELIEF_BORDER = 0.9         # mm, from a wedge's edge to its relief: the bevel + a plain strip
+RELIEF_BORDER = 0.9         # mm, from a wedge's edge to the sun band: the bevel + a plain strip
 RELIEF_MIN = 1.5    # mm^3, smaller islands of trimmed relief (~1.3 mm across) are left out
 
 # Dovetails' undersides where the sun's cone cuts them off, mm up per mm away from the wedge
@@ -302,50 +297,68 @@ def moon_surface() -> RevolvedSurface:
     return RevolvedSurface(_moon_arc(), r_ref=FRIEZE_R_REF, closed_solid=False)
 
 
+def frieze_strokes() -> list[Stroke]:
+    """One period of the cloud band in the moon's (u, v) chart: the ribbon, then its curls,
+    each centred between two seams."""
+    surf = moon_surface()
+    _, z, nr, _ = surf.meridian(FRIEZE_V)
+    k = np.radians(TWIST_RATE) * surf.r_ref        # the seams in the chart: u = k z + const
+    motif = uulen_scroll(period=surf.u_period / FRIEZE_N, amplitude=FRIEZE_AMP,
+                         curl_r=FRIEZE_CURL, width=FRIEZE_W, lean=float(k * nr))
+    return [c.translate(float(k * z), FRIEZE_V) for c in motif.children]
+
+
 def frieze_cell() -> CrossSection:
-    """One period of the cloud band in the moon's (u, v) chart, u in ~[0, period]."""
-    period = moon_surface().u_period / FRIEZE_N
-    motif = uulen_khee(period=period, amplitude=FRIEZE_AMP * period)
-    cell = CrossSection.batch_boolean([stroke_section(c) for c in motif.children], OpType.Add)
-    # drop near-collinear outline vertices: their sliver triangles tilt once wrapped
-    return cell.simplify(0.01).translate((0.0, FRIEZE_V))
+    """The top of one period of the relief, in the chart."""
+    return CrossSection.batch_boolean([stroke_section(c) for c in frieze_strokes()], OpType.Add)
+
+
+def _frieze_run(v: np.ndarray) -> np.ndarray:
+    """How far (chart v) the chamfer under a lower edge at v reaches down the moon: from the
+    relief's top straight down and in at FRIEZE_TILT until it meets the moon. Longer the lower
+    the edge, as the moon overhangs more and more by itself."""
+    surf = moon_surface()
+    r, z, nr, nz = surf.meridian(v)
+    r, z = r + FRIEZE_H * nr, z + FRIEZE_H * nz
+    foot = np.linspace(*surf.v_range, 2000)
+    fr, fz, fnr, fnz = surf.meridian(foot)
+    fr, fz = fr + FRIEZE_FOOT_T * fnr, fz + FRIEZE_FOOT_T * fnz
+    # > 0 where the moon is outside the chamfer's line: the foot is the highest such place
+    out = (fr - r[:, None]) + (z[:, None] - fz) * np.tan(np.radians(FRIEZE_TILT))
+    meets = (out >= 0) & (foot <= v[:, None])
+    if not meets.any(axis=1).all():
+        raise ValueError("moon frieze reaches too low: its chamfers miss the moon")
+    return v - np.where(meets, foot, 0.0).max(axis=1)
 
 
 def frieze_slab() -> Manifold:
-    """One period of the relief in (u, v, t), t = 0 on the moon and 1 at the top: the cell,
-    stepped out toward -v below the top as its chamfered foot."""
-    cell, steps = frieze_cell(), []
-    for i in range(1, FRIEZE_STEPS + 1):
-        t = i / FRIEZE_STEPS
-        reach = FRIEZE_FOOT * (1 - t)
-        shifts = np.linspace(0.0, reach, int(np.ceil(reach / 0.1)) + 1)
-        foot = CrossSection.batch_boolean([cell.translate((0.0, -d)) for d in shifts], OpType.Add)
-        steps.append(Manifold.extrude(foot.simplify(0.005), t + FRIEZE_SINK))
-    return Manifold.batch_boolean(steps, OpType.Add).translate((0, 0, -FRIEZE_SINK))
-
-
-def frieze_raise(surf: RevolvedSurface, u: np.ndarray, v: np.ndarray,
-                 t: np.ndarray) -> np.ndarray:
-    """Chart point (u, v) raised to t * FRIEZE_H off the moon: out by dr, then screwed down
-    by FRIEZE_RUN * dr (turning with the wedges' twist), dr chosen so the height measured
-    along the surface normal is t * FRIEZE_H."""
-    r, z, nr, nz = surf.meridian(v)
-    dr = FRIEZE_H * t / (nr - FRIEZE_RUN * nz)   # normal . (dr, -RUN dr) = t * FRIEZE_H
-    dz = -FRIEZE_RUN * dr
-    theta = u / surf.r_ref + np.radians(TWIST_RATE) * dz
-    return np.column_stack([(r + dr) * np.cos(theta), (r + dr) * np.sin(theta), z + dz])
+    """One period of the relief in (u, v, t), t in mm off the moon. Walls are square to the
+    moon, except where they face down: there they are chamfered, by sweeping each stroke's
+    foot down the moon from under its top."""
+    parts = []
+    for c in frieze_strokes():
+        p, rad = stroke_discs(c)
+        a = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+        rim = p[:, None] + rad[:, None, None] * np.column_stack([np.cos(a), np.sin(a)])
+        low = rim - np.stack([np.zeros(len(p)), _frieze_run(p[:, 1] - rad)], axis=1)[:, None]
+        at = lambda q, t: np.dstack([q, np.full(q.shape[:2], t)])
+        discs = np.hstack([at(rim, FRIEZE_H), at(rim, -FRIEZE_SINK),
+                           at(low, FRIEZE_FOOT_T), at(low, -FRIEZE_SINK)])
+        parts += [Manifold.hull_points(np.vstack(d)) for d in zip(discs, discs[1:])]
+    # drop near-collinear outline vertices: their sliver triangles tilt once wrapped
+    return Manifold.batch_boolean(parts, OpType.Add).simplify(0.005)
 
 
 def moon_frieze() -> Manifold:
-    """The үүлэн хээ band wrapped onto the moon, raised by frieze_raise."""
+    """The үүлэн хээ band wrapped onto the moon."""
     surf = moon_surface()
-    return wrap_relief(frieze_slab(), partial(frieze_raise, surf), surf.u_period / FRIEZE_N,
+    return wrap_relief(frieze_slab(), normal_raise(surf), surf.u_period / FRIEZE_N,
                        FRIEZE_N, RELIEF_EDGE)
 
 
 def _extras(joint: ScrewSlideJoint) -> Manifold:
-    band, frieze = (trim_relief(m, joint, RELIEF_BORDER, RELIEF_MIN)
-                    for m in (sun_band(), moon_frieze()))
+    band = trim_relief(sun_band(), joint, RELIEF_BORDER, RELIEF_MIN)
+    frieze = trim_relief(moon_frieze(), joint, FRIEZE_BORDER, RELIEF_MIN)
     return side_flames() + band + frieze
 
 
