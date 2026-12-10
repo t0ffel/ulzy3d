@@ -12,7 +12,7 @@ make figure FIG=soyombo_twist                     # build/soyombo_twist/soyombo_
 make figure FIG="bracelet_meander soyombo_twist"  # both on one plate
 make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl + .step
 make render FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.png, a picture
-make sketch FIG=soyombo_ball                      # run its sketch: build/soyombo_ball/sketch.3mf + .png
+make sketch FIG=NAME                              # run a figure's sketch.py, if it has one
 make test FIG=soyombo_twist                       # test one figure
 make test-engine                                  # test the engine
 make test-all                                     # both, for every figure
