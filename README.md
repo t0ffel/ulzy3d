@@ -17,7 +17,7 @@ uv run buryad --help
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
 `buryad plate soyombo` writes the twist fidget: prints upright as exported, no supports.
-An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.6 mm.
+An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.5 mm.
 
 ## Layout
 
