@@ -26,6 +26,7 @@ from .clasps import BoxClasp, Frame
 from .grid import rects
 from .gridhinge import GridHinge
 from .joints import box
+from .printcheck import overhangs
 
 
 class Chain:
@@ -292,6 +293,10 @@ class Chain:
         """build() with viewer colours: links alternate, clasp pieces stand out."""
         links = [("goldenrod", "darkgoldenrod")[i % 2] for i in range(self.LINKS)]
         return list(zip(self._pieces, ["sienna", *links, "sienna"], strict=True))
+
+    def overhangs(self, layer):
+        """Per piece, found on the exact faces: bridges, pins and holes are told from slopes."""
+        return [overhangs(p, layer) for p in self._pieces]
 
     def export_step(self, path):
         export_step(Compound(children=self.build()), path)

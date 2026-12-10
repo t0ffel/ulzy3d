@@ -67,6 +67,17 @@ def from_manifold(m):
             np.asarray(mesh.tri_verts, np.int64))
 
 
+def to_manifold(part):
+    """A part as a manifold3d Manifold. Raises if it is no solid."""
+    from manifold3d import Manifold, Mesh64
+
+    check_closed(part)
+    if volume(part) <= 0:
+        raise ValueError("mesh is inside out or empty")
+    v, t = part
+    return Manifold(Mesh64(np.asarray(v, np.float64), np.asarray(t, np.uint64)))
+
+
 def check_closed(part):
     """Raise unless every edge is shared by exactly two consistently wound triangles."""
     v, t = part

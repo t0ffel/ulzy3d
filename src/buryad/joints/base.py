@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .limits import DEFAULT_LIMITS, PrintLimits
+from ..limits import DEFAULT_LIMITS, PrintLimits
 
 
 class Joint(ABC):

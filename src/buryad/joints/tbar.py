@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from build123d import Pos
 
 from .base import Joint
-from .limits import DEFAULT_LIMITS, PrintLimits
+from ..limits import DEFAULT_LIMITS, PrintLimits
 from .solids import box
 
 

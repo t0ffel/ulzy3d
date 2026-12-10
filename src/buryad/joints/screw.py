@@ -9,7 +9,7 @@ import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold
 
 from .base import Joint
-from .limits import DEFAULT_LIMITS, PrintLimits
+from ..limits import DEFAULT_LIMITS, PrintLimits
 
 
 @dataclass(frozen=True)

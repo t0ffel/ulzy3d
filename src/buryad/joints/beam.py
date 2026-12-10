@@ -1,5 +1,5 @@
 """Cantilever beam formulas for flexing joints. No CAD."""
-from .limits import DEFAULT_LIMITS
+from ..limits import DEFAULT_LIMITS
 
 
 def cantilever_strain(deflection: float, width: float, lever: float) -> float:

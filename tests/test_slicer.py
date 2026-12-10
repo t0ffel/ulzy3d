@@ -3,13 +3,13 @@ the 3MF that `buryad plate` writes and the G-code is checked against the 3MF's b
 import pytest
 from manifold3d import Manifold
 
-from buryad import plate
+from buryad import FIDGETS, plate
 from buryad.cli import main
 from buryad.slicecheck import SUPPORT_PROBE, find_slicer, slice_and_check
 
 pytestmark = pytest.mark.slicer
 
-PLATES = {"bracelets": [], "soyombo": ["soyombo"]}   # arguments of `buryad plate`
+PLATES = {"bracelets": [], **{name: [name] for name in FIDGETS}}   # arguments of `buryad plate`
 MIN_BEAD_GAP = 0.2      # mm, beads of neighbouring bodies stay at least half a line apart
 MAX_TIP_LOSS = 1.0      # mm, height a pointed top may lose: too thin for any bead
 

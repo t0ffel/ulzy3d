@@ -9,7 +9,7 @@ from build123d import Box, Polygon, Pos, Rot, extrude
 
 from .base import Joint
 from .beam import cantilever_strain
-from .limits import DEFAULT_LIMITS, PrintLimits
+from ..limits import DEFAULT_LIMITS, PrintLimits
 from .solids import box
 
 

@@ -1,4 +1,7 @@
-"""Print and material limits every joint is checked against. No CAD."""
+"""Print and material limits every model is checked against: the single source of truth.
+
+joints/ checks clearances, walls and strain against them, printcheck.py overhangs.
+"""
 from dataclasses import dataclass
 
 
@@ -13,6 +16,11 @@ class PrintLimits:
     min_gap: float = 0.2           # smallest in-plane print-in-place clearance
     pin_clearance: float = 0.35    # radial clearance so horizontal pin survives layer slicing
     pla_max_strain: float = 0.02   # repeated-flex outer-fiber strain limit for PLA (~yield/2)
+    # without supports:
+    max_slope_deg: float = 45.0    # sloped faces: at most this far from vertical
+    max_bridge: float = 15.0       # PLA with part cooling bridges this cleanly
+    max_cantilever: float = 1.5    # flat overhang held on one side (~4 line widths): no droop
+    max_hole_r: float = 3.0        # horizontal holes up to ~6 mm across
 
 
 DEFAULT_LIMITS = PrintLimits()

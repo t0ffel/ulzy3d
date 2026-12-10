@@ -30,9 +30,10 @@ assets/                 reference images of the ornaments
 src/buryad/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
+  limits.py             PrintLimits: every print and material limit, in one place
   joints/               composable joint primitives + built-in mechanical verification contracts:
     base.py               Joint, BoundJoint, verify_all
-    limits.py, beam.py    print and material limits, cantilever strain (no CAD)
+    beam.py               cantilever strain (no CAD)
     hinge.py              RevoluteHinge
     snap.py               CantileverSnap, RampBarb, DiamondDetent
     tbar.py               TBarJoint
@@ -50,7 +51,7 @@ src/buryad/
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
   bracelets.py          BRACELETS catalogue: name -> Chain
   plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
-  printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
+  printcheck.py         check_piece: overhangs, bridges and mid-air starts of any piece
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
   fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
                         with bevelled edges and reliefs trimmed at the seams
@@ -64,14 +65,14 @@ tests/
   test_relief.py        wrapped relief, up to a frieze-group tiling on a ring
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
-  printing.py           print limits re-exported from joints/
+  printing.py           print limits re-exported from limits.py
   test_piece.py         the Piece interface across the catalogue; the CLI with an added fidget
   test_cli.py           end-to-end exports and plate layout
-  test_print.py         overhangs and bridges within printable limits, no printer
+  test_print.py         every piece prints without supports, no printer; bad shapes are caught
   test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
   test_slicer.py        the sliced plates; only with `pytest --slicer`
   test_fidget.py        a plain fidget with its own joint: grooves and reliefs follow its seams
-  test_soyombo.py       Soyombo profile, wedge joints and slide, supportless overhangs, 3MF
+  test_soyombo.py       Soyombo profile, wedge joints and slide, relief and flame details, 3MF
 ```
 
 ### Running the tests (people and coding agents)
@@ -92,9 +93,15 @@ New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
 
 New fidget: build a `TwistFidget` (`fidget.py`) and add it to `FIDGETS` in `soyombo.py`;
-`list`, `plate`, `export`, `show` and the joint tests pick it up by name. Another kind of
-product needs only the methods of `Piece` (`piece.py`) and a place in `catalogue()`;
-`export_step` is optional.
+`list`, `plate`, `export`, `show` and the joint, printability and slicer tests pick it up by
+name. Another kind of product needs only the methods of `Piece` (`piece.py`) and a place in
+`catalogue()`; `export_step` and `overhangs` are optional.
+
+Printability (`printcheck.check_piece(piece)`): every part of every piece in the catalogue is
+checked against `PrintLimits` (`limits.py`) for overhangs and for layers that start in mid-air.
+A piece with exact CAD geometry can have its own `overhangs(layer)`, as `Chain` does, so that
+bridges, hinge pins and holes are judged as such. Any other is judged by its mesh: nothing may
+slope more than 45 deg from vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /

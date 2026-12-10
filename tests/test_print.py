@@ -1,33 +1,24 @@
-"""Printability without a printer: overhangs and bridges of the flat-printed pieces."""
+"""Printability without a printer: nothing in the catalogue needs supports."""
+from dataclasses import replace
+
+import numpy as np
 import pytest
 from build123d import Box, Pos, Rot
+from manifold3d import Manifold
 
+from buryad import ScrewSlideJoint, TwistFidget, plate
+from buryad import soyombo as s
 from buryad.bracelets import BRACELETS
-from buryad.printcheck import overhangs
+from buryad.fidget import grooved_body
+from buryad.limits import DEFAULT_LIMITS
+from buryad.printcheck import check_piece, floating, mesh_overhangs, overhangs, problems
 from printing import LAYER
 
 B1 = BRACELETS["bracelet1"]
 
-MAX_SLOPE_DEG = 45.0    # sloped faces: at most this far from vertical without support
-MAX_BRIDGE = 15.0       # mm, PLA with part cooling bridges this cleanly
-MAX_CANTILEVER = 1.5    # mm, flat overhang held on one side (~4 line widths) before it droops
-MAX_HOLE_R = 3.0        # mm, horizontal holes up to ~6 mm across need no support
 
-
-def problems(found):
-    limits = {"bridge": MAX_BRIDGE, "pin": MAX_BRIDGE, "cantilever": MAX_CANTILEVER,
-              "hole": MAX_HOLE_R, "slope": MAX_SLOPE_DEG + 0.01}
-    return [str(o) for o in found if not o.span <= limits.get(o.kind, -1)]  # 'other' always fails
-
-
-@pytest.fixture(scope="module")
-def pieces(b):
-    return b.build()
-
-
-def test_overhangs_are_printable(b, pieces):
-    bad = {name: problems(overhangs(p, LAYER)) for name, p in zip(b.part_names(), pieces)}
-    assert not any(bad.values()), {k: v for k, v in bad.items() if v}
+def test_prints_without_supports(assembly):
+    assert not check_piece(assembly)
 
 
 @pytest.fixture(scope="module")
@@ -81,3 +72,73 @@ def test_flags_shallow_slope():
 def test_accepts_45_degree_slope():
     wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 45, 0) * Box(12, 20, 30)
     assert not problems(overhangs(wedge, LAYER))
+
+
+# ------------------------------------------- ... and bad meshes
+
+def block(x0, x1, y0, y1, z0, z1):
+    return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))
+
+
+def cone(deg, z=0.0):
+    """A cone frustum from z up, widening at deg from vertical."""
+    h = 3.0
+    return plate.from_manifold(
+        Manifold.cylinder(h, 5.0, 5.0 + h * np.tan(np.radians(deg)), 256).translate((0, 0, z)))
+
+
+def test_mesh_slope_is_measured_from_vertical():
+    for deg in (30, 60):                      # it starts on the bed, and counts all the same
+        (o,) = mesh_overhangs(cone(deg), LAYER)
+        assert o.kind == "slope" and o.span == pytest.approx(deg, abs=0.1)
+    assert not problems(mesh_overhangs(cone(44.9), LAYER))
+    assert problems(mesh_overhangs(cone(46), LAYER))
+
+
+def test_flags_flat_underside_of_a_mesh_but_not_the_bed():
+    post = block(0, 5, 0, 5, 0, 4)
+    assert not mesh_overhangs(plate.from_manifold(post), LAYER)
+    (o,) = mesh_overhangs(plate.from_manifold(post + block(4, 10, 0, 5, 3, 4)), LAYER)
+    assert o.span == pytest.approx(90) and o.z == pytest.approx(3)
+    assert problems([o])
+
+
+def test_flags_island_that_starts_in_mid_air():
+    hook = block(0, 2, 0, 5, 0, 6) + block(0, 8, 0, 5, 5, 6) + block(6, 8, 0, 5, 2, 6)
+    (o,) = floating(plate.from_manifold(hook), LAYER)     # its tip, long before the arm
+    assert o.kind == "floating" and o.z == pytest.approx(2.1) and o.span == pytest.approx(10)
+    assert problems([o])
+    assert floating(cone(0, z=1.0), LAYER)                # a whole part off the bed
+
+
+def test_flags_dovetails_cut_off_by_the_suns_underside():
+    bare = s.JOINT.build_wedges(                          # without dovetail_ramps
+        grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
+    assert floating(plate.from_manifold(bare), LAYER)
+
+
+def test_refuses_a_mesh_that_is_no_solid():
+    v, t = cone(0)
+    with pytest.raises(ValueError, match="open"):
+        floating((v, t[:-1]), LAYER)
+    with pytest.raises(ValueError, match="inside out"):
+        floating((v, t[:, ::-1]), LAYER)
+
+
+# ------------------------------------------- the whole check
+
+def fidget(profile):
+    return TwistFidget("new", profile, ScrewSlideJoint(height=20.0, n_wedges=6))
+
+
+def test_new_fidget_is_checked_with_no_code_of_its_own():
+    assert not check_piece(fidget([(8, 0), (10, 6), (8, 12), (5, 20)]))
+    bad = check_piece(fidget([(8, 0), (8, 8), (14, 10), (5, 20)]))     # a brim, ~70 deg
+    assert set(bad) == {f"wedge{k}" for k in range(6)}
+    assert all("slope" in p[0] for p in bad.values())
+
+
+def test_limits_decide():
+    tight = replace(DEFAULT_LIMITS, max_bridge=1.0)
+    assert any("bridge" in p for p in check_piece(B1, tight)["box"])
+    assert check_piece(s.SOYOMBO, replace(DEFAULT_LIMITS, max_slope_deg=40.0))

@@ -17,15 +17,15 @@ Primitives:
   ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
 
 One module per mechanism, each using one CAD kernel (build123d unless noted above).
-`limits`, `beam` and `base` use none.
+`beam` and `base` use none. The limits are the whole package's (buryad.limits).
 
 Assemblies expose bound joints via `obj.joints() -> list[BoundJoint]`; calling
 `verify_all(obj)` (or `bound.verify()`) runs every invariant and trajectory simulation.
 """
+from ..limits import DEFAULT_LIMITS, PrintLimits
 from .base import BoundJoint, Joint, verify_all
 from .beam import cantilever_strain, max_cantilever_deflection
 from .hinge import RevoluteHinge
-from .limits import DEFAULT_LIMITS, PrintLimits
 from .screw import ScrewSlideJoint
 from .snap import CantileverSnap, DiamondDetent, RampBarb, squeezes
 from .solids import box
