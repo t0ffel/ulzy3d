@@ -2,7 +2,7 @@ RUN := uv run ulzy3d
 BUILD := build
 SRC := $(wildcard src/ulzy3d/*.py src/ulzy3d/*/*.py)
 
-.PHONY: all plate soyombo mixed export list test test-fast test-slicer clean
+.PHONY: all sketch plate soyombo soyombo-flat mixed export list test test-fast test-slicer clean
 
 all: plate
 
@@ -13,11 +13,22 @@ plate: $(BUILD)/bracelets_p2s.3mf
 $(BUILD)/bracelets_p2s.3mf: $(SRC)
 	$(RUN) plate --out $@
 
+## Run one sketch, sketches/SKETCH.py: make sketch SKETCH=soyombo_flat -> build/sketches/
+sketch:
+	@test -n "$(SKETCH)" || { echo "make sketch SKETCH=..., one of:" $(basename $(notdir $(wildcard sketches/*.py))); exit 1; }
+	uv run python sketches/$(SKETCH).py
+
 ## Soyombo twist fidget, one 3MF for the P2S
 soyombo: $(BUILD)/soyombo.3mf
 
 $(BUILD)/soyombo.3mf: $(SRC)
 	$(RUN) plate soyombo --out $@
+
+## Flat Soyombo spinner, one 3MF for the P2S
+soyombo-flat: $(BUILD)/soyombo_flat.3mf
+
+$(BUILD)/soyombo_flat.3mf: $(SRC)
+	$(RUN) plate soyombo_flat --out $@
 
 ## All bracelets and the Soyombo fidget on one P2S plate
 mixed: $(BUILD)/mixed_p2s.3mf

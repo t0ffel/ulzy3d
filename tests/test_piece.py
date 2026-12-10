@@ -49,7 +49,7 @@ def test_summary_is_one_line_led_by_the_name(assembly):
 def test_list_shows_the_whole_catalogue(dummy, capsys):
     cli.main(["list"])
     listed = [line.split(":")[0] for line in capsys.readouterr().out.splitlines()]
-    assert listed == [*BRACELETS, "soyombo", "dummy"]
+    assert listed == [*BRACELETS, "soyombo", "soyombo_flat", "dummy"]
 
 
 def test_plate_takes_a_new_fidget_in_the_order_named(dummy, tmp_path):
@@ -61,15 +61,15 @@ def test_plate_takes_a_new_fidget_in_the_order_named(dummy, tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["soyombo", "dummy"])
+@pytest.mark.parametrize("name", ["soyombo", "soyombo_flat", "dummy"])
 def test_export_fidget_writes_closed_stl_and_skips_step(name, dummy, tmp_path, capsys):
     cli.main(["export", name, "--dir", str(tmp_path)])
     assert [p.name for p in tmp_path.iterdir()] == [f"{name}.stl"]
     assert "STEP skipped" in capsys.readouterr().out
     stl = read_stl(tmp_path / f"{name}.stl")
     plate.check_closed(stl)
-    wedges = FIDGETS[name].wedges()
-    assert plate.volume(stl) == pytest.approx(sum(w.volume() for w in wedges), rel=1e-5)
+    parts = FIDGETS[name].parts()
+    assert plate.volume(stl) == pytest.approx(sum(map(plate.volume, parts)), rel=1e-5)
 
 
 @pytest.mark.slow
@@ -82,7 +82,7 @@ def test_default_is_all_bracelets_not_fidgets(dummy, tmp_path, capsys):
 
 @pytest.mark.parametrize("cmd", ["plate", "export"])
 def test_unknown_name_lists_the_catalogue(cmd, dummy):
-    with pytest.raises(SystemExit, match=r"unknown piece\(s\): nope; .*bracelet1.*soyombo, dummy"):
+    with pytest.raises(SystemExit, match=r"unknown piece\(s\): nope; .*bracelet1.*soyombo, soyombo_flat, dummy"):
         cli.main([cmd, "bracelet1", "nope"])
 
 

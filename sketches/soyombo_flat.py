@@ -1,4 +1,4 @@
-"""Throwaway sketch: a flat Soyombo spinner. Not in the catalogue, no tests.
+"""Sketch of a flat Soyombo spinner. Became src/ulzy3d/soyombo_flat.py; kept as it was.
 
 A print-in-place roller bearing lies flat on the bed. The hole through it is the sun, the
 rollers round it are the rays. Flame and moon are one body with the outer race and spin
@@ -7,7 +7,7 @@ round the sun; the inner race is what you hold.
 Moon after the flag of Buryatia, flame after the Mongolian state emblem. There the three
 float apart: here low webs, sunk below the front, hold flame and moon across the gaps.
 
-    uv run python sketches/soyombo_flat.py      # soyombo_flat.3mf + .png beside this file
+    make sketch SKETCH=soyombo_flat      # build/sketches/soyombo_flat.3mf + .png
 """
 from pathlib import Path
 
@@ -143,7 +143,8 @@ def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 13, 0)):
 
 
 def main():
-    here = Path(__file__).parent
+    out = Path(__file__).parents[1] / "build" / "sketches"
+    out.mkdir(parents=True, exist_ok=True)
     inner, race, rollers = bearing()
     flame, moon = slab(flame_section()), slab(moon_section())
     web = webs()
@@ -182,7 +183,7 @@ def main():
     print("axial play", next((f"{d:.1f} mm" for d in np.arange(0, 4, 0.1) if blocked(d)), "NOT HELD"))
 
     plate.export_3mf({"soyombo_flat": [plate.from_manifold(p) for p in ms]},
-                     here / "soyombo_flat.3mf")
+                     out / "soyombo_flat.3mf")
 
     # picture: front, tilted with the body spun on, bearing cut open
     fire, silver, gold, dark = (232, 92, 40), (176, 190, 208), (226, 170, 60), (120, 88, 52)
@@ -200,7 +201,7 @@ def main():
     for i, (label, im) in enumerate(views):
         sheet.paste(im, (900 * i, 60))
         draw.text((900 * i + 450, 34), label, (60, 50, 40), anchor="mm", font_size=30)
-    sheet.save(here / "soyombo_flat.png")
+    sheet.save(out / "soyombo_flat.png")
 
 
 if __name__ == "__main__":

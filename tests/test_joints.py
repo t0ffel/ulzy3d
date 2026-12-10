@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from build123d import Cylinder, Pos
+from manifold3d import Manifold
 
 from ulzy3d import BRACELETS, Chain
 from ulzy3d.fidget import TwistFidget
@@ -19,6 +20,7 @@ from ulzy3d.joints import (
     DiamondDetent,
     RampBarb,
     RevoluteHinge,
+    RollerBearing,
     ScrewSlideJoint,
     TBarJoint,
     box,
@@ -447,3 +449,47 @@ def test_screw_slide_joint_invariants_catch_bad_stops():
     assert any("no travel" in e for e in replace(STOPPED, stop_zone=(2.0, 6.0)).check_invariants())
     assert any("stop groove" in e for e in replace(STOPPED, n_wedges=12, stop_wall=0.5,
                                                    stop_l=3.0).check_invariants())
+
+
+# ======================================== Negative Controls: RollerBearing
+
+
+def test_roller_bearing_invariants_catch_bad_parameters():
+    base = RollerBearing()
+    assert not base.check_invariants()
+    for change, message in [(dict(gap=0.25), "across the flanks"),
+                            (dict(between=0.1), "apart"),
+                            (dict(wall=1.0), "race wall"),
+                            (dict(flank=0.8), "overhang"),
+                            (dict(height=4.4), "no middle"),
+                            (dict(r_end=0.6, flank=2.5), "stick to the bed"),
+                            (dict(r_end=2.4), "do not catch"),
+                            (dict(between=2.0), "bunch up"),
+                            (dict(n_rollers=5), "no room")]:
+        assert any(message in e for e in replace(base, **change).check_invariants()), message
+
+
+@pytest.mark.slow
+def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
+    base = RollerBearing()
+    inner, outer, rollers = base.build()
+    base.verify(inner, outer, rollers)
+
+    # straight rollers in straight races: nothing holds anything
+    straight = replace(base, r_end=base.r_mid, foot=0.0)
+    errs = straight.check_mechanics(*straight.build())
+    for way in ("up", "down"):
+        assert f"inner race falls out {way}" in errs and f"rollers fall out {way}" in errs
+
+    # long shallow flanks hold, but let the races rattle
+    loose = replace(base, r_end=2.2, end=1.0, flank=2.5)
+    assert any("slides" in e for e in loose.check_mechanics(*loose.build()))
+
+    # something on the outer race reaches over the rollers: free as printed, not when turned
+    peg = Manifold.cylinder(1.0, 0.5).translate((base.pitch_r + 1.8, 0, base.height - 1.0))
+    finger = outer + peg.rotate((0, 0, 180 / base.n_rollers))
+    assert any("jams" in e for e in base.check_mechanics(inner, finger, rollers))
+
+    fat = [k.scale((1.1, 1.1, 1.0)) for k in rollers]
+    assert any("mm <" in e for e in base.check_mechanics(inner, outer, fat))
+    assert base.check_mechanics(inner, outer, rollers[1:]) == ["expected 18 rollers, got 17"]

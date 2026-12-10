@@ -9,6 +9,7 @@ from .joints import (
     Joint,
     RampBarb,
     RevoluteHinge,
+    RollerBearing,
     ScrewSlideJoint,
     TBarJoint,
     cantilever_strain,
@@ -19,6 +20,7 @@ from .limits import DEFAULT_LIMITS, PrintLimits
 from .piece import Piece
 from .printcheck import check_piece
 from .soyombo import FIDGETS, SOYOMBO
+from .soyombo_flat import SOYOMBO_FLAT
 
 
 def catalogue() -> dict[str, Piece]:
@@ -30,6 +32,7 @@ __all__ = [
     "BRACELETS",
     "FIDGETS",
     "SOYOMBO",
+    "SOYOMBO_FLAT",
     "BoundJoint",
     "CantileverSnap",
     "Chain",
@@ -40,6 +43,7 @@ __all__ = [
     "PrintLimits",
     "RampBarb",
     "RevoluteHinge",
+    "RollerBearing",
     "ScrewSlideJoint",
     "TBarJoint",
     "TwistFidget",
