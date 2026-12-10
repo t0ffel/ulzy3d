@@ -15,7 +15,11 @@ from ulzy3d import plate
 from ulzy3d.emblem import BULB, disc, moon_circles, slab
 from ulzy3d.joints import PlanetaryGears
 
-GEARS = PlanetaryGears()
+# No carrier holds the planets, so the play is all the gears': with the defaults one could tilt
+# 4 deg and float 0.4 mm toward a neighbour, ride over the teeth and jam. No room below the tips
+# (root), a steeper lean and 1 mm more height leave 0.25 mm and 3 deg, the hub 0.7 mm along
+# the axis, not 1.0. The gap is the least that keeps 0.2 mm across the leaning flanks.
+GEARS = PlanetaryGears(height=9.0, helix_deg=35.0, gap=0.245, root=0.0, max_play=0.8)
 R = GEARS.outer_r       # mm, ring outside, the emblem's sun disc: all proportions follow from it
 FLAT = 6.0              # mm, thickness of flame and moon: lower than the gears
 BEVEL = 0.6             # mm, along their front edges
