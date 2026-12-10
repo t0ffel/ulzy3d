@@ -211,3 +211,30 @@ vertical.
   enough `n_divisions` for smooth spirals).
 - 3MF writer details (Bambu Studio must open it as one object).
 - ~~Whether the stretched shape needs an end stop~~: it does, see revision 7.
+
+## Revision 8 (2026-12-10): a flat flame, in one piece
+
+The review: the flame was too sharp. Its needle tips poked the fingers. A main point made of 12
+thin wedge slivers felt sharp too.
+
+- **Approaches** (each one rendered, front, side, 3/4 and top, next to the flat spinner):
+  - A. The same flame with round tips. Smallest change. It looked like fingers, and the
+    slivers stay.
+  - B. A flat flame 4.6 mm thick that twists with the wedges, about 50 deg over its height.
+    Two wedges carry it, with one seam up the middle. Biggest flame, 18 mm wide.
+  - **C (chosen)**. A flat, straight flame, the flat Soyombos' outline, on one wedge. Smaller,
+    13 mm wide.
+- **Central post**: wedge 0 owns a solid post through the whole height, r 7 (`post_r` on
+  `ScrewSlideJoint`). It replaces the r 2 hole and its corbelled spike. The other 11 wedges
+  start a gap outside it and slide round it. A post is round, so any screw motion keeps it
+  clear of them: the flame on top can be any shape inside r 7.
+- **Flame**: the flat figures' outline, redrawn so its tongues never pinch shut: a round bulb,
+  open drop-shaped notches, wavy side tongues and an S-curved middle one. Tongues at least
+  1.5 mm wide, ends rounded r 0.7. 5 mm thick, all edges rounded r 1.2. 12.9 mm wide, about
+  19 mm tall, in the plane of the twist at mid-flame. Its bulb sinks into the top of the sun.
+- **Sun**: a whole sphere to the pole now (no waist). Over the post its top is plain and in one
+  piece, a round cap under the flame.
+- **Stem**: STEM_R 9 -> 10. Round the post the other wedges are left with a ring from r 7.4 to
+  10. That ring joins their moon parts to their sun parts.
+- **Bevels**: radii (7.4, 9), so they start outside the post.
+- About 46 x 65 mm (was 70.8). Moon, sun band, frieze, dovetails and end stops unchanged.
