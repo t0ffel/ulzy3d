@@ -4,7 +4,6 @@ import re
 import zipfile
 
 import numpy as np
-import ocp_vscode
 import pytest
 
 from ulzy3d import BRACELETS, FIDGETS, ScrewSlideJoint, TwistFidget, cli, plate
@@ -31,15 +30,6 @@ def dummy(monkeypatch):
     return fidget
 
 
-@pytest.fixture
-def shown(monkeypatch):
-    """What `ulzy3d show` sends to the viewer: a list of (name, colour, shape)."""
-    out = []
-    monkeypatch.setattr(ocp_vscode, "show", lambda *shapes, names, colors:
-                        out.extend(zip(names, colors, shapes, strict=True)))
-    return out
-
-
 # ------------------------------------------------------------------ the interface
 
 def test_parts_are_closed_and_named(assembly):
@@ -47,15 +37,6 @@ def test_parts_are_closed_and_named(assembly):
     assert len(parts) == len(names) == len(set(names)) > 1
     for part in parts:
         plate.check_closed(part)
-
-
-def test_view_shows_every_part_where_it_prints(assembly):
-    view = assembly.view()
-    assert len(view) == len(assembly.parts())
-    for (shape, colour), part in zip(view, assembly.parts()):
-        assert isinstance(colour, str)
-        box = shape.bounding_box()
-        assert np.allclose([tuple(box.min), tuple(box.max)], plate.bbox([part]), atol=0.02)
 
 
 def test_summary_is_one_line_led_by_the_name(assembly):
@@ -89,30 +70,14 @@ def test_export_fidget_writes_closed_stl_and_skips_step(name, dummy, tmp_path, c
     assert plate.volume(stl) == pytest.approx(sum(w.volume() for w in wedges), rel=1e-5)
 
 
-def test_default_is_all_bracelets_not_fidgets(dummy, tmp_path, shown, capsys):
+def test_default_is_all_bracelets_not_fidgets(dummy, tmp_path, capsys):
     cli.main(["export", "--dir", str(tmp_path)])
     assert {p.name for p in tmp_path.iterdir()} == {f"{n}.{e}" for n in BRACELETS
                                                     for e in ("stl", "step")}
     assert "skipped" not in capsys.readouterr().out
-    cli.main(["show"])
-    assert {name.split("/")[0] for name, _, _ in shown} == set(BRACELETS)
 
 
-def test_show_puts_pieces_side_by_side(dummy, shown):
-    cli.main(["show", "soyombo", "bracelet1", "dummy"])
-    spans = {}
-    for name, _, shape in shown:
-        box = shape.bounding_box()
-        lo, hi = spans.get(name.split("/")[0], (np.inf, -np.inf))
-        spans[name.split("/")[0]] = min(lo, box.min.Y), max(hi, box.max.Y)
-    assert list(spans) == ["soyombo", "bracelet1", "dummy"]
-    a, b, c = spans.values()
-    assert a[0] == pytest.approx(-a[1], abs=0.1)         # the first stays where it is built
-    assert b[0] - a[1] == pytest.approx(plate.GAP, abs=1e-3)
-    assert c[0] - b[1] == pytest.approx(plate.GAP, abs=1e-3)
-
-
-@pytest.mark.parametrize("cmd", ["plate", "export", "show"])
+@pytest.mark.parametrize("cmd", ["plate", "export"])
 def test_unknown_name_lists_the_catalogue(cmd, dummy):
     with pytest.raises(SystemExit, match=r"unknown piece\(s\): nope; .*bracelet1.*soyombo, dummy"):
         cli.main([cmd, "bracelet1", "nope"])

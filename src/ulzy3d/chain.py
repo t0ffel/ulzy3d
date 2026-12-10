@@ -289,11 +289,6 @@ class Chain:
         """build() as closed meshes, for the plate and STL."""
         return [plate.from_shape(p) for p in self._pieces]
 
-    def view(self):
-        """build() with viewer colours: links alternate, clasp pieces stand out."""
-        links = [("goldenrod", "darkgoldenrod")[i % 2] for i in range(self.LINKS)]
-        return list(zip(self._pieces, ["sienna", *links, "sienna"], strict=True))
-
     def overhangs(self, layer):
         """Per piece, found on the exact faces: bridges, pins and holes are told from slopes."""
         return [overhangs(p, layer) for p in self._pieces]

@@ -61,7 +61,7 @@ from ulzy3d.pattern import (
 
 def test_pattern_subpackage_has_zero_cad_imports():
     pkg_dir = Path(pat.__file__).parent
-    forbidden = {"build123d", "manifold3d", "OCP", "ocp_vscode"}
+    forbidden = {"build123d", "manifold3d", "OCP"}
     py_files = list(pkg_dir.glob("*.py"))
     assert len(py_files) >= 5
     for path in py_files:

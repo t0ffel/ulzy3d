@@ -6,7 +6,6 @@ import pytest
 from manifold3d import JoinType, Manifold, OpType
 from ulzy3d import soyombo as s
 from ulzy3d.fidget import TwistFidget, bevel_depths, grooved_body, seam_borders, trim_relief
-from ulzy3d.viewer import to_face
 from printing import LAYER, MAX_SLOPE_DEG, MIN_BED_CONTACT, MIN_XY_WALL
 from manifold3d import CrossSection
 
@@ -149,32 +148,6 @@ def test_3mf_one_object_on_bed(tmp_path):
     v = np.array(re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', xml), float)
     assert abs(v[:, 2].min()) < 1e-6
     assert np.allclose((v[:, :2].min(0) + v[:, :2].max(0)) / 2, (BED_X / 2, BED_Y / 2), atol=0.1)
-
-
-def test_to_face_carries_the_mesh():
-    from build123d import BoundBox
-    from OCP.BRep import BRep_Tool
-    from OCP.TopLoc import TopLoc_Location
-
-    m = s.SOYOMBO.wedges()[0]
-    mesh = m.to_mesh()
-    face = to_face(m)
-    tri = BRep_Tool.Triangulation_s(face.wrapped, TopLoc_Location())
-    assert tri.NbTriangles() == len(mesh.tri_verts)
-    assert tri.NbNodes() == len(mesh.vert_properties)
-    bb = BoundBox.from_topo_ds(face.wrapped, optimal=False)
-    v = mesh.vert_properties[:, :3]
-    assert np.allclose([bb.min.X, bb.min.Y, bb.min.Z], v.min(0), atol=0.05)
-    assert np.allclose([bb.max.X, bb.max.Y, bb.max.Z], v.max(0), atol=0.05)
-
-
-def test_show_soyombo(monkeypatch):
-    shown = {}
-    monkeypatch.setattr("ocp_vscode.show", lambda *a, **k: shown.update(shapes=a, **k))
-    main(["show", "soyombo"])
-    assert len(shown["shapes"]) == 12
-    assert shown["names"] == [f"soyombo/wedge{k}" for k in range(12)]
-    assert len(set(shown["colors"])) == 2
 
 
 def test_horns_wider_than_sun_show_the_crescent():
