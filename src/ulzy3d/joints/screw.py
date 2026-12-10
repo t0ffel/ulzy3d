@@ -20,6 +20,10 @@ class ScrewSlideJoint(Joint):
     constant screw rate `twist_rate` (deg/mm), translating any wedge by `dz` while
     rotating by `dz * twist_rate` slides smoothly along its neighbours' helical pockets
     while hooking shoulders block radial or tangential separation.
+
+    That slide alone would never end: the wedges would part. With a `stop_zone`, each tongue's
+    head carries a peg that runs in a deeper groove at the back of its slot, closed at both
+    ends, so neighbours stop after `travel` mm either way, dovetails still engaged.
     """
     height: float = 56.0
     n_wedges: int = 12
@@ -33,6 +37,12 @@ class ScrewSlideJoint(Joint):
     head_w: float = 3.6
     head_l: float = 1.6
     head_s: float = 0.8
+    stop_zone: tuple[float, float] | None = None   # z the stop grooves may span; None: no stops.
+                                                   #   The body must be whole around them there
+    stop_l: float = 1.2             # how far the peg reaches past the head's point
+    stop_h: float = 0.8             # the peg's height at its tip; ramps make its root taller
+    stop_wall: float = 1.9          # from the peg to the wedge's far seam, before shrink
+    stop_tilt: float = 43.0         # deg from vertical, overhang of peg underside and groove roof
     segments: int = 128
     max_edge: float = 1.0
     slices_per_mm: float = 2.0
@@ -58,6 +68,11 @@ class ScrewSlideJoint(Joint):
         """Unit vectors `(u, n)` along wedge `k`'s leading radial seam and across it."""
         a = np.radians((k + 1) * self.step_deg)
         return np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+
+    @property
+    def shrink(self) -> float:
+        """How far each wedge's section stays inside its cell in the dovetail zone."""
+        return float(self.gap / 2 * self.tilt(self.seam_r0))
 
     # ---------------------------------------------------------- geometry
 
@@ -107,10 +122,70 @@ class ScrewSlideJoint(Joint):
         """Wedge `k`'s 2D cross-section, shrunk for 3D helical clearance and edge-refined."""
         k = k % self.n_wedges
         cell = (CrossSection(self.sector(k)) + self.tongue(k)) - self.tongue((k - 1) % self.n_wedges)
-        shrink = float(self.gap / 2 * self.tilt(self.seam_r0))
-        sec = cell.offset(-shrink, JoinType.Round, quality=self.segments)
+        sec = cell.offset(-self.shrink, JoinType.Round, quality=self.segments)
         sec = sec - self.seam_strip(k * self.step_deg) - self.seam_strip((k + 1) * self.step_deg)
         return self.refine(sec, self.max_edge)
+
+    # End stops, in the frame of a seam at angle 0 and z = 0: x out along the seam, y across it,
+    # from the wedge with the tongue into the one with the slot.
+
+    def peg_plan(self) -> CrossSection:
+        """The stop peg from above, before shrink: from inside the tongue's head past its point,
+        `stop_wall` clear of the far seam of the wedge it reaches into."""
+        w = self.head_w / 2 - 0.2                 # no face in line with the head's sides
+        y0, y1 = self.neck_l + self.head_s / 2, self.neck_l + self.head_l + self.stop_l
+        box = CrossSection.square((2 * w, y1 - y0)).translate((self.joint_r - w, y0))
+        size = 4 * self.sector_r
+        near_side = CrossSection.square((size, size)).translate((self.stop_wall, -size / 2))
+        return box ^ near_side.rotate(self.step_deg - 90)
+
+    def _peg_reach(self) -> float:
+        """From the sides of the head, where the peg's ramps come out of it, to the peg's tip."""
+        return float(self.peg_plan().bounds()[3]) - (self.neck_l + self.head_s)
+
+    def stop_ramps(self) -> tuple[float, float]:
+        """Rise per mm across the seam of the (peg's underside, groove's roof). The seams lean
+        toward +y on the way up, which flattens the first and steepens the second."""
+        m = 1 / np.tan(np.radians(self.stop_tilt))
+        k, w = np.radians(self.twist_rate), self.head_w / 2
+        return (float(m / max(1 - m * k * (self.joint_r + w), 0.1)),
+                float(m / (1 + m * k * (self.joint_r - w))))
+
+    @property
+    def travel(self) -> float:
+        """How far neighbours slide either way from the closed pose before the stops meet, mm."""
+        if self.stop_zone is None:
+            return float("inf")
+        lo, hi = self.stop_zone
+        return (hi - lo - self.stop_h - sum(self.stop_ramps()) * self._peg_reach()) / 2
+
+    def _stop_solid(self, plan: CrossSection, play: float) -> Manifold:
+        """`plan` between the peg's ramped underside and top, moved apart by `play` each way,
+        twisted with the wedges. The peg is printed mid-travel; its groove fills `stop_zone`."""
+        up, down = self.stop_ramps()
+        lo, hi = self.stop_zone
+        root = self.neck_l + self.head_s          # the zone is measured there, see _peg_reach
+        pts = []
+        for x, y in np.vstack(plan.to_polygons()):
+            z0 = lo + self.travel - play + up * (y - root)
+            z1 = hi - self.travel + play - down * (y - root)
+            pts += [(x, y, z0), (x, y, z1)]
+
+        def twist(v: np.ndarray) -> np.ndarray:
+            x, y, z = v.T
+            a = np.radians(self.twist_rate) * z
+            return np.column_stack([np.cos(a) * x - np.sin(a) * y,
+                                    np.sin(a) * x + np.cos(a) * y, z])
+
+        return Manifold.hull_points(pts).refine_to_length(1 / self.slices_per_mm).warp_batch(twist)
+
+    def stop_peg(self) -> Manifold:
+        """The peg on the tongue's head."""
+        return self._stop_solid(self.peg_plan().offset(-self.shrink, JoinType.Miter), 0.0)
+
+    def stop_groove(self) -> Manifold:
+        """The groove at the back of the slot: where the peg goes within `travel`, with clearance."""
+        return self._stop_solid(self.peg_plan().offset(self.shrink, JoinType.Miter), self.travel)
 
     def screw(self, part: Manifold, dz: float) -> Manifold:
         """Helical screw motion along the joint axis: `dz` along Z, `dz * twist_rate` deg about Z."""
@@ -123,11 +198,49 @@ class ScrewSlideJoint(Joint):
         out = [Manifold.extrude(self.wedge_section(k), self.height,
                                 n_divisions=div, twist_degrees=twist)
                for k in range(self.n_wedges)]
+        if self.stop_zone is not None:
+            peg, groove = self.stop_peg(), self.stop_groove()
+            out = [w + peg.rotate((0, 0, (k + 1) * self.step_deg))
+                   - groove.rotate((0, 0, k * self.step_deg)) for k, w in enumerate(out)]
         if clip_body is not None:
             out = [w ^ clip_body for w in out]
         return out
 
     # ------------------------------------------------------ verification
+
+    def slide_limit(self, wedge: Manifold, neighbour: Manifold, way: int,
+                    step: float = 0.5) -> float | None:
+        """How far `wedge` slides up (`way` = 1) or down (-1) past a fixed neighbour before
+        something stops it, to `step` mm. None: nothing does, it slides right out."""
+        a, b = wedge.bounding_box(), neighbour.bounding_box()
+        apart = b[5] - a[2] if way > 0 else a[5] - b[2]
+        for dz in np.arange(step, apart, step):
+            if (self.screw(wedge, way * float(dz)) ^ neighbour).volume() > 1e-3:
+                return float(dz)
+        return None
+
+    def _check_retention(self, wedges: Sequence[Manifold]) -> list[str]:
+        """Every wedge is stopped both ways before it leaves the next one, by something the
+        play in the seam does not let it dodge, and is still hooked there."""
+        errs = []
+        # turning back about the axis pulls the tongue out of its slot alike at every height
+        lean, pull = (-np.degrees(d / self.joint_r) for d in (0.9 * self.gap, 0.9 * self.neck_l))
+        for k, w in enumerate(wedges):
+            nb = wedges[(k + 1) % self.n_wedges]
+            for way, name in ((1, "up"), (-1, "down")):
+                seam = f"wedge {k} sliding {name} past wedge {(k + 1) % self.n_wedges}"
+                stop = self.slide_limit(w, nb, way)
+                if stop is None:
+                    errs.append(f"{seam} slides right out: no end stop")
+                    continue
+                # leaning on the stop's ramp first uses up the play: look 2 mm on. The dragon
+                # egg (assets/), which holds in the hand, overlaps by 0.7 mm^3 there
+                past = self.screw(w, way * (stop + 2.0)).rotate((0, 0, lean))
+                if (past ^ nb).volume() < 0.5:
+                    errs.append(f"{seam}: the end stop at {stop:.1f} mm gives way to the seam's play")
+                if (self.screw(w, way * (stop - 0.5)).rotate((0, 0, pull)) ^ nb).volume() < 5.0:
+                    errs.append(f"{seam}: dovetail no longer hooked at the end stop, {stop:.1f} mm")
+        return errs
 
     def check_invariants(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
         errs = []
@@ -158,6 +271,14 @@ class ScrewSlideJoint(Joint):
             errs.append("2D dovetail tongue fails to hook slot shoulders when pulled across seam")
         if (s0.translate(tuple(u)) ^ s1).area() <= 0.2:
             errs.append("2D dovetail tongue fails to block +radial slide along seam")
+
+        if self.stop_zone is not None:
+            if self.travel <= 0:
+                errs.append(f"stop_zone {self.stop_zone} leaves the stop pegs no travel")
+            groove = self.peg_plan().offset(self.shrink, JoinType.Miter)
+            walls = (s0 - groove).offset(-limits.min_xy_wall / 2)
+            if len(walls.decompose()) != 1:
+                errs.append(f"stop groove leaves the wedge thinner than {limits.min_xy_wall:.2f} mm")
         return errs
 
     def check_mechanics(self, wedges: Sequence[Manifold], *,
@@ -185,7 +306,7 @@ class ScrewSlideJoint(Joint):
         slice_h = self.height / self.n_divisions
         if slide_offsets is None:
             near = min(0.5 * slice_h, 0.25 * self.height)
-            far = min(max(3.25, 1.5 * slice_h), 0.35 * self.height)
+            far = min(max(3.25, 1.5 * slice_h), 0.35 * self.height, max(0.9 * self.travel, near))
             slide_offsets = (-far, -near, near, far)
         for dz in slide_offsets:
             moved = self.screw(wedges[0], float(dz))
@@ -202,4 +323,4 @@ class ScrewSlideJoint(Joint):
         out = wedges[0].translate((float(np.cos(mid_a)), float(np.sin(mid_a)), 0.0))
         if (out ^ wedges[1]).volume() <= 1.0 and (out ^ wedges[-1]).volume() <= 1.0:
             errs.append("wedge 0 is not captured radially in 3D (1 mm outward shift did not collide)")
-        return errs
+        return errs + self._check_retention(wedges)

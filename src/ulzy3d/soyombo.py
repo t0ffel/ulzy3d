@@ -97,6 +97,7 @@ SECTOR_R = 30.0     # mm, sector outer radius (beyond the body, which clips it)
 NECK_W, NECK_L = 1.8, 1.8   # mm, tongue neck before shrink (along seam x out of it)
 HEAD_W, HEAD_L = 3.6, 1.6   # mm, head width x length before shrink: shoulder, then point
 HEAD_S = 0.8        # mm, square shoulder at the head's base: sharp barbs would round off
+STOP_ZONE = (15.0, 38.3)    # mm, z of the end stops' grooves: inside the sun, walled in by it
 SEGMENTS = 128      # segments per full circle
 MAX_EDGE = 1.0      # mm, longest section edge: long edges sag between twisted slices
 RELIEF_EDGE = 0.4   # mm, longest edge of the flat reliefs before they are wrapped
@@ -128,6 +129,7 @@ JOINT = ScrewSlideJoint(
     head_w=HEAD_W,
     head_l=HEAD_L,
     head_s=HEAD_S,
+    stop_zone=STOP_ZONE,
     segments=SEGMENTS,
     max_edge=MAX_EDGE,
 )

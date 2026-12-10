@@ -1,4 +1,5 @@
 import re, zipfile
+from dataclasses import replace
 from ulzy3d.cli import main
 from ulzy3d.plate import BED_X, BED_Y
 import numpy as np
@@ -79,22 +80,42 @@ def _others(w, k):
     return Manifold.batch_boolean([m for j, m in enumerate(w) if j != k], OpType.Add)
 
 
-# 0.25 + 3n mm: always off the 0.5 mm slice grid, out to a full wedge height either way
-STROKE = 0.25 + 3.0 * np.arange(-int(s.HEIGHT // 3) - 1, int(s.HEIGHT // 3) + 1)
+# off the 0.5 mm slice grid, from end stop to end stop
+STROKE = np.linspace(-1, 1, 14) * (s.JOINT.travel - 0.1)
 
 
-def test_stroke_covers_the_full_height():
-    assert STROKE.min() < -s.HEIGHT + 3 and STROKE.max() > s.HEIGHT - 3
+def test_stroke_is_long_enough_to_play_with():
+    assert s.JOINT.travel >= 8                # between neighbours; 6 times that across the ring
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("k", range(s.N_WEDGES - 1))  # tip, side flames and tongues differ by wedge
-def test_every_wedge_slides_full_stroke(k):           # one test per wedge, to run in parallel
+def test_every_wedge_slides_between_its_stops(k):     # one test per wedge, to run in parallel
     w = s.SOYOMBO.wedges()
     # k sliding by dz past j is j sliding by -dz past k: the +-stroke covers j < k
     rest = Manifold.batch_boolean(w[k + 1:], OpType.Add)
     for dz in STROKE:
         assert (s.SOYOMBO.screw(w[k], dz) ^ rest).volume() < 1e-3, dz
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("way", [1, -1], ids=["up", "down"])
+def test_no_wedge_slides_out_of_its_neighbour(way):
+    """The first print fell apart: nothing kept a wedge from sliding all the way out."""
+    w = s.SOYOMBO.wedges()
+    for k in range(s.N_WEDGES):
+        stop = s.JOINT.slide_limit(w[k], w[(k + 1) % s.N_WEDGES], way)
+        assert stop is not None, f"wedge {k} slides right out"
+        assert stop == pytest.approx(s.JOINT.travel, abs=0.6), k
+
+
+@pytest.mark.slow
+def test_stop_grooves_are_walled_in_by_the_sun():
+    bare = replace(s.JOINT, stop_zone=None).build_wedges()[0]
+    cut = s.JOINT.stop_groove() ^ bare                    # what the groove adds to the slot
+    assert cut.volume() > 20
+    around = Manifold.cylinder(s.HEIGHT + 2, 40).translate((0, 0, -1)) - s.SOYOMBO.body()
+    assert around.min_gap(cut, 3.0) >= MIN_XY_WALL
 
 
 @pytest.mark.slow
@@ -107,12 +128,12 @@ def test_wrong_handed_screw_jams():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("pose", ["alternate", "staircase", "half_out"])
+@pytest.mark.parametrize("pose", ["alternate", "mountain", "half_out"])
 def test_fully_expanded_pose_is_collision_free(pose):
-    h = s.HEIGHT
-    dz = {"alternate": [(-1) ** k * h / 2 for k in range(12)],    # every other up/down
-          "staircase": [k * h / 12 for k in range(12)],           # spiral staircase
-          "half_out": [(k % 3 - 1) * h * 0.9 for k in range(12)],  # three tiers, nearly out
+    h = s.JOINT.travel - 0.1                  # the most between neighbours, all round the ring
+    dz = {"alternate": [k % 2 * h for k in range(12)],          # every other one up
+          "mountain": [min(k, 12 - k) * h for k in range(12)],  # up one side, down the other
+          "half_out": [min(k, 12 - k) * h / 2 for k in range(12)],
           }[pose]
     moved = [s.SOYOMBO.screw(m, d) for m, d in zip(s.SOYOMBO.wedges(), dz)]
     for i in range(12):

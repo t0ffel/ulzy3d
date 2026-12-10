@@ -114,6 +114,12 @@ wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any pie
 `BRACELETS` or `FIDGETS` (or any custom assembly passed to `verify_all(piece)`) exposing
 bound joints from `.joints()` gets full mechanical simulation tests automatically.
 
+A `ScrewSlideJoint` needs end stops, or its wedges slide right out of each other: give it a
+`stop_zone`, the heights between which the body is wide enough to wall in the stop grooves.
+Each tongue then carries a peg that runs in a groove closed at both ends, as in the dragon egg,
+and neighbours stop after `travel` mm either way. `check_mechanics` slides every wedge up and
+down past the next one and fails if nothing stops it.
+
 Clasps: bracelet1 snap box, bracelet2 T-bar toggle, bracelet3 fold-over latch. Pick one
 with `Chain(section, clasp=ToggleClasp)`; the links resize so the closed ring still fits
 the wrist. New clasp: subclass `Clasp` (start/end pieces, `reach`, `length`, `joints`).

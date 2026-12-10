@@ -170,6 +170,7 @@ def test_new_twist_fidget_gets_full_simulation_automatically():
         sector_r=20.0,
         gap=0.4,
         joint_r=8.5,
+        stop_zone=(2.0, 22.0),
     )
     bead = TwistFidget(
         "twist_bead",
@@ -415,3 +416,34 @@ def test_screw_slide_joint_mechanics_catch_coarse_faceting_and_uncaptured_sector
         for k in range(plain.n_wedges)
     ]
     assert any("not captured radially" in e for e in plain.check_mechanics(plain_wedges))
+
+
+STOPPED = ScrewSlideJoint(height=30.0, n_wedges=8, sector_r=16.0, stop_zone=(2.0, 28.0))
+
+
+@pytest.mark.slow
+def test_screw_slide_joint_mechanics_catch_wedges_that_slide_apart():
+    STOPPED.verify(STOPPED.build_wedges())
+
+    # no end stops: every wedge slides out of both neighbours
+    endless = replace(STOPPED, stop_zone=None)
+    errs = endless.check_mechanics(endless.build_wedges())
+    assert len([e for e in errs if "slides right out" in e]) == 2 * endless.n_wedges
+    assert len(errs) == 2 * endless.n_wedges          # and nothing else is wrong with it
+
+    # a body that leaves the grooves open at the top: only the way up is free
+    lid_off = [w.trim_by_plane((0, 0, -1), -20.0) for w in STOPPED.build_wedges()]
+    errs = STOPPED.check_mechanics(lid_off)
+    out = [e for e in errs if "slides right out" in e]
+    assert len(out) == STOPPED.n_wedges and all("up" in e for e in out)
+
+    # stops no deeper than the play in the seam are dodged by leaning the wedge over
+    shallow = replace(STOPPED, stop_l=0.1)
+    assert any("gives way" in e for e in shallow.check_mechanics(shallow.build_wedges()))
+
+
+def test_screw_slide_joint_invariants_catch_bad_stops():
+    assert not STOPPED.check_invariants()
+    assert any("no travel" in e for e in replace(STOPPED, stop_zone=(2.0, 6.0)).check_invariants())
+    assert any("stop groove" in e for e in replace(STOPPED, n_wedges=12, stop_wall=0.5,
+                                                   stop_l=3.0).check_invariants())
