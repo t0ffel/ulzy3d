@@ -295,7 +295,8 @@ def test_main_point_grows_out_of_the_flame():
 
 def test_sun_band_wraps_sun_around_equator():
     band = s.sun_band()
-    assert len(band.decompose()) == 1                     # one closed ring of meander
+    assert len(band.decompose()) == 1                     # one closed ring of meander:
+    assert band.genus() == s.SUN_BAND_N + 1               # a window per period + the ring's hole
     v = band.to_mesh().vert_properties[:, :3]
     d = np.linalg.norm(v - (0, 0, s.SUN_C), axis=1)
     assert d.min() > s.SUN_R - 0.35 and d.max() < s.SUN_R + s.SUN_BAND_H + 0.01  # hugs the sun

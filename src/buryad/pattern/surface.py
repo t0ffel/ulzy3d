@@ -57,6 +57,13 @@ class ConformalSurface:
         n = np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), EPS)
         return d / n
 
+    def smooth_normal(self, u: float | np.ndarray, v: float | np.ndarray) -> np.ndarray:
+        """Outward unit normal of the smooth surface the chart stands for, shape (..., 3).
+
+        The chart's own normal, except where that is faceted (see RevolvedSurface).
+        """
+        return self.normal(u, v)
+
     def project(self, pts: np.ndarray) -> SurfaceProjection:
         """Project 3D points (..., 3) to (u, v, h, scale)."""
         raise NotImplementedError
@@ -248,6 +255,10 @@ class RevolvedSurface(ConformalSurface):
         orient = 1.0 if (prof[-1, 1] >= prof[0, 1]) else -1.0
         self._sub_nr = orient * (dz / self._sub_ds)
         self._sub_nz = orient * (-dr / self._sub_ds)
+        # Their angles at the subsegments' midpoints, where a sampled curve's chord is parallel
+        # to the curve: meridian() interpolates between these
+        self._mid_s = self._sub_s0 + 0.5 * self._sub_ds
+        self._mid_angle = np.unwrap(np.arctan2(self._sub_nz, self._sub_nr))
 
         # Boundary segments for 3D Euclidean distance in (rho, z):
         # profile segments + optional bottom/top flat disks (never the interior rho=0 axis!)
@@ -302,7 +313,8 @@ class RevolvedSurface(ConformalSurface):
         scale = safe_r / self.r_ref
         return v, scale
 
-    def _v_to_rz_normal(self, v: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def _v_to_sub(self, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(index, fraction along it) of the profile subsegment at v."""
         v_clamped = np.clip(v, 0.0, self._v_nodes[-1])
         idx = np.clip(
             np.searchsorted(self._v_nodes[1:], v_clamped, side="right"),
@@ -312,8 +324,6 @@ class RevolvedSurface(ConformalSurface):
         d_mu = (v_clamped - self._v_nodes[idx]) / self.r_ref
         ra = self._sub_r0[idx]
         rb = self._sub_r1[idx]
-        za = self._sub_z0[idx]
-        zb = self._sub_z1[idx]
         dlen = self._sub_ds[idx]
         clamped = self._sub_clamped[idx]
 
@@ -327,16 +337,43 @@ class RevolvedSurface(ConformalSurface):
         ds_clamp = self._r_min * d_mu
 
         ds_local = np.where(clamped, ds_clamp, np.where(flat, ds_flat, ds_exp))
-        frac = np.clip(ds_local / dlen, 0.0, 1.0)
-        r_val = ra + frac * (rb - ra)
-        z_val = za + frac * (zb - za)
-        return r_val, z_val, self._sub_nr[idx], self._sub_nz[idx]
+        return idx, np.clip(ds_local / dlen, 0.0, 1.0)
+
+    def _sub_rz(self, idx: np.ndarray, frac: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return (self._sub_r0[idx] + frac * (self._sub_r1[idx] - self._sub_r0[idx]),
+                self._sub_z0[idx] + frac * (self._sub_z1[idx] - self._sub_z0[idx]))
+
+    def meridian(
+        self, v: float | np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """(r, z, nr, nz) at v: the point on the profile and the smooth outward unit normal.
+
+        eval() and normal() use the profile polyline's own normal, constant along each segment.
+        This one turns continuously from segment midpoint to segment midpoint, so for a
+        profile sampled from a smooth curve it is the curve's normal (to second order in the
+        step; only within half a segment of the profile's ends is it the segment's). Corners
+        in the profile are rounded off over the halves of the segments that meet there.
+        v is clamped to the profile.
+        """
+        idx, frac = self._v_to_sub(np.asarray(v, dtype=float))
+        r, z = self._sub_rz(idx, frac)
+        s = self._sub_s0[idx] + frac * self._sub_ds[idx]
+        angle = np.interp(s, self._mid_s, self._mid_angle)
+        return r, z, np.cos(angle), np.sin(angle)
+
+    def smooth_normal(self, u: float | np.ndarray, v: float | np.ndarray) -> np.ndarray:
+        u_a, v_a = np.broadcast_arrays(np.asarray(u, dtype=float), np.asarray(v, dtype=float))
+        _, _, nr, nz = self.meridian(v_a)
+        theta = u_a / self.r_ref
+        return np.stack([nr * np.cos(theta), nr * np.sin(theta), nz], axis=-1)
 
     def eval(self, u: float | np.ndarray, v: float | np.ndarray, h: float | np.ndarray = 0.0) -> np.ndarray:
         u_a, v_a, h_a = np.broadcast_arrays(
             np.asarray(u, dtype=float), np.asarray(v, dtype=float), np.asarray(h, dtype=float)
         )
-        r, z, nr, nz = self._v_to_rz_normal(v_a)
+        idx, frac = self._v_to_sub(v_a)
+        r, z = self._sub_rz(idx, frac)
+        nr, nz = self._sub_nr[idx], self._sub_nz[idx]
         theta = u_a / self.r_ref
         rho = r + h_a * nr
         zz = z + h_a * nz
@@ -464,6 +501,11 @@ class DomedCuffSurface(RevolvedSurface):
 
     def eval(self, u: float | np.ndarray, v: float | np.ndarray, h: float | np.ndarray = 0.0) -> np.ndarray:
         return super().eval(u, np.asarray(v, dtype=float) + self._v_center, h=h)
+
+    def meridian(
+        self, v: float | np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        return super().meridian(np.asarray(v, dtype=float) + self._v_center)
 
     def project(self, pts: np.ndarray) -> SurfaceProjection:
         proj = super().project(pts)

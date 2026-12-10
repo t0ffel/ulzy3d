@@ -850,17 +850,21 @@ class Stroke(Pattern2D):
     path: StrokePath
     width: float | tuple[float, float] | Callable[[np.ndarray], np.ndarray] = 1.0
 
-    def _half_width(self, s: np.ndarray) -> np.ndarray | float:
+    def half_width(self, s: float | np.ndarray) -> np.ndarray:
+        """Half the stroke's width at normalized path parameter s in [0, 1], same shape as s."""
+        s = np.asarray(s, dtype=float)
         if callable(self.width):
-            return 0.5 * np.asarray(self.width(s), dtype=float)
-        if isinstance(self.width, tuple):
+            w = np.asarray(self.width(s), dtype=float)
+        elif isinstance(self.width, tuple):
             w0, w1 = float(self.width[0]), float(self.width[1])
-            return 0.5 * (w0 + (w1 - w0) * s)
-        return 0.5 * float(self.width)
+            w = w0 + (w1 - w0) * s
+        else:
+            w = float(self.width)
+        return np.broadcast_to(0.5 * w, s.shape)
 
     def sdf(self, pts: np.ndarray) -> np.ndarray:
         d, s = self.path.distance_and_param(pts)
-        return d - self._half_width(s)
+        return d - self.half_width(s)
 
     def transform(self, M: np.ndarray, offset=(0.0, 0.0)) -> Stroke:
         M_arr = np.asarray(M, dtype=float)

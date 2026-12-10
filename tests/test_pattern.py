@@ -574,3 +574,45 @@ def test_emboss_deboss_and_curved_cuff_relief_semantics():
     # Verify wrist opening gap of EllipticCuffSurface is empty (> 0) in band_sdf
     wrist_gap_pt = np.array([[0.0, -26.0, 0.0]])  # phi = -pi/2, center of 65-deg wrist opening
     assert cuff.band_sdf(wrist_gap_pt, thickness=2.2)[0] > 5.0
+
+
+# ---------------------------------------------------------------------------
+# 6. What buryad.relief builds meshes from: half-widths, meridian, smooth normals
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("width, expected", [
+    (3.0, [1.5, 1.5, 1.5]),
+    ((2.0, 1.0), [1.0, 0.75, 0.5]),
+    (lambda s: 1.0 + s, [0.5, 0.75, 1.0]),
+])
+def test_stroke_half_width_along_the_path(width, expected):
+    stroke = Stroke(StrokePath([Line((0.0, 0.0), (1.0, 0.0))]), width=width)
+    hw = stroke.half_width(np.array([0.0, 0.5, 1.0]))
+    assert hw.shape == (3,) and np.allclose(hw, expected)
+
+
+def test_revolved_meridian_is_smooth_where_the_chart_is_faceted():
+    R, n = 20.0, 60
+    a = np.linspace(-0.7, 0.7, n)
+    surf = RevolvedSurface(np.column_stack([R * np.cos(a), R * np.sin(a)]), closed_solid=False)
+    v = np.linspace(0.05, 0.95, 5000) * surf.v_range[1]
+    r, z, nr, nz = surf.meridian(v)
+    assert np.allclose(np.hypot(r, z), R, atol=2e-3)
+    assert np.allclose(np.hypot(nr, nz), 1.0)
+    assert np.abs(np.arctan2(nz, nr) - np.arctan2(z, r)).max() < 1e-4   # the sphere's own normal
+
+    p = surf.eval(0.3, v)
+    smooth, facet = surf.smooth_normal(0.3, v), surf.normal(0.3, v)
+    assert np.allclose(smooth, p / np.linalg.norm(p, axis=1, keepdims=True), atol=1e-4)
+    jump = lambda m: np.linalg.norm(np.diff(m, axis=0), axis=1).max()
+    assert jump(facet) > 0.02 and jump(smooth) < 0.001
+
+
+def test_smooth_normal_follows_each_surfaces_own_chart():
+    cuff = DomedCuffSurface()
+    r, z, nr, nz = cuff.meridian(np.array([0.0]))      # v = 0: the cuff's equator
+    assert np.allclose((r[0], z[0], nr[0], nz[0]), (cuff.wrist_radius, 0, 1, 0), atol=2e-3)
+    for surf in (CylinderSurface(9.0), EllipticCuffSurface(), cuff):
+        u, v = np.linspace(-15, 15, 11), np.linspace(-4, 4, 11)
+        assert np.allclose(surf.smooth_normal(u, v), surf.normal(u, v), atol=5e-3)
