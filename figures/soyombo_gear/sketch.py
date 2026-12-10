@@ -4,7 +4,8 @@ A print-in-place planetary gear set lies flat on the bed. The toothed hub with t
 sun, six planet gears run round it, flame and moon are one body with the ring gear. The teeth
 are herringbone, which locks everything together. Hold the hub, turn the rest.
 
-The moon is a piece of a cog wheel, the flame is cut with straight edges, both bolted on.
+The moon is a piece of a cog wheel, the flame is cut with straight edges, both with
+hex holes in raised collars. A cord through the flame's hangs it.
 
     make sketch FIG=soyombo_gear      # build/soyombo_gear/sketch.3mf + .png
 """
@@ -46,8 +47,13 @@ FLAME = [(-25, -62), (-62, -25), (-62, 12), (-48, 36), (-50, 54), (-39, 82),
          (-22, 47), (-9, 84), (-13, 110), (-2, 142),
          (0, 118), (13, 97), (24, 53), (14, 20), (14, 5), (21, -2), (29, -2), (36, 5), (36, 16),
          (28, 38), (36, 56), (39, 82), (50, 54), (48, 36), (62, 12), (62, -25), (25, -62)]
-FLAME_SCALE = 0.2145    # mm per unit: balances the moon about the sun
+FLAME_SCALE = 0.2130    # mm per unit: balances the moon about the sun
 FLAME_GAP = 1.5
+# Bushings: hex holes right through moon and flame, each in a raised round collar like a screw's
+# head. A cord through the flame's hangs it upright.
+HEX, COLLAR_R, COLLAR_H = 2.6, 2.7, 1.4     # mm, across the flats / collar's radius, height
+MOON_HOLES = (-138, -114, -90, -66, -42)    # deg, along the middle of the moon
+FLAME_HOLE = -32                            # flame units up from the bulb's centre
 BEVEL = 0.6
 WEB_H = 3.0
 GROOVE, GROOVE_IN, GROOVE_D = 0.8, 1.7, 0.6     # mm, engraved line: width, from the edge, depth
@@ -159,17 +165,20 @@ def slab(section, panel):
             - line.extrude(2).translate((0, 0, FLAT - GROOVE_D)))
 
 
-def bolts():
-    """Cap screws with a hex socket, standing on moon and flame."""
-    sink = GROOVE_D + 0.2       # mm, heads reach below the engraved line where they cross it
-    head = (Manifold.cylinder(sink + 1, 2.3, 2.3, 48)
-            + Manifold.cylinder(0.4, 2.3, 1.9, 48).translate((0, 0, sink + 1))
-            - hexagon(2.4).extrude(3).translate((0, 0, sink + 0.2))).translate((0, 0, FLAT - sink))
+def bushings():
+    """(collars, holes): what to add to and then cut out of moon and flame."""
+    sink = GROOVE_D + 0.2       # mm, collars reach below the engraved line where they cross it
+    h = sink + COLLAR_H
+    collar = (Manifold.cylinder(h - 0.4, COLLAR_R, COLLAR_R, 64)
+              + Manifold.cylinder(0.4, COLLAR_R, COLLAR_R - 0.4, 64).translate((0, 0, h - 0.4)))
+    foot = HEX / np.sqrt(3) + 0.3           # chamfer at the bed
+    hole = (hexagon(HEX).extrude(FLAT + COLLAR_H + 2).translate((0, 0, -1))
+            + Manifold.cylinder(foot, foot, 0.0, 64))
     mid = (MOON_OUT[0] + MOON_IN[0]) / 2
-    at = [(MOON_OUT[1] * np.cos(a), mid + MOON_OUT[1] * np.sin(a))
-          for a in np.radians([-138, -114, -90, -66, -42])]
-    at.append((0, R + FLAME_GAP + 30 * FLAME_SCALE))
-    return Manifold.batch_boolean([head.translate((x, y, 0)) for x, y in at], OpType.Add)
+    at = [(MOON_OUT[1] * np.cos(a), mid + MOON_OUT[1] * np.sin(a)) for a in np.radians(MOON_HOLES)]
+    at.append((0, R + FLAME_GAP + (62 + FLAME_HOLE) * FLAME_SCALE))
+    return tuple(Manifold.batch_boolean([m.translate((x, y, z)) for x, y in at], OpType.Add)
+                 for m, z in ((collar, FLAT - sink), (hole, 0)))
 
 
 def webs():
@@ -242,8 +251,9 @@ def main():
     flame = slab(flame_section(), flame_section())
     moon = slab(moon_section() + cog_teeth(), moon_section())
     cavity = Manifold.cylinder(H + 2, R - 1, R - 1, SEG).translate((0, 0, -1))
-    web, screws = webs(), bolts()
-    body = ring + ((flame + moon + web + screws) - cavity)
+    collars, holes = bushings()
+    flame, moon, collars, web = flame - holes, moon - holes, collars - holes, webs()
+    body = ring + ((flame + moon + web + collars) - cavity)
     parts = {"body": body, "hub": hub, **{f"planet {k}": p for k, p in enumerate(planets)}}
 
     v, t = plate.from_manifold(body)
@@ -278,12 +288,12 @@ def main():
 
     # picture: front, turned, gears cut open
     fire, silver, brass, steel = (214, 84, 38), (150, 160, 174), (214, 162, 62), (92, 100, 112)
-    fixed = [(flame, fire), (moon, silver), (ring, steel), (web, steel), (screws, brass)]
+    fixed = [(flame, fire), (moon, silver), (ring, steel), (web, steel), (collars, brass)]
     front = fixed + [(hub, brass)] + [(p, silver) for p in planets]
     spun = ([(p.rotate((0, 0, ring_turn(-35))), c) for p, c in fixed] + [(hub, brass)]
             + [(place(planet, p), silver) for p in planet_poses(-35)])
     half = Manifold.cube((200, 100, 40)).translate((-100, 0, -10))
-    cut = [(p ^ half, c) for p, c in front if p not in (flame, moon, web, screws)]
+    cut = [(p ^ half, c) for p, c in front if p not in (flame, moon, web, collars)]
     cut = [(p, c) for p, c in cut if not p.is_empty()]
     views = [("front: the hub is the sun", render(front, tilt=14)),
              (f"hub held, flame + moon turned {ring_turn(35):.0f} deg", render(spun, tilt=42, centre=(0, 0, 0))),
