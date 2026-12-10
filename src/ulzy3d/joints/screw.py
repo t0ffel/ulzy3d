@@ -29,6 +29,8 @@ class ScrewSlideJoint(Joint):
     n_wedges: int = 12
     twist_rate: float = 2.2
     hole_r: float = 2.0
+    nose_r: float | None = None     # each wedge's inner end is a 90 deg point at this radius, in
+                                    #   its middle (see `nose`); None: blunt, cut by the hole
     sector_r: float = 30.0
     gap: float = 0.4
     joint_r: float = 10.0
@@ -117,6 +119,17 @@ class ScrewSlideJoint(Joint):
             polys.append(np.vstack(out))
         return CrossSection(polys)
 
+    def nose(self, k: int) -> CrossSection:
+        """What wedge `k` keeps of its inner end: a quadrant with its corner at `nose_r`.
+
+        Slicers start and end every layer's outline at a sharp corner, and a blob stays there.
+        On a blunt end that is the corner beside the gap, so two wedges' blobs can meet in it
+        layer after layer and weld them. The point draws the blobs to the middle of the wedge."""
+        a = np.radians((k + 0.5) * self.step_deg)
+        size = 4 * self.sector_r
+        quadrant = CrossSection.square((size, size)).rotate((k + 0.5) * self.step_deg - 45)
+        return quadrant.translate((self.nose_r * np.cos(a), self.nose_r * np.sin(a)))
+
     @cache
     def wedge_section(self, k: int) -> CrossSection:
         """Wedge `k`'s 2D cross-section, shrunk for 3D helical clearance and edge-refined."""
@@ -124,6 +137,8 @@ class ScrewSlideJoint(Joint):
         cell = (CrossSection(self.sector(k)) + self.tongue(k)) - self.tongue((k - 1) % self.n_wedges)
         sec = cell.offset(-self.shrink, JoinType.Round, quality=self.segments)
         sec = sec - self.seam_strip(k * self.step_deg) - self.seam_strip((k + 1) * self.step_deg)
+        if self.nose_r is not None:
+            sec = sec ^ self.nose(k)
         return self.refine(sec, self.max_edge)
 
     # End stops, in the frame of a seam at angle 0 and z = 0: x out along the seam, y across it,

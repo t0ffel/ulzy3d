@@ -151,6 +151,28 @@ def test_wedge_captured_radially():
     assert (out ^ w[1]).volume() > 1 or (out ^ w[11]).volume() > 1
 
 
+def _sharp_inner_corners(joint):
+    """Wedge 0's convex corners of 100 deg or less at its inner end, where a slicer starts its
+    layers: how far each is from the next wedges."""
+    p = max(joint.wedge_section(0).to_polygons(), key=len)
+    a, b = p - np.roll(p, 1, axis=0), np.roll(p, -1, axis=0) - p
+    turn = np.degrees(np.arctan2(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0], np.sum(a * b, axis=1)))
+    c = p[(turn >= 80) & (np.hypot(*p.T) < 5)]
+    beside = joint.wedge_section(1) + joint.wedge_section(-1)
+    gap = [Manifold.cylinder(1, 0.01).translate((*q, 0)).min_gap(Manifold.extrude(beside, 1), 3)
+           for q in c]
+    return np.array(gap)
+
+
+def test_layers_do_not_start_in_the_gaps():
+    """Two wedges of a print were stuck together. At some seams both wedges' layers started at
+    the corners beside the gap, 0.4 mm apart: the blobs there can weld the wedges."""
+    space = _sharp_inner_corners(s.JOINT)
+    assert len(space) == 1 and space[0] >= 2 * s.GAP      # only the nose, in the wedge's middle
+    space = _sharp_inner_corners(replace(s.JOINT, nose_r=None))
+    assert len(space) == 2 and space.max() < 1.2 * s.GAP  # control: a blunt end's two corners
+
+
 def _seam_axes():
     """Wedge 0's leading seam: unit vectors along it (radial) and across it (into wedge 1)."""
     a = np.radians(360 / s.N_WEDGES)

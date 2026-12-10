@@ -84,7 +84,9 @@ HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, f
 N_WEDGES = 12
 FRIEZE_N = N_WEDGES // 2     # cloud periods around the moon: two curls, two wedges each
 TWIST_RATE = 2.2    # deg of twist per mm of height
-HOLE_R = 2.0        # mm, central hole
+HOLE_R = 1.75       # mm, central hole
+NOSE_R = 2.0        # mm, point of the wedges' inner ends: layers start there, not in the gaps. Any
+                    #   further out it thins the flame, which is all inner ends
 GAP = 0.4           # mm, clearance between wedges
 JOINT_R = 11.5      # mm, dovetails' radius: out past the flame, whole through the sun
 
@@ -116,6 +118,7 @@ JOINT = ScrewSlideJoint(
     n_wedges=N_WEDGES,
     twist_rate=TWIST_RATE,
     hole_r=HOLE_R,
+    nose_r=NOSE_R,
     sector_r=SECTOR_R,
     gap=GAP,
     joint_r=JOINT_R,
@@ -366,14 +369,14 @@ def _extras(joint: ScrewSlideJoint) -> Manifold:
 
 def flame_tip(body: Manifold, joint: ScrewSlideJoint) -> Manifold:
     """The main flame's point for wedge TIP_WEDGE: the body inside the hole (kept the gap clear
-    of the other wedges) and inside that wedge's own slice of the hole, above a corbel that
-    rises at TIP_SLOPE from the wedge's inner edge across the hole."""
+    of the other wedges) and inside that wedge's own slice, its pointed nose filled out, above
+    a corbel that rises at TIP_SLOPE from the wedge's inner end across the hole."""
     r_in = joint.hole_r + joint.gap / 2 * float(joint.tilt(joint.seam_r0))
     step = np.radians(joint.step_deg)
     a0, a1 = TIP_WEDGE * step, (TIP_WEDGE + 1) * step
     pie = CrossSection([np.array([[0, 0], [9 * np.cos(a0), 9 * np.sin(a0)],
                                   [9 * np.cos(a1), 9 * np.sin(a1)]])])
-    pie = pie.offset(-joint.gap / 2 * 1.1, JoinType.Miter) ^ CrossSection.circle(r_in + 0.3, 48)
+    pie = pie.offset(-joint.gap / 2 * 1.1, JoinType.Miter) ^ CrossSection.circle(2 * joint.nose_r, 48)
     core = pie + CrossSection.circle(r_in - joint.gap, 48)
     z0 = NECK[1] + TIP_START
     zb = z0 - 3.0                             # start below z0: the corbel plane is the floor

@@ -139,6 +139,22 @@ said the egg has no end stop. It has one, hidden inside the joints, the same at 
   stop about 8 mm either way, up to 6 x 8 mm across the ring.
 - Outside shape, dovetails and gaps unchanged.
 
+## Revision 8 (2026-12-10): pointed inner ends
+
+Two wedges of a print were stuck together. All seams have the same 0.4 mm gap, and no bead
+crosses one, but Bambu Studio started nearly every layer at the wedges' sharp corners beside the
+central hole. At some seams both wedges' starts faced each other across the gap, on up to 294
+layers in a row: blobs there can weld the pair.
+
+- **Nose**: each wedge's inner end is now a 90 deg point in its middle (`NOSE_R`), which draws the
+  layer starts out of the gap. Sliced again, starts face each other on at most 21 layers in a row.
+- The point reaches into the hole (r 2 -> 1.75) instead of being cut out of the wedge: with
+  `NOSE_R` 2.6 the flame's wedges lost up to half their section and daylight showed through. The
+  stalk under the main point is 0.25 mm thinner all round for it.
+- Not proven to be the cause: the egg has blunt ends and facing starts too. If wedges still stick,
+  widen `GAP` next.
+- Outside shape, dovetails, stops and gaps unchanged.
+
 ## Approaches
 
 1. build123d `extrude_linear_with_rotation` per wedge + boolean with revolved body —
