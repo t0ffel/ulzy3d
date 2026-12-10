@@ -1,7 +1,7 @@
-"""bracelet2 against the positive it is cut from, with a box clasp as bracelet1 has."""
+"""The negative against the positive it is cut from, with a box clasp as bracelet_meander has."""
 import pytest
 
-from figures.bracelet2.model import PIECE
+from figures.bracelet_meander_negative.model import PIECE
 from ulzy3d.chain import Chain
 from ulzy3d.clasps import BoxClasp, ToggleClasp
 from ulzy3d.grid import negative

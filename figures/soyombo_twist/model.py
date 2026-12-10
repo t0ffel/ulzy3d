@@ -55,7 +55,7 @@ TIP_START = 12.0            # mm above the neck where the corbel leaves wedge 0:
                             #   be across the hole, out of sight, before the wedges end
 TIP_SLOPE = 1.2             # corbel rise per mm across the hole (> 1: steeper than 45 deg)
 
-# Sun band: a Buryat meander (ornament #1, the bracelet1 band) wrapped around the sun in
+# Sun band: a Buryat meander (ornament #1, the bracelet_meander band) wrapped around the sun in
 # raised relief, centred on its equator. Its lower half faces down, so the lower walls are
 # chamfered flatter the further south they sit: all of it prints without supports.
 SUN_BAND = ORNAMENT1        # '#' raised; rows top -> bottom
@@ -465,6 +465,6 @@ def _finish(wedges: list[Manifold], body: Manifold,
     return wedges
 
 
-SOYOMBO = TwistFidget("soyombo", soyombo_profile, JOINT, revolve_segments=SEGMENTS,
+SOYOMBO = TwistFidget("soyombo_twist", soyombo_profile, JOINT, revolve_segments=SEGMENTS,
                       bevel=BEVEL, extras=_extras, finish=_finish)
 PIECE = SOYOMBO
