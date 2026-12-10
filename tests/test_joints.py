@@ -10,6 +10,7 @@ import pytest
 from build123d import Cylinder, Pos
 
 from buryad import BRACELETS, Chain
+from buryad.fidget import TwistFidget
 from buryad.gridhinge import GridHinge
 from buryad.joints import (
     DEFAULT_LIMITS,
@@ -24,7 +25,6 @@ from buryad.joints import (
     max_cantilever_deflection,
     verify_all,
 )
-from buryad.soyombo import TwistFidget
 
 
 # ========================================== Automatic Catalogue Verification

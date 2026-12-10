@@ -55,23 +55,9 @@ def cmd_export(args):
 
 
 def cmd_show(args):
-    from build123d import Pos
-    from ocp_vscode import show
+    from .viewer import show
 
-    from .plate import GAP
-
-    shapes, names, colors, end = [], [], [], None
-    for piece in _pieces(args.names):  # side by side along +y, as on the plate
-        view = piece.view()
-        boxes = [s.bounding_box() for s, _ in view]
-        lo, hi = min(b.min.Y for b in boxes), max(b.max.Y for b in boxes)
-        dy = 0.0 if end is None else end + GAP - lo  # the first stays where it is built
-        end = hi + dy
-        shapes += [Pos(0, dy, 0) * s for s, _ in view]
-        names += [f"{piece.name}/{n}" for n in piece.part_names()]
-        colors += [c for _, c in view]
-        print(piece.summary())
-    show(*shapes, names=names, colors=colors)
+    show(_pieces(args.names))
 
 
 def main(argv=None):
