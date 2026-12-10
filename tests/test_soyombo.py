@@ -3,7 +3,7 @@ from buryad.cli import main
 from buryad.plate import BED_X, BED_Y
 import numpy as np
 import pytest
-from manifold3d import Manifold, OpType
+from manifold3d import JoinType, Manifold, OpType
 from buryad import soyombo as s
 from printing import MIN_BED_CONTACT, MIN_XY_WALL
 from manifold3d import CrossSection
@@ -377,6 +377,22 @@ def _raise_dirs():
 def test_frieze_walls_print_on_the_overhanging_moon():
     d, _, _ = _raise_dirs()                            # walls contain d: their normals are
     assert np.all(-d[:, 2] > np.cos(np.radians(45)) + 0.01)   # never flatter than 45 deg down
+
+
+def _hanging(relief, layer=0.2):
+    """mm^2 of the moon's layers, relief on, further than a line's width (0.35 mm) outside the
+    layer below: printed on air. The total and the worst layer's."""
+    b = s.grooved_body(s.profile()) + s.trim_relief(relief)
+    cuts = [b.slice(z) for z in np.arange(0.9, s.HORN_FROM_Z, layer)]
+    a = [(up - low.offset(0.35, JoinType.Round)).area() for low, up in zip(cuts, cuts[1:])]
+    return sum(a), max(a)
+
+
+def test_frieze_lower_edges_stand_on_the_moon(monkeypatch):
+    total, worst = _hanging(s.moon_frieze())
+    assert total < 1.0 and worst < 0.15                # specks, smaller than a bead is wide
+    monkeypatch.setattr(s, "FRIEZE_FOOT", 0.0)         # control: without the foot, lips hang
+    assert _hanging(s.moon_frieze())[0] > 2.5
 
 
 def test_frieze_relief_stays_on_its_wedge():

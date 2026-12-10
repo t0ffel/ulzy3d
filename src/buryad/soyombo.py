@@ -71,11 +71,16 @@ SUN_BAND_TILT = 42.0        # deg from vertical, overhang of the chamfered lower
 # of relief top over a seam), and walls containing it stay steeper than 45 deg.
 FRIEZE_N = 7                # cloud periods around the moon
 FRIEZE_R_REF = 20.0         # mm, radius at which the chart is to scale (mid-band)
-FRIEZE_V = 7.8              # band centre in the chart's v, mm (base 0 -> HORN_FROM_Z ~17.7)
+FRIEZE_V = 8.2              # band centre in the chart's v, mm (base 0 -> HORN_FROM_Z ~17.7)
 FRIEZE_AMP = 0.24           # wave amplitude, fraction of the period (uulen_khee's own shape)
-FRIEZE_H = 0.6              # mm, relief height off the surface
+FRIEZE_H = 0.5              # mm, relief height off the surface
 FRIEZE_RUN = 3.0            # mm down the screw per mm out (> 1 / sqrt(1 - (r k)^2) ~ 2.1)
 FRIEZE_SINK = 0.5           # fraction of FRIEZE_H the relief reaches back into the moon
+# Raised downward like that, the clouds' lower edges alone would be thin lips hanging in the
+# air off the moon's underside. So the relief is stepped: the lower a step, the further its
+# foot reaches down the moon, and each stands on the one below.
+FRIEZE_FOOT = 1.8           # mm (chart v) the foot reaches below the clouds' lower edges
+FRIEZE_STEPS = 4            # steps, each lower than a layer: prints as a slope
 
 
 HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, flame tip
@@ -514,6 +519,19 @@ def frieze_cell() -> CrossSection:
     return cell.simplify(0.01).translate((0.0, FRIEZE_V))
 
 
+def frieze_slab() -> Manifold:
+    """One period of the relief in (u, v, t), t = 0 on the moon and 1 at the top: the cell,
+    stepped out toward -v below the top as its chamfered foot."""
+    cell, steps = frieze_cell(), []
+    for i in range(1, FRIEZE_STEPS + 1):
+        t = i / FRIEZE_STEPS
+        reach = FRIEZE_FOOT * (1 - t)
+        shifts = np.linspace(0.0, reach, int(np.ceil(reach / 0.1)) + 1)
+        foot = CrossSection.batch_boolean([cell.translate((0.0, -d)) for d in shifts], OpType.Add)
+        steps.append(Manifold.extrude(foot.simplify(0.02), t + FRIEZE_SINK))
+    return Manifold.batch_boolean(steps, OpType.Add).translate((0, 0, -FRIEZE_SINK))
+
+
 def frieze_raise(surf: RevolvedSurface, u: np.ndarray, v: np.ndarray,
                  t: np.ndarray) -> np.ndarray:
     """Chart point (u, v) raised to t * FRIEZE_H off the moon: out by dr, then screwed down
@@ -530,7 +548,7 @@ def frieze_raise(surf: RevolvedSurface, u: np.ndarray, v: np.ndarray,
 
 
 def moon_frieze() -> Manifold:
-    """The үүлэн хээ band: each period's cell extruded in t, then wrapped onto the moon by
+    """The үүлэн хээ band: each period's slab wrapped onto the moon by
     (u, v, t) -> frieze_raise. Periods are wrapped one at a time (none wraps onto itself)
     and overlap at their seams."""
     surf = moon_surface()
@@ -539,8 +557,7 @@ def moon_frieze() -> Manifold:
     def wrap(v: np.ndarray) -> np.ndarray:
         return frieze_raise(surf, v[:, 0], v[:, 1], v[:, 2])
 
-    slab = Manifold.extrude(frieze_cell(), 1 + FRIEZE_SINK).translate((0, 0, -FRIEZE_SINK))
-    slab = slab.refine_to_length(0.4)
+    slab = frieze_slab().refine_to_length(0.4)
     return Manifold.batch_boolean(
         [slab.translate((k * period, 0, 0)).warp_batch(wrap) for k in range(FRIEZE_N)],
         OpType.Add)
