@@ -16,7 +16,7 @@ The cap's rim is the sun's rays, long and short, which also give the fingers a g
 band (ornament #1) runs right round the ball at its widest, in sunk relief: the ground is cut away
 and the pattern stands level with the ball, so that it still turns. The domes meet across the band,
 in the middle of two of its bars; the six-sided pin lines them up. Lines run up the flame's
-tongues, a ridge along the moon.
+tongues, a ridge along the moon. The middle line ends in a hole to hang it by.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 
@@ -92,9 +92,11 @@ NOTCH_R = [(-2, 135), (-1, 119), (12, 97), (24, 53), (14, 20), (14, 8), (25, -1)
 FLAME_SCALE = OUT_R / 112   # mm per unit
 FLAME_GAP = OUT_R / 6   # mm, bulb to ring: as the moon, clear of the rays
 # Lines cut into the flame, each up the middle of a tongue, wide at the foot
-LINE_MID = [(0, -40), (-4, -12), (0, 18), (3, 50), (1, 84), (-5, 110)]
+HANG = (3.5, 60)        # hole for a cord, as high as the tongue is wide enough for good walls
+HANG_R, HANG_BEVEL = 1.5, 0.4       # mm; both its edges bevelled, to spare the cord
+LINE_MID = [(0, -40), (-4, -12), (0, 18), (2.5, 42), HANG]
 LINE_SIDE = [(-17, -44), (-38, -27), (-49, -2), (-47, 18), (-39, 35), (-40, 46)]
-MID_W, SIDE_W, LINE_CUT = (1.5, 0.7), (1.4, 0.5), 0.8       # mm
+MID_W, SIDE_W, LINE_CUT = (1.5, 0.9), (1.4, 0.5), 0.8       # mm
 
 WEB_H = 3.0             # mm, webs across the gaps: half the height, from the bed
 WEB_MOON, WEB_FLAME = 8.0, 4.0      # mm, half widths
@@ -238,6 +240,15 @@ def flame_lines():
     return CrossSection.batch_boolean(lines, OpType.Add).extrude(9).translate((0, 0, FLAT - LINE_CUT))
 
 
+def hang_hole():
+    x, y = np.array(HANG) * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)
+    r, c = HANG_R, HANG_BEVEL
+    flare = Manifold.cylinder(c + 1, r, r + c + 1, 48)
+    return (Manifold.cylinder(FLAT + 2, r, r, 48).translate((0, 0, -1))
+            + flare.translate((0, 0, FLAT - c))
+            + flare.mirror((0, 0, 1)).translate((0, 0, c))).translate((x, y, 0))
+
+
 def webs():
     """Low bridges from the ring to the moon and the flame."""
     hole = disc(0, OUT_R - 0.5)
@@ -315,7 +326,7 @@ def main():
     out = Path(__file__).parents[2] / "build" / "soyombo_ball"
     out.mkdir(parents=True, exist_ok=True)
     (smooth, bumps), cap, web = hoop_and_bumps(), ring_cap(), webs()
-    flame, moon = slab(flame_section()) - flame_lines(), ridged_moon()
+    flame, moon = slab(flame_section()) - flame_lines() - hang_hole(), ridged_moon()
     hoop = smooth + bumps
     body, half, peg = hoop + flame + moon + web, dome(), pin()
     cap_down = cap.rotate((180, 0, 0)).translate((0, 0, RING_H))    # prints on its front
@@ -363,6 +374,19 @@ def main():
               f"stops after {min(stops):.2f} to {max(stops):.2f} mm")
     rim = np.sqrt((BALL_R + GAP) ** 2 - (RING_H / 2) ** 2)
     print(f"ring mouth {2 * rim:.2f} mm, ball {2 * BALL_R:.2f} mm")
+
+    # hangs straight: the hole above the middle of the weight
+    hole = hang_hole().bounding_box()
+    hx, hy = (hole[0] + hole[3]) / 2, (hole[1] + hole[4]) / 2
+    v, t = plate.from_manifold(whole + seated)
+    a, b, c = v[t].transpose(1, 0, 2)
+    w = np.einsum("ij,ij->i", a, np.cross(b, c))
+    com = ((a + b + c) / 4 * w[:, None]).sum(0) / w.sum()
+    edge = np.vstack([np.linspace(q, r, 8) for poly in flame_section().to_polygons()
+                      for q, r in zip(poly, np.roll(poly, -1, 0))])
+    print(f"hole {2 * HANG_R:.1f} mm, wall {np.hypot(*(edge - (hx, hy)).T).min() - HANG_R:.2f} mm, "
+          f"{hy - com[1]:.0f} mm above the weight, hangs "
+          f"{np.degrees(np.arctan2(hx - com[0], hy - com[1])):.1f} deg off straight")
 
     # on the plate: close together round its middle. The pin lies down, its layers along it: standing
     # it would snap between two of them
