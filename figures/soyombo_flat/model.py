@@ -37,6 +37,10 @@ NOTCH_R = [(-2, 135), (-1, 119), (12, 97), (24, 53), (14, 20), (14, 8), (25, -1)
 FLAME_SCALE = 0.2035    # mm per unit: the flame balances the moon about the sun
 FLAME_GAP = 1.5         # mm, bulb to outer race
 
+EYE_R = 1.25            # mm, hole to hang it by, for a cord of up to 2 mm
+EYE_Y = 57.0            # flame units, where up the middle tongue: its widest part
+EYE_EDGE = 0.4          # mm, 45 deg chamfer at both ends: kind to the cord, no elephant's foot
+
 WEB_H = 3.0             # mm, webs across the gaps: half of FLAT, from the bed
 WEB_MOON, WEB_FLAME = 10.0, 5.0     # mm, half widths
 BITE = 0.5              # mm, webs reach into the race, and at least this into flame and moon
@@ -69,6 +73,15 @@ def slab(section: CrossSection) -> Manifold:
          for t in insets], OpType.Add)
 
 
+def eyelet() -> Manifold:
+    """Cutter for the cord's hole, straight over the sun so that the emblem hangs upright."""
+    r, e = EYE_R, EYE_EDGE
+    cone = Manifold.cylinder(e + 1, r + e + 1, r, 64).translate((0, 0, -1))
+    cut = (Manifold.cylinder(FLAT + 2, r, r, 64).translate((0, 0, -1))
+           + cone + cone.mirror((0, 0, 1)).translate((0, 0, FLAT)))
+    return cut.translate((0, R + FLAME_GAP + (BULB + EYE_Y) * FLAME_SCALE, 0))
+
+
 def webs() -> Manifold:
     """From the outer race to the moon and to the flame."""
     def strip(half, y0, y1):
@@ -86,7 +99,7 @@ class FlatSoyombo:
     @cached_property
     def _solids(self) -> dict[str, Manifold]:
         inner, outer, rollers = self.bearing.build()
-        body = outer + slab(flame_section()) + slab(moon_section()) + webs()
+        body = outer + (slab(flame_section()) - eyelet()) + slab(moon_section()) + webs()
         return {"body": body, "inner": inner, **{f"roller{k}": r for k, r in enumerate(rollers)}}
 
     def solids(self) -> dict[str, Manifold]:

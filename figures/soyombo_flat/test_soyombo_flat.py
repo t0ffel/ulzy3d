@@ -51,6 +51,17 @@ def test_flame_has_three_tongues_the_middle_one_tallest():
     assert len(tongues(side_tip + 1).decompose()) == 1
 
 
+def test_hangs_upright_by_a_hole_in_the_flame():
+    x0, y0, x1, y1 = f.eyelet().slice(f.FLAT / 2).bounds()
+    assert x0 == pytest.approx(-x1) and y0 > f.R          # over the sun, the centre of mass
+    cord = f.Manifold.cylinder(20, 1.0).translate((0, (y0 + y1) / 2, -5))
+    assert all((cord ^ m).volume() < 1e-6 for m in f.PIECE.solids().values())
+    wide = f.CrossSection.circle(f.EYE_R + f.EYE_EDGE + DEFAULT_LIMITS.min_xy_wall)
+    around = wide.translate((0, (y0 + y1) / 2))
+    flame = f.flame_section().offset(-f.BEVEL)
+    assert (around - flame).area() < 1e-6                 # a full wall all round, bevels aside
+
+
 def test_webs_are_strong_enough():
     assert f.WEB_H >= DEFAULT_LIMITS.load_z_wall
     assert 2 * min(f.WEB_MOON, f.WEB_FLAME) >= 5 * DEFAULT_LIMITS.min_xy_wall
