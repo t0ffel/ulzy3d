@@ -29,7 +29,9 @@ from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.lathe import lathe
 from ulzy3d.ornaments import ORNAMENT1
 
-SOCKET = BayonetSocket()
+# The sun stuck at the least gap, 0.2 mm, all round it: 0.3 mm lets it roll. To hold it as
+# firmly, the ring is 2 mm thicker, rim, lugs and the pocket's floor each 1 mm higher.
+SOCKET = BayonetSocket(gap=0.3, height=11.0, rim=8.2, lug_top=5.4, floor=4.0)
 BALL_R = SOCKET.ball_r  # mm, the sun
 R = SOCKET.outer_r      # mm, ring outside: moon and flame follow from it
 FOOT = SOCKET.foot      # mm, edges on the bed drawn back against elephant's foot
