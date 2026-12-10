@@ -9,6 +9,7 @@ from dataclasses import replace
 import pytest
 from build123d import Cylinder, Pos
 
+from buryad.fidget import TwistFidget
 from buryad.joints import (
     DEFAULT_LIMITS,
     CantileverSnap,
@@ -22,7 +23,6 @@ from buryad.joints import (
     max_cantilever_deflection,
     verify_all,
 )
-from buryad.soyombo import TwistFidget
 
 
 # ========================================== Automatic Catalogue Verification

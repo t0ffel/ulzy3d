@@ -43,7 +43,10 @@ src/buryad/
   plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
-  soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint, moon frieze)
+  fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
+                        with bevelled edges and reliefs trimmed at the seams
+  soyombo.py            the Soyombo: silhouette, flames, sun band, moon frieze; FIDGETS catalogue
+  viewer.py             pieces in OCP CAD Viewer, side by side; meshes as viewer shapes
   cli.py                `buryad` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD
@@ -57,7 +60,8 @@ tests/
   test_print.py         overhangs and bridges within printable limits, no printer
   test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
   test_slicer.py        the sliced plates; only with `pytest --slicer`
-  test_soyombo.py       fidget profile, wedge joints and slide, supportless overhangs, 3MF
+  test_fidget.py        a plain fidget with its own joint: grooves and reliefs follow its seams
+  test_soyombo.py       Soyombo profile, wedge joints and slide, supportless overhangs, 3MF
 ```
 
 `pytest --slicer` slices the generated P2S 3MFs (stock 0.20 mm profile, PLA Basic) and checks
@@ -70,9 +74,10 @@ It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows ins
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
 
-New fidget: add a `TwistFidget` to `FIDGETS` in `soyombo.py`; `list`, `plate`, `export`, `show`
-and the joint tests pick it up by name. Another kind of product needs only the methods of
-`Piece` (`piece.py`) and a place in `catalogue()`; `export_step` is optional.
+New fidget: build a `TwistFidget` (`fidget.py`) and add it to `FIDGETS` in `soyombo.py`;
+`list`, `plate`, `export`, `show` and the joint tests pick it up by name. Another kind of
+product needs only the methods of `Piece` (`piece.py`) and a place in `catalogue()`;
+`export_step` is optional.
 
 Joint primitives (`joints.py`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /
