@@ -1,21 +1,16 @@
-"""Verification contracts for composable joint primitives and automatic catalogue testing.
-
-Every registered assembly in `ulzy3d.catalogue()` (bracelets and fidgets) exposes its
-mechanical joints via `.joints()`. Adding a new jewelry piece or fidget automatically
-runs all closed-form invariants and 3D/2D motion-trajectory simulations here.
-"""
+"""The joint primitives' verification contracts, with negative controls. Every figure's own
+joints are verified in checks/test_every_figure.py."""
 from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from build123d import Cylinder, Pos
+from build123d import Pos
 from manifold3d import Manifold
 
-from ulzy3d import BRACELETS, Chain
+from ulzy3d.chain import Chain
 from ulzy3d.fidget import TwistFidget
 from ulzy3d.gridhinge import GridHinge
 from ulzy3d.joints import (
-    DEFAULT_LIMITS,
     CantileverSnap,
     DiamondDetent,
     RampBarb,
@@ -29,23 +24,7 @@ from ulzy3d.joints import (
     squeezes,
     verify_all,
 )
-
-
-# ========================================== Automatic Catalogue Verification
-
-
-def test_every_catalogue_assembly_declares_joints(assembly):
-    joints = list(assembly.joints())
-    assert joints, f"{assembly} declared no joints"
-
-
-def test_catalogue_joint_invariants(bound_joint):
-    bound_joint.verify_invariants()
-
-
-@pytest.mark.slow
-def test_catalogue_joint_mechanics(bound_joint):
-    bound_joint.verify_mechanics()
+from ulzy3d.ornaments import ORNAMENT1_SECTION
 
 
 # =============================== Beam Deflection & Strain Formula Invariants
@@ -219,7 +198,7 @@ def test_chain_hinges_are_checked_for_the_recess_wall():
     class ThinWall(Chain):
         HINGE_WALL = 1.0
 
-    hinge = ThinWall(BRACELETS["bracelet1"].SECTION).joints()[0]
+    hinge = ThinWall(ORNAMENT1_SECTION).joints()[0]
     assert any("hinge_wall" in e for e in hinge.check_invariants())
 
 

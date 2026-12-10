@@ -1,12 +1,9 @@
 """fidget.py on its own: a plain twist fidget whose wedge count, gap and twist rate are nobody
 else's, so a helper that assumed another fidget's joint would miss its seams."""
-import inspect
-
 import numpy as np
 import pytest
 from manifold3d import CrossSection, Manifold
 
-from ulzy3d import fidget
 from ulzy3d.fidget import Bevel, TwistFidget, grooved_body, seam_borders, trim_relief
 from ulzy3d.joints import ScrewSlideJoint, verify_all
 
@@ -36,10 +33,6 @@ def _rim(m, z, angles):
     crosses = (sa * sb <= 0) & (sa != sb)
     t = sa / np.where(crosses, sa - sb, 1)
     return np.where(crosses, (u @ a.T) * (1 - t) + (u @ b.T) * t, 0).max(axis=1)
-
-
-def test_knows_no_particular_fidget():
-    assert "soyombo" not in inspect.getsource(fidget).lower()
 
 
 @pytest.mark.slow

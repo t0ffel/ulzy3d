@@ -1,62 +1,60 @@
+# Figures are the folders in figures/. None is built or tested unless named:
+#   make figure FIG=soyombo            make test FIG="bracelet1 bracelet2"
 RUN := uv run ulzy3d
-BUILD := build
-SRC := $(wildcard src/ulzy3d/*.py src/ulzy3d/*/*.py)
+JOBS ?= 6
+PYTEST = uv run pytest -n $(JOBS) $(if $(FAST),-m "not slow")
 
-.PHONY: all sketch plate soyombo soyombo-flat mixed export list test test-fast test-slicer clean
+MODELS := $(patsubst figures/%/model.py,%,$(wildcard figures/*/model.py))
+SKETCHES := $(patsubst figures/%/sketch.py,%,$(wildcard figures/*/sketch.py))
+FIG ?=
+# $(call named,LIST): stops unless FIG names one or more of LIST
+named = $(if $(strip $(FIG)),,$(error FIG=... is missing, one or more of: $(1)))$(if \
+	$(filter-out $(1),$(FIG)),$(error no $(filter-out $(1),$(FIG)), choose from: $(1)))
 
-all: plate
+.PHONY: help list figure export sketch test test-engine test-all test-fast test-slicer clean
 
-## Print-ready 3MF for Bambu Lab P2S, all bracelets side by side:
-## open in Bambu Studio, choose PLA, slice
-plate: $(BUILD)/bracelets_p2s.3mf
+## This list
+help:
+	@awk '/^## /{d = substr($$0, 4); next} /^[a-z-]+:/ && d {sub(":.*", ""); printf "  make %-13s %s\n", $$0, d} {d = ""}' Makefile
+	@echo "FIG is one or more of: $(MODELS)"
 
-$(BUILD)/bracelets_p2s.3mf: $(SRC)
-	$(RUN) plate --out $@
-
-## Run one sketch, sketches/SKETCH.py: make sketch SKETCH=soyombo_flat -> build/sketches/
-sketch:
-	@test -n "$(SKETCH)" || { echo "make sketch SKETCH=..., one of:" $(basename $(notdir $(wildcard sketches/*.py))); exit 1; }
-	uv run python sketches/$(SKETCH).py
-
-## Soyombo twist fidget, one 3MF for the P2S
-soyombo: $(BUILD)/soyombo.3mf
-
-$(BUILD)/soyombo.3mf: $(SRC)
-	$(RUN) plate soyombo --out $@
-
-## Flat Soyombo spinner, one 3MF for the P2S
-soyombo-flat: $(BUILD)/soyombo_flat.3mf
-
-$(BUILD)/soyombo_flat.3mf: $(SRC)
-	$(RUN) plate soyombo_flat --out $@
-
-## All bracelets and the Soyombo fidget on one P2S plate
-mixed: $(BUILD)/mixed_p2s.3mf
-
-BRACELET_NAMES = $(shell uv run python -c "from ulzy3d.bracelets import BRACELETS; print(*BRACELETS)")
-
-$(BUILD)/mixed_p2s.3mf: $(SRC)
-	$(RUN) plate $(BRACELET_NAMES) soyombo --out $@
-
-## STL + STEP per bracelet; for other pieces: uv run ulzy3d export NAME
-export: $(SRC)
-	$(RUN) export --dir $(BUILD)
-
+## Every figure and its size
 list:
 	$(RUN) list
 
-## make test JOBS=4 -> fewer parallel workers; JOBS=0 -> one process
-JOBS ?= 6
+## FIG=...: print-ready 3MF for the Bambu Lab P2S, build/FIG/FIG.3mf; several share one plate
+figure:
+	$(call named,$(MODELS))$(RUN) plate $(FIG)
+
+## FIG=...: STL, and STEP where there is one, in build/FIG/
+export:
+	$(call named,$(MODELS))$(RUN) export $(FIG)
+
+## FIG=...: run the sketch, figures/FIG/sketch.py; output in build/FIG/
+sketch:
+	$(call named,$(SKETCHES))$(foreach f,$(FIG),uv run python figures/$(f)/sketch.py &&) true
+
+## FIG=...: the figure's own tests and the checks every figure must pass
 test:
-	uv run pytest -n $(JOBS)
+	$(call named,$(MODELS))$(PYTEST) checks $(FIG:%=figures/%) $(FIG:%=--figure=%)
 
-## Without the tests marked slow (heavy geometry): a quick check while editing
+## The engine alone
+test-engine:
+	$(PYTEST) tests
+
+## Engine and every figure: before merging a change to the engine (JOBS=4: fewer workers)
+test-all:
+	$(PYTEST)
+
+## test-all without the slow geometry tests; FAST=1 does that for the other test targets
 test-fast:
-	uv run pytest -n $(JOBS) -m "not slow"
+	$(MAKE) test-all FAST=1
 
-## Slice the plates with headless OrcaSlicer / Bambu Studio and check the G-code
+## Slice with headless OrcaSlicer / Bambu Studio, check the G-code; FIG=...: only these figures
 test-slicer:
-	uv run pytest --slicer tests/test_slicer.py -rxX
+	uv run pytest --slicer -rxX checks/test_sliced_figures.py \
+		$(if $(FIG),$(call named,$(MODELS))$(FIG:%=--figure=%),tests/test_slicer.py)
 
+## Delete build/
 clean:
-	rm -rf $(BUILD)
+	rm -rf build

@@ -1,4 +1,5 @@
-"""Printability without a printer: nothing in the catalogue needs supports."""
+"""The printability check sees what it should, and catches bad shapes. It is run on every
+figure in checks/test_every_figure.py."""
 from dataclasses import replace
 
 import numpy as np
@@ -6,20 +7,16 @@ import pytest
 from build123d import Box, Pos, Rot
 from manifold3d import Manifold
 
-from ulzy3d import ScrewSlideJoint, TwistFidget, plate
-from ulzy3d import soyombo as s
-from ulzy3d.bracelets import BRACELETS
-from ulzy3d.fidget import grooved_body
+from ulzy3d import plate
+from ulzy3d.chain import Chain
+from ulzy3d.fidget import TwistFidget
+from ulzy3d.joints import ScrewSlideJoint
 from ulzy3d.limits import DEFAULT_LIMITS
+from ulzy3d.ornaments import ORNAMENT1_SECTION
 from ulzy3d.printcheck import check_piece, floating, mesh_overhangs, overhangs, problems
 from printing import LAYER
 
-B1 = BRACELETS["bracelet1"]
-
-
-@pytest.mark.slow
-def test_prints_without_supports(assembly):
-    assert not check_piece(assembly)
+B1 = Chain(ORNAMENT1_SECTION)      # with its box clasp
 
 
 @pytest.fixture(scope="module")
@@ -112,13 +109,6 @@ def test_flags_island_that_starts_in_mid_air():
     assert floating(cone(0, z=1.0), LAYER)                # a whole part off the bed
 
 
-@pytest.mark.slow
-def test_flags_dovetails_cut_off_by_the_suns_underside():
-    bare = s.JOINT.build_wedges(                          # without dovetail_ramps
-        grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
-    assert floating(plate.from_manifold(bare), LAYER)
-
-
 def test_refuses_a_mesh_that_is_no_solid():
     v, t = cone(0)
     with pytest.raises(ValueError, match="open"):
@@ -144,4 +134,6 @@ def test_new_fidget_is_checked_with_no_code_of_its_own():
 def test_limits_decide():
     tight = replace(DEFAULT_LIMITS, max_bridge=1.0)
     assert any("bridge" in p for p in check_piece(B1, tight)["box"])
-    assert check_piece(s.SOYOMBO, replace(DEFAULT_LIMITS, max_slope_deg=40.0))
+    mesh = fidget([(8, 0), (10, 6), (8, 12), (5, 20)])
+    assert not check_piece(mesh)
+    assert check_piece(mesh, replace(DEFAULT_LIMITS, max_slope_deg=10.0))

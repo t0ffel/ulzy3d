@@ -6,13 +6,12 @@ meander round the sun and a үүлэн хээ cloud frieze round the moon), buil
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, Mesh, OpType
 
-from .fidget import Bevel, TwistFidget, half_gap, resample_pieces, spline, trim_relief
-from .grid import col_runs
-from .joints import ScrewSlideJoint
-from .ornaments import ORNAMENT1
-from .pattern import RevolvedSurface, Stroke, uulen_scroll
-from .relief import normal_raise, stroke_discs, stroke_section, wrap_relief
-from .soyombo_flat import SOYOMBO_FLAT
+from ulzy3d.fidget import Bevel, TwistFidget, half_gap, resample_pieces, spline, trim_relief
+from ulzy3d.grid import col_runs
+from ulzy3d.joints import ScrewSlideJoint
+from ulzy3d.ornaments import ORNAMENT1
+from ulzy3d.pattern import RevolvedSurface, Stroke, uulen_scroll
+from ulzy3d.relief import normal_raise, stroke_discs, stroke_section, wrap_relief
 
 # Silhouette, (r, z), bottom to tip, in pieces that meet at sharp corners: the moon's horn
 # tip, the moon's floor, a short stem carrying the sun clear of the moon, and the waist under
@@ -468,4 +467,4 @@ def _finish(wedges: list[Manifold], body: Manifold,
 
 SOYOMBO = TwistFidget("soyombo", soyombo_profile, JOINT, revolve_segments=SEGMENTS,
                       bevel=BEVEL, extras=_extras, finish=_finish)
-FIDGETS = {f.name: f for f in (SOYOMBO, SOYOMBO_FLAT)}
+PIECE = SOYOMBO
