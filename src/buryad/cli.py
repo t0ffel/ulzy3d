@@ -1,51 +1,39 @@
 """buryad command line.
 
-  buryad list                           bracelets and their sizes
-  buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, models side by side;
-                                        NAME is a bracelet or `soyombo` (the fidget)
-                                        (default: all bracelets, build/bracelets_p2s.3mf)
-  buryad export [NAME...] [--dir DIR]   STL + STEP per bracelet (default: all, build/)
-  buryad show [NAME...]                 OCP CAD Viewer, side by side (default: all
-                                        bracelets; `soyombo` shows the fidget)
+  buryad list                           every piece (bracelets and fidgets) and its size
+  buryad plate [NAME...] [--out PATH]   one P2S-ready 3MF, pieces side by side
+                                        (default out: build/bracelets_p2s.3mf)
+  buryad export [NAME...] [--dir DIR]   an STL per piece, and a STEP where the piece has
+                                        exact CAD geometry (default dir: build/)
+  buryad show [NAME...]                 OCP CAD Viewer, pieces side by side
+
+NAME is any piece from `buryad list`; with none given, all bracelets.
 """
 import argparse
 from pathlib import Path
 
-from .bracelets import BRACELETS
+from . import BRACELETS, catalogue
 
 
-def _chains(names):
-    unknown = [n for n in names if n not in BRACELETS]
+def _pieces(names):
+    """The pieces named, in that order; all bracelets if none is."""
+    known = catalogue()
+    unknown = [n for n in names if n not in known]
     if unknown:
-        raise SystemExit(f"unknown bracelet(s): {', '.join(unknown)}; "
-                         f"choose from {', '.join(BRACELETS)}")
-    return [BRACELETS[n] for n in (names or BRACELETS)]
+        raise SystemExit(f"unknown piece(s): {', '.join(unknown)}; "
+                         f"choose from {', '.join(known)}")
+    return [known[n] for n in (names or BRACELETS)]
 
 
 def cmd_list(args):
-    for chain in BRACELETS.values():
-        print(chain.summary())
-
-
-def _plate_models(names):
-    """{name: mesh model} for the plate, in the order named."""
-    from . import plate
-
-    models = {}
-    if "soyombo" in names:
-        from .soyombo import wedges
-
-        models["soyombo"] = [plate.from_manifold(w) for w in wedges()]
-    rest = [n for n in names if n != "soyombo"]
-    for chain in _chains(rest) if rest or not names else []:  # none named: all
-        models[chain.name] = [plate.from_shape(p) for p in chain.build()]
-    return {n: models[n] for n in (names or models)}
+    for piece in catalogue().values():
+        print(piece.summary())
 
 
 def cmd_plate(args):
     from .plate import export_3mf, size
 
-    placed = export_3mf(_plate_models(args.names), args.out)
+    placed = export_3mf({p.name: p.parts() for p in _pieces(args.names)}, args.out)
     for name, model in placed.items():
         x, y, z = size(model)
         print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm, {len(model)} part(s)")
@@ -53,16 +41,17 @@ def cmd_plate(args):
 
 
 def cmd_export(args):
-    from build123d import Compound, export_step, export_stl
+    from .plate import write_stl
 
-    out_dir = Path(args.dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for chain in _chains(args.names):
-        shape = Compound(children=chain.build())
-        stem = out_dir / chain.name
-        export_stl(shape, f"{stem}.stl", tolerance=0.01, angular_tolerance=0.1)
-        export_step(shape, f"{stem}.step")
-        print(f"{stem}.stl, {stem}.step -- {chain.summary()}")
+    for piece in _pieces(args.names):
+        stem = Path(args.dir) / piece.name
+        write_stl(piece.parts(), f"{stem}.stl")
+        export_step = getattr(piece, "export_step", None)  # optional, see piece.Piece
+        if export_step:
+            export_step(f"{stem}.step")
+            print(f"{stem}.stl, {stem}.step -- {piece.summary()}")
+        else:
+            print(f"{stem}.stl (STEP skipped: mesh-only piece) -- {piece.summary()}")
 
 
 def cmd_show(args):
@@ -71,28 +60,17 @@ def cmd_show(args):
 
     from .plate import GAP
 
-    shapes, names, colors, y = [], [], [], 0.0
-    wanted = list(args.names)
-    if "soyombo" in wanted:  # the fidget first, centred on the origin
-        from .soyombo import profile, to_face, wedges
-
-        wanted.remove("soyombo")
-        for k, w in enumerate(wedges()):
-            shapes.append(to_face(w))
-            names.append(f"soyombo/wedge{k}")
-            colors.append(("goldenrod", "darkgoldenrod")[k % 2])
-        y = profile()[:, 0].max() + GAP  # bracelets, if named, go beside it along +y
-        print(f"soyombo: {len(shapes)} wedges")
-        chains = _chains(wanted) if wanted else []
-    else:
-        chains = _chains(wanted)
-    for chain in chains:  # side by side along +y, as on the plate
-        shapes += [Pos(0, y, 0) * p for p in chain.build()]
-        names += [f"{chain.name}/{n}" for n in chain.piece_names()]
-        colors += (["sienna"] + [("goldenrod", "darkgoldenrod")[i % 2]
-                                 for i in range(chain.LINKS)] + ["sienna"])  # clasp: sienna
-        y += chain.W + GAP
-        print(chain.summary())
+    shapes, names, colors, end = [], [], [], None
+    for piece in _pieces(args.names):  # side by side along +y, as on the plate
+        view = piece.view()
+        boxes = [s.bounding_box() for s, _ in view]
+        lo, hi = min(b.min.Y for b in boxes), max(b.max.Y for b in boxes)
+        dy = 0.0 if end is None else end + GAP - lo  # the first stays where it is built
+        end = hi + dy
+        shapes += [Pos(0, dy, 0) * s for s, _ in view]
+        names += [f"{piece.name}/{n}" for n in piece.part_names()]
+        colors += [c for _, c in view]
+        print(piece.summary())
     show(*shapes, names=names, colors=colors)
 
 
@@ -100,22 +78,24 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="buryad", description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="\n".join(__doc__.splitlines()[2:]))
+    names = dict(nargs="*", metavar="NAME",
+                 help="pieces from `buryad list` (default: all bracelets)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("list", help="bracelets and their sizes").set_defaults(func=cmd_list)
+    sub.add_parser("list", help="every piece and its size").set_defaults(func=cmd_list)
 
-    p = sub.add_parser("plate", help="P2S-ready 3MF with models side by side")
-    p.add_argument("names", nargs="*", help="bracelets and/or soyombo (default: all bracelets)")
+    p = sub.add_parser("plate", help="P2S-ready 3MF with pieces side by side")
+    p.add_argument("names", **names)
     p.add_argument("--out", default="build/bracelets_p2s.3mf", help="output .3mf")
     p.set_defaults(func=cmd_plate)
 
-    p = sub.add_parser("export", help="STL + STEP per bracelet")
-    p.add_argument("names", nargs="*", help="bracelets (default: all)")
+    p = sub.add_parser("export", help="STL per piece, plus STEP where it has one")
+    p.add_argument("names", **names)
     p.add_argument("--dir", default="build", help="output directory")
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("show", help="open bracelets in OCP CAD Viewer, side by side")
-    p.add_argument("names", nargs="*", help="bracelets (default: all)")
+    p = sub.add_parser("show", help="open pieces in OCP CAD Viewer, side by side")
+    p.add_argument("names", **names)
     p.set_defaults(func=cmd_show)
 
     args = ap.parse_args(argv)

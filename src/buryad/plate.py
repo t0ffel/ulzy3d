@@ -1,4 +1,4 @@
-"""Lay models out on a Bambu Lab P2S plate and write a 3MF for Bambu Studio.
+"""Lay models out on a Bambu Lab P2S plate and write a 3MF for Bambu Studio, or an STL.
 
 Everything here works on plain meshes, so any model can share a plate:
 
@@ -132,6 +132,26 @@ def place_on_bed(models):
     c = (lo + hi) / 2
     d = (BED_X / 2 - c[0], BED_Y / 2 - c[1], -lo[2])
     return [moved(m, d) for m in group]
+
+
+# ------------------------------------------------------------------ STL
+
+_STL_TRIANGLE = np.dtype([("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("attr", "<u2")])
+
+
+def write_stl(model, path):
+    """Write a model's parts as separate shells of one binary STL, at the coordinates given."""
+    for part in model:
+        check_closed(part)
+    corners = np.vstack([v[t] for v, t in model])
+    n = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    length = np.linalg.norm(n, axis=1, keepdims=True)
+    out = np.zeros(len(corners), _STL_TRIANGLE)
+    out["normal"] = np.divide(n, length, out=np.zeros_like(n), where=length > 0)
+    out["corners"] = corners
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"buryad".ljust(80) + len(out).to_bytes(4, "little") + out.tobytes())
 
 
 # ------------------------------------------------------------------ 3MF

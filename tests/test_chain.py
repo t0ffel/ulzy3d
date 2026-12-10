@@ -97,8 +97,8 @@ def pieces(b):
 
 
 def test_piece_count_and_names(b, pieces):
-    assert len(pieces) == b.LINKS + 2 == len(b.piece_names())
-    assert b.piece_names()[0] == b.clasp.NAMES[0] and b.piece_names()[-1] == b.clasp.NAMES[1]
+    assert len(pieces) == b.LINKS + 2 == len(b.part_names())
+    assert b.part_names()[0] == b.clasp.NAMES[0] and b.part_names()[-1] == b.clasp.NAMES[1]
 
 
 def test_each_piece_is_one_valid_solid(pieces):

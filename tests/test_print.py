@@ -26,13 +26,13 @@ def pieces(b):
 
 
 def test_overhangs_are_printable(b, pieces):
-    bad = {name: problems(overhangs(p, LAYER)) for name, p in zip(b.piece_names(), pieces)}
+    bad = {name: problems(overhangs(p, LAYER)) for name, p in zip(b.part_names(), pieces)}
     assert not any(bad.values()), {k: v for k, v in bad.items() if v}
 
 
 @pytest.fixture(scope="module")
 def b1_overhangs():
-    return {name: overhangs(p, LAYER) for name, p in zip(B1.piece_names(), B1.build())}
+    return {name: overhangs(p, LAYER) for name, p in zip(B1.part_names(), B1.build())}
 
 
 def spans(found, kind):

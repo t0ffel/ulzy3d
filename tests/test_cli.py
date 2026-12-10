@@ -59,10 +59,10 @@ def test_export_writes_printable_files(b, tmp_path):
     assert bodies(tris) == b.LINKS + 2
 
 
-def test_unknown_bracelet_is_rejected(tmp_path):
+def test_unknown_piece_is_rejected(tmp_path):
     with pytest.raises(subprocess.CalledProcessError) as e:
         run("plate", "nope", cwd=tmp_path)
-    assert "unknown bracelet" in e.value.stderr
+    assert "unknown piece" in e.value.stderr
 
 
 # ------------------------------------------------------------------ plate
@@ -70,7 +70,7 @@ def test_unknown_bracelet_is_rejected(tmp_path):
 @pytest.fixture(scope="module")
 def built():
     """Every bracelet as a mesh model: one closed part per piece."""
-    return {name: [plate.from_shape(p) for p in chain.build()]
+    return {name: chain.parts()
             for name, chain in BRACELETS.items()}
 
 
