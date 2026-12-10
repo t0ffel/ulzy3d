@@ -1225,6 +1225,7 @@ dependencies = [
     { name = "manifold3d" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pillow" },
 ]
 
 [package.dev-dependencies]
@@ -1238,6 +1239,7 @@ requires-dist = [
     { name = "build123d", specifier = ">=0.14" },
     { name = "manifold3d", specifier = ">=4.0.0" },
     { name = "numpy", specifier = ">=2.0" },
+    { name = "pillow", specifier = ">=13.0.0" },
 ]
 
 [package.metadata.requires-dev]

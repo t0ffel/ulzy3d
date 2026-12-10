@@ -11,15 +11,16 @@ make list                             # every figure and its size
 make figure FIG=soyombo               # build/soyombo/soyombo.3mf, for a Bambu P2S plate
 make figure FIG="bracelet1 soyombo"   # both on one plate
 make export FIG=bracelet1             # build/bracelet1/bracelet1.stl + .step
+make render FIG=soyombo               # build/soyombo/soyombo.png, a picture
 make sketch FIG=soyombo_flat          # run its sketch, output in build/soyombo_flat/
 make test FIG=soyombo                 # test one figure
 make test-engine                      # test the engine
 make test-all                         # both, for every figure
 ```
 
-`make figure` and `make export` run `uv run ulzy3d plate` and `export`, which can also write
-elsewhere (`--out`, `--dir`). The bracelets have exact CAD geometry and so a STEP file; the
-Soyombo figures are mesh only. All output goes to `build/`, which git ignores.
+`make figure`, `make export` and `make render` run `uv run ulzy3d plate`, `export` and `render`,
+which can also write elsewhere (`--out`, `--dir`). The bracelets have exact CAD geometry and so a
+STEP file; the Soyombo figures are mesh only. All output goes to `build/`, which git ignores.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each figure is one object, so its
 print-in-place joints keep their clearances. No supports.
@@ -50,6 +51,11 @@ For a bracelet, `model.py` is one `Chain` with an ornament grid and a clasp; for
 Figures import the engine, never each other, and the engine imports no figure (a test sees to
 it). What a second figure needs moves into the engine.
 
+## Releasing
+
+`git tag v0.1.0 && git push origin v0.1.0`. For any tag `v*`, `.github/workflows/release.yml` runs
+`make test-all`, then publishes a GitHub release with every figure's 3MF and picture.
+
 ## Layout
 
 ```
@@ -57,7 +63,7 @@ assets/                 reference images of the ornaments
 figures/NAME/           sketch.py, model.py, test_NAME.py
 src/ulzy3d/             the engine
   figures.py            finds the figures by folder, loads those named
-  cli.py                `ulzy3d` command (list / plate / export)
+  cli.py                `ulzy3d` command (list / plate / export / render)
   piece.py              Piece: the interface every figure has, all the CLI and checks rely on
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
@@ -83,6 +89,7 @@ src/ulzy3d/             the engine
   fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
                         with bevelled edges and reliefs trimmed at the seams
   plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
+  render.py             PNG pictures of any model, in plain NumPy: no display or GPU
   printcheck.py         check_piece: overhangs, bridges and mid-air starts of any piece
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
 checks/                 what figures must pass, run on those named:
@@ -111,6 +118,10 @@ file or a few tests, plain `uv run pytest tests/test_grid.py` is fine.
 A full run on 6 workers takes about 11 GB of memory. Do not run two at once on a 16 GB machine,
 in other worktrees either: the kernel kills workers (`node down: Not properly terminated`).
 Wait for the other run to end. `JOBS=4` uses fewer workers.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `make test-all` on every pushed branch, then builds
+every figure; the 3MF, STL, STEP and PNG files are the run's `figures` artifact, kept for 14 days. It
+does not run the slicer.
 
 `make test-slicer [FIG=...]` slices each figure's P2S 3MF (stock 0.20 mm profile, PLA Basic) and checks
 that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.

@@ -11,7 +11,7 @@ FIG ?=
 named = $(if $(strip $(FIG)),,$(error FIG=... is missing, one or more of: $(1)))$(if \
 	$(filter-out $(1),$(FIG)),$(error no $(filter-out $(1),$(FIG)), choose from: $(1)))
 
-.PHONY: help list figure export sketch test test-engine test-all test-fast test-slicer clean
+.PHONY: help list figure export render sketch test test-engine test-all test-fast test-slicer clean
 
 ## This list
 help:
@@ -29,6 +29,10 @@ figure:
 ## FIG=...: STL, and STEP where there is one, in build/FIG/
 export:
 	$(call named,$(MODELS))$(RUN) export $(FIG)
+
+## FIG=...: picture, build/FIG/FIG.png
+render:
+	$(call named,$(MODELS))$(RUN) render $(FIG)
 
 ## FIG=...: run the sketch, figures/FIG/sketch.py; output in build/FIG/
 sketch:

@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  UV_LOCKED: "1"        # fail if uv.lock is stale
+  UV_PYTHON: "3.13"
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: System libraries for build123d
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libx11-6
+      - name: Test the engine and every figure
+        run: make test-all JOBS=4
+      - name: Build every figure, with its picture in the release notes
+        run: |
+          files="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          echo "Open a 3MF in Bambu Studio, choose PLA, slice. No supports." > notes.md
+          for m in figures/*/model.py; do
+            f="$(basename "$(dirname "$m")")"
+            make figure render FIG="$f"
+            printf '\n## %s\n\n[%s.3mf](%s)\n\n![%s](%s)\n' \
+              "$f" "$f" "$files/$f.3mf" "$f" "$files/$f.png" >> notes.md
+          done
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/*/*.3mf build/*/*.png \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

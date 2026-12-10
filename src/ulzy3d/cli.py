@@ -6,6 +6,7 @@
                                         build/A+B/A+B.3mf for several)
   ulzy3d export NAME... [--dir DIR]     an STL per figure, and a STEP where the figure has
                                         exact CAD geometry (default dir: build/NAME/)
+  ulzy3d render NAME... [--dir DIR]     a picture of each figure, NAME.png (same default dir)
 
 NAME is a folder in figures/. Only the figures named are loaded.
 """
@@ -58,6 +59,15 @@ def cmd_export(args):
             print(f"{stem}.stl (STEP skipped: mesh-only piece) -- {piece.summary()}")
 
 
+def cmd_render(args):
+    from .render import write_png
+
+    for piece in _pieces(args.names):
+        out = Path(args.dir or Path("build") / piece.name) / f"{piece.name}.png"
+        write_png(piece.parts(), out)
+        print(out)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="ulzy3d", description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -76,6 +86,11 @@ def main(argv=None):
     p.add_argument("names", **names)
     p.add_argument("--dir", help="output directory (default: build/NAME/)")
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("render", help="PNG picture per figure")
+    p.add_argument("names", **names)
+    p.add_argument("--dir", help="output directory (default: build/NAME/)")
+    p.set_defaults(func=cmd_render)
 
     args = ap.parse_args(argv)
     args.func(args)
