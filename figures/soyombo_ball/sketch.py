@@ -4,18 +4,20 @@ Flame, moon and ring are one flat body. The ring is hollowed to the ball's own c
 narrower at both rims than the ball: the ball turns but cannot leave.
 
 The ball stands out on both sides, so it cannot print in place without supports. It prints as
-two domes on their flat faces. Neither ball nor dome passes the ring's rims, so the ring is
-split at the ball's equator, its front half a cap. To put it together:
-  1. glue the domes into a ball, on the pin
+two domes on their flat faces. Neither ball nor dome passes the ring's rims, so the front of
+the ring is a cap, held by a bayonet lock as on a camera lens. To put it together, no glue:
+  1. press the domes into a ball, on the pin
   2. lay the ball in the body, from the front: there the ring is open to its full width
-  3. glue the cap on, its collar inside the body's rim. No glue near the ball.
+  3. drop the cap in, its three lugs through the three slots, and turn it clockwise until it
+     clicks. The other way opens it.
+Should the pin ever slip, the closed ring still holds both domes.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 """
 from pathlib import Path
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold
+from manifold3d import CrossSection, JoinType, Manifold, OpType
 from PIL import Image, ImageDraw
 
 from ulzy3d import plate
@@ -26,12 +28,24 @@ SEG = 160
 BALL_R = 15.0           # mm, the sun
 GAP = 0.2               # mm, ball to ring
 RING_H = 9.0            # mm, the short cylinder round it
-WALL = 3.2              # mm, ring where it is thinnest, round the ball's equator
+WALL = 4.0              # mm, ring where it is thinnest, round the ball's equator
 OUT_R = BALL_R + GAP + WALL
 FLAT = 6.0              # mm, flame and moon
 BEVEL = 0.6
-COLLAR_R = BALL_R + GAP + 1.6   # mm, the cap's collar sits inside the body's rim
-FIT = 0.1               # mm, round and under the collar: the cap seats on the rim
+
+# Bayonet. Lugs on the cap's collar go down slots in the body's rim, then turn under its ledge.
+# Lug and ledge meet on 45 deg cones: both print without supports.
+RIM = 7.2               # mm, top of the body's rim; the cap's flange lies on it
+FLOOR = 3.0             # mm, bottom of the pocket for the collar
+COLLAR_R = BALL_R + GAP + 1.5
+LUG, LUG_TOP = 1.0, 4.4     # mm, how far lugs stand out; height where their cone begins
+FIT = 0.15              # mm, round the collar and lugs
+LIFT = 0.2              # mm, under the collar, and between the cones
+LUG_DEG, SLOT_DEG, TURN = 30, 34, 45    # deg, widths of lug and slot, turn to close
+BITE = 0.12             # mm, a lug squeezes past the click bump by this: more is tighter
+BUMP_AT, BUMP_DEG = 26.5, 2.5           # deg, middle and half width of the bump
+GRIPS = 36              # notches round the cap, for the fingers
+
 FOOT = 0.3              # mm, edges on the bed drawn back against elephant's foot
 
 PIN_R, PIN_L = 3.0, 16.0    # mm, hole radius and pin length
@@ -62,22 +76,55 @@ def revolve(pts):
     return Manifold.revolve(s if s.area() > 0 else CrossSection([pts[::-1]]), SEG)
 
 
-def ring():
-    """Short cylinder, hollowed by a sphere GAP bigger than the ball."""
-    z = np.unique([FOOT, RING_H - FOOT, *np.linspace(0, RING_H, 25)])
-    r = np.sqrt((BALL_R + GAP) ** 2 - (z - RING_H / 2) ** 2) 
-    r += np.clip(FOOT - np.minimum(z, RING_H - z), 0, None)
-    return revolve([(OUT_R - FOOT, 0), (OUT_R, FOOT), (OUT_R, RING_H - BEVEL),
-                    (OUT_R - BEVEL, RING_H), *zip(r[::-1], z[::-1])])
+def cavity(z):
+    """Radius of the hollow the ball turns in."""
+    return np.sqrt((BALL_R + GAP) ** 2 - (z - RING_H / 2) ** 2)
 
 
-def split(hoop):
-    """The ring's back half, open to the ball's full width, and the cap that closes it."""
-    def front(fit):
-        return (Manifold.cylinder(RING_H, 2 * OUT_R).translate((0, 0, FLAT))
-                + Manifold.cylinder(RING_H, COLLAR_R - fit, COLLAR_R - fit, SEG)
-                .translate((0, 0, RING_H / 2 + fit)))
-    return hoop - front(0), hoop ^ front(FIT)
+def arc(pts, a0, a1):
+    """(r, z) section swept from a0 to a1 deg."""
+    s = CrossSection([pts])
+    s = s if s.area() > 0 else CrossSection([pts[::-1]])
+    return Manifold.revolve(s, SEG, a1 - a0).rotate((0, 0, a0))
+
+
+def thrice(m):
+    return m + m.rotate((0, 0, 120)) + m.rotate((0, 0, 240))
+
+
+def hoop_and_bumps():
+    """The ring's back, with pocket, slots and channels for the cap; the click bumps apart."""
+    z = np.array([0, FOOT, *np.linspace(0.5, FLOOR, 8)])
+    r = cavity(z) + np.clip(FOOT - z, 0, None)
+    pocket = COLLAR_R + FIT
+    hoop = revolve([(OUT_R - FOOT, 0), (OUT_R, FOOT), (OUT_R, RIM), (pocket, RIM),
+                    (pocket, FLOOR), *zip(r[::-1], z[::-1])])
+    deep, inner = COLLAR_R + LUG + FIT, COLLAR_R - 0.3
+    cone = LUG_TOP + LIFT + COLLAR_R + LUG      # r + z on the ledge's underside
+    slot = arc([(inner, FLOOR), (deep, FLOOR), (deep, RIM + 1), (inner, RIM + 1)],
+               -SLOT_DEG / 2, SLOT_DEG / 2)
+    channel = arc([(inner, FLOOR), (deep, FLOOR), (deep, cone - deep), (inner, cone - inner)],
+                  -TURN - LUG_DEG / 2 - 0.5, SLOT_DEG / 2)
+    a = np.radians(-BUMP_AT + BUMP_DEG * np.array([-1, -0.2, 0.2, 1, 1, -1]))
+    q = np.array([deep, *[COLLAR_R + LUG - BITE] * 2, deep, deep + 0.4, deep + 0.4])
+    bump = CrossSection([np.c_[q * np.cos(a), q * np.sin(a)][::-1]])
+    bump = bump.extrude(LUG_TOP + 0.6 - FLOOR + 0.2).translate((0, 0, FLOOR - 0.2))
+    return hoop - thrice(slot + channel), thrice(bump)
+
+
+def ring_cap():
+    """Front of the ring as it sits when closed: flange, collar round the ball, lugs."""
+    low, mid = FLOOR + LIFT, RING_H / 2
+    z = np.array([*np.linspace(mid, RING_H - FOOT, 14), RING_H])
+    r = cavity(z) + np.clip(z - RING_H + FOOT, 0, None)
+    cap = revolve([(BALL_R + GAP, low), (COLLAR_R, low), (COLLAR_R, RIM), (OUT_R, RIM),
+                   (OUT_R, RING_H - BEVEL), (OUT_R - BEVEL, RING_H), *zip(r[::-1], z[::-1])])
+    out, inner = COLLAR_R + LUG, COLLAR_R - 0.3
+    lug = arc([(inner, low), (out, low), (out, LUG_TOP), (inner, LUG_TOP + out - inner)],
+              -TURN - LUG_DEG / 2, -TURN + LUG_DEG / 2)
+    notch = Manifold.cylinder(RING_H, 1, 1, 24).translate((OUT_R + 0.4, 0, RIM - 1))
+    notches = [notch.rotate((0, 0, 360 * k / GRIPS)) for k in range(GRIPS)]
+    return cap + thrice(lug) - Manifold.batch_boolean(notches, OpType.Add)
 
 
 def dome():
@@ -167,8 +214,9 @@ def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 11, 4)):
 def main():
     out = Path(__file__).parents[2] / "build" / "soyombo_ball"
     out.mkdir(parents=True, exist_ok=True)
-    (hoop, cap), web = split(ring()), webs()
+    (smooth, bumps), cap, web = hoop_and_bumps(), ring_cap(), webs()
     flame, moon = slab(flame_section()), slab(moon_section())
+    hoop = smooth + bumps
     body, half, peg = hoop + flame + moon + web, dome(), pin()
     cap_down = cap.rotate((180, 0, 0)).translate((0, 0, RING_H))    # prints on its front
 
@@ -180,14 +228,26 @@ def main():
         print(f"{name}: {len(p.decompose())} solid, size {np.ptp(mesh[0], axis=0).round(1)} mm, "
               f"problems: {bad}")
 
-    # goes together: ball, then cap, come down from the front and touch nothing on the way
+    # goes together: the ball, then the open cap, come down from the front; the cap turns shut
+    def clash(a, b):
+        return (a ^ b).volume()
     ball = half + half.mirror((0, 0, 1))
     seated = ball.translate((0, 0, RING_H / 2))
-    for name, p, rest in (("ball", seated, body), ("cap", cap, body + seated)):
-        hit = max((p.translate((0, 0, d)) ^ rest).volume() for d in np.arange(0, 30, 0.25))
+    opened = cap.rotate((0, 0, TURN))
+    for name, p, rest in (("ball", seated, body), ("cap", opened, body + seated)):
+        hit = max(clash(p.translate((0, 0, d)), rest) for d in np.arange(0.01, 30, 0.25))
         print(f"{name} goes in:", "yes" if hit < 1e-3 else f"NO, {hit:.2f} mm3 in the way")
+    turns = [cap.rotate((0, 0, a)).translate((0, 0, 0.01)) for a in range(TURN + 1)]
+    print(f"cap turns {TURN} deg: in the way but for the bumps "
+          f"{max(clash(c, smooth + seated) for c in turns):.3f} mm3; bumps touch it from "
+          f"{[a for a, c in enumerate(turns) if clash(c, bumps) > 1e-4]} deg before closed")
+    lift = {n: next((d for d in np.arange(0.01, 8, 0.05) if clash(c.translate((0, 0, d)), body)
+                     > 1e-3), None) for n, c in (("closed", cap), ("open", opened))}
+    print("cap lifts off by, mm (None: comes off):", lift)
+    print("cap closed, turned on by 2 deg, stopped:",
+          clash(cap.rotate((0, 0, -2)).translate((0, 0, 0.01)), body) > 1e-3)
 
-    # put together: clear of the ring however it is turned, and held both ways
+    # put together: clear    # put together: clear of the ring however it is turned, and held both ways
     centre = (0, 0, RING_H / 2)
     whole = body + cap
     gaps = [whole.min_gap(ball.rotate((x, 0, z)).translate(centre), 2)
@@ -205,7 +265,7 @@ def main():
                       {"soyombo_ball": body, "ring cap": cap_down, "sun half 1": half, "sun half 2": half,
                        "sun pin": peg}.items()}, out / "sketch.3mf")
 
-    # picture: front, tilted with the ball turned, cut open, pulled apart
+    # picture: front, tilted with the ball turned, cut open through a lug, pulled apart
     fire, silver, gold, dark = (232, 92, 40), (176, 190, 208), (200, 140, 50), (120, 88, 52)
     red = (190, 70, 60)     # the cap
     sun, sun2 = (255, 212, 80), (244, 186, 50)      # the two halves, to see the ball turn
@@ -217,15 +277,15 @@ def main():
     flat = [*base, (cap, red)]
     inside = (peg.translate((0, 0, RING_H / 2 - PIN_L / 2)), dark)
     back = Manifold.cube((200, 100, 80)).translate((-100, 0, -40))
-    cut = [(p ^ back, c) for p, c in [*flat, *placed(0, 0, 0), inside]]
+    cut = [(p.rotate((0, 0, TURN)) ^ back, c) for p, c in [*flat, *placed(0, 0, 0), inside]]
     cut = [(p, c) for p, c in cut if not p.is_empty()]
     apart = [*base, *((p.translate((0, 0, d)), c) for (p, c), d in
                       (((half.mirror((0, 0, 1)), sun2), 32), ((peg, dark), 30), ((half, sun), 50),
-                       ((cap, red), 72)))]
+                       ((opened, red), 72)))]
     views = [("front", render(flat + placed(0, 0, 0))),
              ("ball turned in the ring", render(flat + placed(55, 25, 0), tilt=58, turn=30)),
-             ("cut through the sun", render(cut, tilt=80, scale=19, centre=(0, 0, 4.5))),
-             ("goes together, from the front", render(apart, tilt=70, scale=8, centre=(0, 5, 38)))]
+             ("cut through the sun, a lug on the right", render(cut, tilt=80, scale=19, centre=(0, 0, 4.5))),
+             ("goes together, from the front", render(apart, tilt=62, scale=8, centre=(0, 5, 38)))]
     sheet = Image.new("RGB", (1800, 1920), (246, 243, 236))
     draw = ImageDraw.Draw(sheet)
     for i, (label, im) in enumerate(views):
