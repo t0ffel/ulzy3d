@@ -42,8 +42,10 @@ show:
 show-%:
 	$(RUN) show $*
 
+## make test JOBS=4 -> fewer parallel workers; JOBS=0 -> one process
+JOBS ?= 8
 test:
-	uv run pytest
+	uv run pytest -n $(JOBS)
 
 ## Slice the plates with headless OrcaSlicer / Bambu Studio and check the G-code
 test-slicer:

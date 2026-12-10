@@ -219,15 +219,26 @@ class CantileverSnap(Joint):
                 cache_prongs[sq] = prong_fn(sq)
             return cache_prongs[sq]
 
+        def clear(pose: Callable, i: int) -> bool:
+            c_pose, p_pose = pose(catch_closed, get_prong(candidates[i]))
+            return (c_pose & p_pose).volume < 1e-6
+
+        # The need changes little from pose to pose, so search outwards from the last one
+        # (each check is a slow exact boolean). Assumes more squeeze never adds a collision;
+        # where that fails the need may come out too high, but a jam is only reported once
+        # every candidate collides.
         profile = []
+        at = 0
         for param, pose in trajectory:
-            need = None
-            for sq in candidates:
-                c_pose, p_pose = pose(catch_closed, get_prong(sq))
-                if (c_pose & p_pose).volume < 1e-6:
-                    need = sq
-                    break
-            profile.append((param, need))
+            if clear(pose, at):
+                while at > 0 and clear(pose, at - 1):
+                    at -= 1
+                need = at
+            else:
+                others = [*range(at + 1, len(candidates)), *range(at)]
+                need = next((i for i in others if clear(pose, i)), None)
+                at = at if need is None else need
+            profile.append((param, None if need is None else candidates[need]))
         return profile
 
     # ------------------------------------------------------ verification

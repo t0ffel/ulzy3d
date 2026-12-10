@@ -5,6 +5,7 @@ mechanical joints via `.joints()`. Adding a new jewelry piece or fidget automati
 runs all closed-form invariants and 3D/2D motion-trajectory simulations here.
 """
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from build123d import Cylinder, Pos
@@ -23,6 +24,7 @@ from buryad.joints import (
     box,
     cantilever_strain,
     max_cantilever_deflection,
+    squeezes,
     verify_all,
 )
 
@@ -305,6 +307,40 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     jammed_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
     errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj)
     assert any("jams" in e for e in errs_jam)
+
+
+class _Overlap:
+    """Stand-in solid: `a & b` has volume while the prong is squeezed to a colliding value."""
+    def __init__(self, squeeze, collides, log):
+        self.squeeze, self.collides, self.log = squeeze, collides, log
+
+    def __and__(self, other):
+        self.log.append(self.squeeze)
+        return SimpleNamespace(volume=float(self.collides(self.squeeze)))
+
+
+def _sweep(collides_at):
+    """Sweep one pose per `collides_at` predicate; returns (needed squeezes, collision checks)."""
+    snap, log = HingedSnapCuff().snap, []
+    traj = [(i, lambda _, sq, c=c: (_Overlap(sq, c, log), None)) for i, c in enumerate(collides_at)]
+    return [need for _, need in snap.sweep_insertion(None, lambda sq: sq, traj)], log
+
+
+def test_sweep_finds_minimum_squeeze_with_few_checks():
+    needs = [0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 0.9, 0.4, 0.0, 0.0]
+    found, log = _sweep([lambda sq, n=n: sq < n for n in needs])
+    assert found == needs
+    from_zero = sum(round(n / 0.1) + 1 for n in needs)
+    assert len(log) < 0.75 * from_zero
+
+
+def test_sweep_reports_a_jam_only_after_trying_every_squeeze():
+    tries = squeezes(HingedSnapCuff().snap.max_squeeze)
+    found, log = _sweep([lambda sq: sq < 0.5, lambda sq: True, lambda sq: sq < 0.2])
+    assert found == [0.5, None, 0.2]
+    assert set(log) == set(tries)
+    # only a squeeze below the last pose's is free: not a jam
+    assert _sweep([lambda sq: sq < 0.5, lambda sq: sq != 0.2])[0] == [0.5, 0.2]
 
 
 # =========================================== Negative Controls: TBarJoint
