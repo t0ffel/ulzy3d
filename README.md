@@ -12,7 +12,7 @@ make figure FIG=soyombo_twist                     # build/soyombo_twist/soyombo_
 make figure FIG="bracelet_meander soyombo_twist"  # both on one plate
 make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl + .step
 make render FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.png, a picture
-make sketch FIG=soyombo_ball                      # run its sketch: build/soyombo_ball/soyombo_ball.3mf + .png
+make sketch FIG=soyombo_ball                      # run its sketch: build/soyombo_ball/sketch.3mf + .png
 make test FIG=soyombo_twist                       # test one figure
 make test-engine                                  # test the engine
 make test-all                                     # both, for every figure
@@ -24,7 +24,8 @@ The bracelets have exact CAD geometry and so a STEP file; the Soyombo figures ar
 All output goes to `build/`, which git ignores.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each figure is one object, so its
-print-in-place joints keep their clearances. No supports.
+print-in-place joints keep their clearances; only soyombo_ball, put together by hand, is one
+object per part. No supports.
 
 - **bracelet_meander**, openwork links of a meander band, prints flat. So do the other bracelets.
 - **bracelet_meander_negative**: the links are that meander's background, its strokes cut away.
@@ -35,8 +36,14 @@ print-in-place joints keep their clearances. No supports.
   the moon round the sun, which is the hole. Clouds join the three, a cloud scroll is engraved
   along the moon and a small flame in the flame. A drop-shaped hole in the flame takes a cord to
   hang it by.
-- **soyombo_ball**, the sun a ball turning in a ring, and **soyombo_gear**, a planetary gear set,
-  are sketches so far.
+- **soyombo_gear**, that spinner as a machine, prints flat and in place. Hold the toothed hub, which
+  is the sun, and turn flame and moon: six planet gears roll between. The moon is a piece of a cog
+  wheel. The hex hole in the flame takes a cord.
+- **soyombo_ball** has a whole ball for its sun, which turns any way in its ring. It prints as five
+  parts. Press the two halves of the sun together on the pin, lay the ball in the body from the
+  front, drop the rayed cap in and turn it clockwise until it clicks; the other way opens it. No
+  glue. For two colours, give the parts different filaments, or move the body to a plate of its
+  own.
 
 ## Adding a figure
 
@@ -83,8 +90,11 @@ src/ulzy3d/             the engine
     hinge.py              RevoluteHinge
     snap.py               CantileverSnap, RampBarb, DiamondDetent
     tbar.py               TBarJoint
-    screw.py              ScrewSlideJoint (manifold3d, like roller.py; the others use build123d)
+    screw.py              ScrewSlideJoint (manifold3d, as the next three; those above use build123d)
     roller.py             RollerBearing
+    planetary.py          PlanetaryGears
+    bayonet.py            BayonetSocket
+    lathe.py              lathe(): turned solids, for the manifold3d joints
     solids.py             box() from coordinate bounds
   gridhinge.py          GridHinge: RevoluteHinge recessed into a link's ornament grid
   pattern/              cultural ornament engine (pure NumPy, no CAD):
@@ -92,6 +102,7 @@ src/ulzy3d/             the engine
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
+  emblem.py             the Soyombo's moon and flame from the front, for the flat figures
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
@@ -146,7 +157,8 @@ bridges, hinge pins and holes are judged as such. Any other is judged by its mes
 slope more than 45 deg from vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
-`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint` and `RollerBearing`. Each carries closed-form
+`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `PlanetaryGears` and
+`BayonetSocket`. Each carries closed-form
 clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any figure
 (or any custom assembly passed to `verify_all(piece)`) exposing bound joints from `.joints()`
 gets full mechanical simulation tests automatically.

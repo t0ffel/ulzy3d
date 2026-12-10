@@ -16,6 +16,9 @@ Primitives:
   TBarJoint       -- rigid T-bar toggle + lip-roofed pocket with drop-in & capture contract
   ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
   RollerBearing   -- flat cageless roller bearing (manifold3d) with spin & axial capture sweep
+  PlanetaryGears  -- flat herringbone planetary gear set (manifold3d) with rolling & capture sweep
+  BayonetSocket   -- ring round a loose ball, closed by a bayonet cap (manifold3d), with
+                     assembly, click & capture sweep
 
 One module per mechanism, each using one CAD kernel (build123d unless noted above).
 `beam` and `base` use none. The limits are the whole package's (ulzy3d.limits).
@@ -28,7 +31,9 @@ from typing import TYPE_CHECKING
 
 from ..limits import DEFAULT_LIMITS, PrintLimits
 from .base import BoundJoint, Joint, verify_all
+from .bayonet import BayonetSocket
 from .beam import cantilever_strain, max_cantilever_deflection
+from .planetary import PlanetaryGears
 from .roller import RollerBearing
 from .screw import ScrewSlideJoint
 
@@ -50,11 +55,13 @@ def __getattr__(name):
 
 
 __all__ = [
+    "BayonetSocket",
     "BoundJoint",
     "CantileverSnap",
     "DEFAULT_LIMITS",
     "DiamondDetent",
     "Joint",
+    "PlanetaryGears",
     "PrintLimits",
     "RampBarb",
     "RevoluteHinge",
