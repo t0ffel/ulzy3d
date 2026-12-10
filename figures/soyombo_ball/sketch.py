@@ -12,6 +12,10 @@ the ring is a cap, held by a bayonet lock as on a camera lens. To put it togethe
      clicks. The other way opens it.
 Should the pin ever slip, the closed ring still holds both domes.
 
+The cap's rim is the sun's rays, long and short, which also give the fingers a grip. The ball has
+an endless knot (ulzy) cut into each pole and a groove round the middle where the domes meet: cut,
+not raised, so that it still turns. Lines run up the flame's tongues, a ridge along the moon.
+
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 """
 from pathlib import Path
@@ -22,7 +26,10 @@ from PIL import Image, ImageDraw
 
 from ulzy3d import plate
 from ulzy3d.fidget import spline
+from ulzy3d.pattern import Line, Stroke, StrokePath, g1_spline, ulzy_path
+from ulzy3d.pattern.motifs import _ULZY_CROSSINGS
 from ulzy3d.printcheck import floating, mesh_overhangs, problems
+from ulzy3d.relief import stroke_section
 
 SEG = 160
 BALL_R = 15.0           # mm, the sun
@@ -30,7 +37,7 @@ GAP = 0.2               # mm, ball to ring
 RING_H = 9.0            # mm, the short cylinder round it
 WALL = 4.0              # mm, ring where it is thinnest, round the ball's equator
 OUT_R = BALL_R + GAP + WALL
-FLAT = 6.0              # mm, flame and moon
+FLAT = 6.0              # mm, flame
 BEVEL = 0.6
 
 # Bayonet. Lugs on the cap's collar go down slots in the body's rim, then turn under its ledge.
@@ -44,7 +51,18 @@ LIFT = 0.2              # mm, under the collar, and between the cones
 LUG_DEG, SLOT_DEG, TURN = 30, 34, 45    # deg, widths of lug and slot, turn to close
 BITE = 0.12             # mm, a lug squeezes past the click bump by this: more is tighter
 BUMP_AT, BUMP_DEG = 26.5, 2.5           # deg, middle and half width of the bump
-GRIPS = 36              # notches round the cap, for the fingers
+
+RAYS = 12               # long ones, with as many short ones between
+RAY_LONG, RAY_SHORT = 5.0, 2.8      # mm, beyond the ring, over flame and moon
+RAY_FOOT, RAY_TIP = 2.1, 0.6        # mm, radii at a ray's two ends
+RAY_BEVEL = 0.4
+HALO_R = 17.6           # mm, V groove round the cap's front, inside the rays
+
+KNOT, KNOT_W = 19.0, 1.1    # mm, the knot on each pole, corner to corner; its lines' width
+WEAVE = 0.6             # mm, left standing beside the upper strand at a crossing
+FRAME_R, FRAME_CUT = 11.8, 0.6  # mm, circle round the knot: a V square to the surface, its depth
+CUT = 0.7               # mm, how deep the knot is cut
+SEAM = 0.6              # mm, the domes' edges cut back: together a V groove that hides the seam
 
 FOOT = 0.3              # mm, edges on the bed drawn back against elephant's foot
 
@@ -55,6 +73,7 @@ PRESS = 0.05            # mm, the six-sided pin's corners bite this much into th
 # a clear gap under the sun, horns ending level with the sun's centre.
 MOON_OUT = (-OUT_R / 3, OUT_R * 4 / 3)      # centre y, radius
 MOON_IN = (OUT_R / 6, OUT_R * 4 / 3)
+MOON_EDGE, MOON_SLOPE = 3.8, 0.75   # mm, height of its edges; rise per mm in, up to the ridge
 
 # Flame as in the state emblem: a round bulb, drop-shaped notches, wavy tongues, the middle one
 # an S. Units: bulb radius 62, bulb centre at the origin.
@@ -65,7 +84,11 @@ NOTCH = [(-39, 74), (-37, 58), (-28, 38), (-35, 19), (-36, 8), (-25, -1), (-14, 
 NOTCH_R = [(-2, 135), (-1, 119), (12, 97), (24, 53), (14, 20), (14, 8), (25, -1), (36, 8),
            (35, 19), (28, 38), (37, 58), (39, 74)]
 FLAME_SCALE = OUT_R / 112   # mm per unit
-FLAME_GAP = 1.5         # mm, bulb to ring
+FLAME_GAP = OUT_R / 6   # mm, bulb to ring: as the moon, clear of the rays
+# Lines cut into the flame, each up the middle of a tongue, wide at the foot
+LINE_MID = [(0, -40), (-4, -12), (0, 18), (3, 50), (1, 84), (-5, 110)]
+LINE_SIDE = [(-17, -44), (-38, -27), (-49, -2), (-47, 18), (-39, 35), (-40, 46)]
+MID_W, SIDE_W, LINE_CUT = (1.5, 0.7), (1.4, 0.5), 0.8       # mm
 
 WEB_H = 3.0             # mm, webs across the gaps: half the height, from the bed
 WEB_MOON, WEB_FLAME = 8.0, 4.0      # mm, half widths
@@ -118,22 +141,57 @@ def ring_cap():
     z = np.array([*np.linspace(mid, RING_H - FOOT, 14), RING_H])
     r = cavity(z) + np.clip(z - RING_H + FOOT, 0, None)
     cap = revolve([(BALL_R + GAP, low), (COLLAR_R, low), (COLLAR_R, RIM), (OUT_R, RIM),
-                   (OUT_R, RING_H - BEVEL), (OUT_R - BEVEL, RING_H), *zip(r[::-1], z[::-1])])
+                   (OUT_R, RING_H - RAY_BEVEL), (OUT_R - RAY_BEVEL, RING_H), (HALO_R + 0.5, RING_H), (HALO_R, RING_H - 0.5),
+                   (HALO_R - 0.5, RING_H), *zip(r[::-1], z[::-1])])
     out, inner = COLLAR_R + LUG, COLLAR_R - 0.3
     lug = arc([(inner, low), (out, low), (out, LUG_TOP), (inner, LUG_TOP + out - inner)],
               -TURN - LUG_DEG / 2, -TURN + LUG_DEG / 2)
-    notch = Manifold.cylinder(RING_H, 1, 1, 24).translate((OUT_R + 0.4, 0, RIM - 1))
-    notches = [notch.rotate((0, 0, 360 * k / GRIPS)) for k in range(GRIPS)]
-    return cap + thrice(lug) - Manifold.batch_boolean(notches, OpType.Add)
+    return cap + thrice(lug) + (rays() - Manifold.cylinder(2 * RING_H, HALO_R + 0.7, -1, SEG))
+
+
+def rays():
+    """Drops round the ring, drawn out to a soft point, a long one at the top."""
+    def button(r, y):
+        h = RING_H - RIM - RAY_BEVEL
+        return (Manifold.cylinder(h, r, r, 32) + Manifold.cylinder(RAY_BEVEL, r, r - RAY_BEVEL, 32)
+                .translate((0, 0, h))).translate((0, y, RIM))
+    foot = button(RAY_FOOT, OUT_R - 0.6)
+    drops = [Manifold.batch_hull([foot, button(RAY_TIP, OUT_R + out - RAY_TIP)])
+             for out in (RAY_LONG, RAY_SHORT)]
+    return Manifold.batch_boolean([drops[k % 2].rotate((0, 0, 180 * k / RAYS))
+                                   for k in range(2 * RAYS)], OpType.Add)
+
+
+def knot_section():
+    """The endless knot, woven: at each crossing the lower strand stops short of the upper."""
+    unit = KNOT / (5 * np.sqrt(2))
+
+    def bar(x, y, upright, half, width):
+        d = (0, half) if upright else (half, 0)
+        line = StrokePath([Line((x - d[0], y - d[1]), (x + d[0], y + d[1]))])
+        return stroke_section(Stroke(line, width), 0.1)
+    knot = stroke_section(Stroke(ulzy_path(KNOT, rotate_deg=0), KNOT_W))
+    half = KNOT_W / 2 + WEAVE
+    for x, y, upright in _ULZY_CROSSINGS:
+        x, y = x * unit, y * unit
+        box = CrossSection.square((2 * half, 2 * half), True).translate((x, y))
+        knot = knot - box + bar(x, y, upright, half + 0.1, KNOT_W)
+    return knot.rotate(-45)
 
 
 def dome():
     """Half the ball on its flat face, with a blind hole for the pin, roofed by a cone."""
-    a = np.linspace(np.arcsin(FOOT / BALL_R), np.pi / 2, 49)[:-1]
+    a = np.linspace(np.arcsin(SEAM / BALL_R), np.pi / 2, 49)[:-1]
     side = [(BALL_R * np.cos(t), BALL_R * np.sin(t)) for t in a]
     deep = PIN_L / 2 + 0.3
-    return revolve([(PIN_R + FOOT, 0), (BALL_R - FOOT, 0), *side, (0, BALL_R),
+    half = revolve([(PIN_R + FOOT, 0), (BALL_R - SEAM, 0), *side, (0, BALL_R),
                     (0, deep + PIN_R), (PIN_R, deep), (PIN_R, FOOT)])
+    knot = knot_section().extrude(2 * BALL_R) - Manifold.sphere(BALL_R - CUT, SEG)
+    up = np.arccos(FRAME_R / BALL_R)        # cut straight down here, it would leave a thin fin
+    tip = (BALL_R - FRAME_CUT) * np.array([np.cos(up), np.sin(up)])
+    sides = [tip + 2 * FRAME_CUT * np.array([np.cos(b), np.sin(b)])
+             for b in (up - np.pi / 4, up + np.pi / 4)]
+    return half - knot - revolve([tuple(q) for q in (tip, *sides)])
 
 
 def pin():
@@ -157,6 +215,15 @@ def flame_section():
     return CrossSection([p * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)])
 
 
+def flame_lines():
+    """The lines up the tongues, as a solid to cut away."""
+    at = np.array([0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE])
+    side = np.array(LINE_SIDE)
+    lines = [stroke_section(Stroke(g1_spline(np.array(q) * FLAME_SCALE + at), w))
+             for q, w in ((LINE_MID, MID_W), (side, SIDE_W), (side * (-1, 1), SIDE_W))]
+    return CrossSection.batch_boolean(lines, OpType.Add).extrude(9).translate((0, 0, FLAT - LINE_CUT))
+
+
 def webs():
     """Low bridges from the ring to the moon and the flame."""
     hole = disc(0, OUT_R - 0.5)
@@ -165,8 +232,17 @@ def webs():
     return ((moon ^ disc(MOON_IN[0] - 1.5, MOON_IN[1])) + flame - hole).extrude(WEB_H)
 
 
-def moon_section():
-    return disc(*MOON_OUT) - disc(*MOON_IN)
+def ridged_moon():
+    """The crescent, its faces rising evenly from both edges to a ridge: two cones."""
+    (yo, ro), (yi, ri) = MOON_OUT, MOON_IN
+    plan = (disc(yo, ro) - disc(yi, ri)).offset(-BEVEL, JoinType.Round, 2, 48)
+    plan = plan.offset(BEVEL, JoinType.Round, 2, 48).simplify(0.005)
+    far = 2 * ro
+    outer = revolve([(0, 0), (ro + 1, 0), (ro + 1, MOON_EDGE - MOON_SLOPE),
+                     (0, MOON_EDGE + MOON_SLOPE * ro)]).translate((0, yo, 0))
+    inner = revolve([(0, MOON_EDGE - MOON_SLOPE * ri), (far, MOON_EDGE + MOON_SLOPE * (far - ri)),
+                     (far, 99), (0, 99)]).translate((0, yi, 0))
+    return (plan.extrude(50) ^ outer) - inner
 
 
 def slab(section):
@@ -207,6 +283,16 @@ def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 11, 4)):
             hit = (u >= -1e-6) & (w >= -1e-6) & (u + w <= 1 + 1e-6) & (z > depth[y0:y1, x0:x1])
             depth[y0:y1, x0:x1][hit] = z[hit]
             img[y0:y1, x0:x1][hit] = np.array(rgb) * (0.35 + 0.7 * max(0, nrm @ light))
+    # grooves in shade: darker where the surroundings, 1 mm about, stand nearer the eye
+    solid = depth > -1e8
+    near = np.where(solid, depth, depth[solid].min())
+    w = max(int(k), 1)
+    for axis in (0, 1, 0, 1):
+        pad = [(w, w) if i == axis else (0, 0) for i in (0, 1)]
+        c = np.cumsum(np.pad(near, pad, mode="edge"), axis)
+        near = (np.take(c, range(2 * w, n + 2 * w), axis) - np.take(c, range(n), axis)) / (2 * w)
+    sunk = np.clip(near - depth, 0, 0.6) * solid
+    img *= 1 - 0.9 * sunk[..., None]
     im = Image.fromarray(img.clip(0, 255).astype(np.uint8))
     return im.resize((size, size), Image.LANCZOS)
 
@@ -215,7 +301,7 @@ def main():
     out = Path(__file__).parents[2] / "build" / "soyombo_ball"
     out.mkdir(parents=True, exist_ok=True)
     (smooth, bumps), cap, web = hoop_and_bumps(), ring_cap(), webs()
-    flame, moon = slab(flame_section()), slab(moon_section())
+    flame, moon = slab(flame_section()) - flame_lines(), ridged_moon()
     hoop = smooth + bumps
     body, half, peg = hoop + flame + moon + web, dome(), pin()
     cap_down = cap.rotate((180, 0, 0)).translate((0, 0, RING_H))    # prints on its front
@@ -231,15 +317,16 @@ def main():
     # goes together: the ball, then the open cap, come down from the front; the cap turns shut
     def clash(a, b):
         return (a ^ b).volume()
-    ball = half + half.mirror((0, 0, 1))
+    ball = half + half.rotate((180, 0, 0))
     seated = ball.translate((0, 0, RING_H / 2))
     opened = cap.rotate((0, 0, TURN))
     for name, p, rest in (("ball", seated, body), ("cap", opened, body + seated)):
         hit = max(clash(p.translate((0, 0, d)), rest) for d in np.arange(0.01, 30, 0.25))
         print(f"{name} goes in:", "yes" if hit < 1e-3 else f"NO, {hit:.2f} mm3 in the way")
+    still = smooth + flame + moon + web + seated
     turns = [cap.rotate((0, 0, a)).translate((0, 0, 0.01)) for a in range(TURN + 1)]
     print(f"cap turns {TURN} deg: in the way but for the bumps "
-          f"{max(clash(c, smooth + seated) for c in turns):.3f} mm3; bumps touch it from "
+          f"{max(clash(c, still) for c in turns):.3f} mm3; bumps touch it from "
           f"{[a for a, c in enumerate(turns) if clash(c, bumps) > 1e-4]} deg before closed")
     lift = {n: next((d for d in np.arange(0.01, 8, 0.05) if clash(c.translate((0, 0, d)), body)
                      > 1e-3), None) for n, c in (("closed", cap), ("open", opened))}
@@ -247,7 +334,7 @@ def main():
     print("cap closed, turned on by 2 deg, stopped:",
           clash(cap.rotate((0, 0, -2)).translate((0, 0, 0.01)), body) > 1e-3)
 
-    # put together: clear    # put together: clear of the ring however it is turned, and held both ways
+    # put together: clear of the ring however it is turned, and held both ways
     centre = (0, 0, RING_H / 2)
     whole = body + cap
     gaps = [whole.min_gap(ball.rotate((x, 0, z)).translate(centre), 2)
@@ -266,24 +353,23 @@ def main():
                        "sun pin": peg}.items()}, out / "sketch.3mf")
 
     # picture: front, tilted with the ball turned, cut open through a lug, pulled apart
-    fire, silver, gold, dark = (232, 92, 40), (176, 190, 208), (200, 140, 50), (120, 88, 52)
-    red = (190, 70, 60)     # the cap
-    sun, sun2 = (255, 212, 80), (244, 186, 50)      # the two halves, to see the ball turn
+    blue, deep, gold, dark = (62, 88, 158), (48, 68, 126), (214, 160, 52), (120, 88, 52)
+    sun, sun2 = (250, 204, 84), (242, 190, 66)      # the two halves, to see the ball turn
 
     def placed(*turn):
         return [(p.rotate(turn).translate(centre), c) for p, c in
-                ((half, sun), (half.mirror((0, 0, 1)), sun2))]
-    base = [(flame, fire), (moon, silver), (hoop, gold), (web, dark)]
-    flat = [*base, (cap, red)]
+                ((half, sun), (half.rotate((180, 0, 0)), sun2))]
+    base = [(flame, blue), (moon, blue), (hoop, blue), (web, deep)]
+    flat = [*base, (cap, gold)]
     inside = (peg.translate((0, 0, RING_H / 2 - PIN_L / 2)), dark)
     back = Manifold.cube((200, 100, 80)).translate((-100, 0, -40))
     cut = [(p.rotate((0, 0, TURN)) ^ back, c) for p, c in [*flat, *placed(0, 0, 0), inside]]
     cut = [(p, c) for p, c in cut if not p.is_empty()]
     apart = [*base, *((p.translate((0, 0, d)), c) for (p, c), d in
-                      (((half.mirror((0, 0, 1)), sun2), 32), ((peg, dark), 30), ((half, sun), 50),
-                       ((opened, red), 72)))]
+                      (((half.rotate((180, 0, 0)), sun2), 32), ((peg, dark), 30), ((half, sun), 50),
+                       ((opened, gold), 72)))]
     views = [("front", render(flat + placed(0, 0, 0))),
-             ("ball turned in the ring", render(flat + placed(55, 25, 0), tilt=58, turn=30)),
+             ("ball turned in the ring", render(flat + placed(50, 0, -15), tilt=58, turn=30)),
              ("cut through the sun, a lug on the right", render(cut, tilt=80, scale=19, centre=(0, 0, 4.5))),
              ("goes together, from the front", render(apart, tilt=62, scale=8, centre=(0, 5, 38)))]
     sheet = Image.new("RGB", (1800, 1920), (246, 243, 236))
