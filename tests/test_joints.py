@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from build123d import Pos
-from manifold3d import Manifold
+from manifold3d import CrossSection, JoinType, Manifold
 
 from ulzy3d.chain import Chain
 from ulzy3d.fidget import TwistFidget
@@ -423,6 +423,28 @@ def test_screw_slide_joint_mechanics_catch_wedges_that_slide_apart():
     # stops no deeper than the play in the seam are dodged by leaning the wedge over
     shallow = replace(STOPPED, stop_l=0.1)
     assert any("gives way" in e for e in shallow.check_mechanics(shallow.build_wedges()))
+
+
+POSTED = replace(STOPPED, post_r=4.0)
+
+
+def test_screw_post_belongs_to_one_wedge():
+    assert not POSTED.check_invariants()
+    disc = CrossSection.circle(POSTED.post_r, 64)
+    assert (POSTED.wedge_section(0) ^ disc).area() == pytest.approx(disc.area(), rel=0.01)
+    clear = disc.offset(POSTED.gap - 0.01, JoinType.Round, 2, 64)
+    for k in range(1, POSTED.n_wedges):
+        assert (POSTED.wedge_section(k) ^ clear).area() < 1e-6, k
+
+
+@pytest.mark.slow
+def test_screw_post_lets_every_wedge_slide_round_it():
+    assert not POSTED.check_mechanics(POSTED.build_wedges())
+
+
+def test_screw_post_too_wide_is_refused():
+    errs = replace(STOPPED, post_r=7.0).check_invariants()
+    assert any("post" in e for e in errs)
 
 
 def test_screw_slide_joint_invariants_catch_bad_stops():

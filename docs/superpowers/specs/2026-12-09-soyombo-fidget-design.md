@@ -211,3 +211,31 @@ vertical.
   enough `n_divisions` for smooth spirals).
 - 3MF writer details (Bambu Studio must open it as one object).
 - ~~Whether the stretched shape needs an end stop~~: it does, see revision 7.
+
+## Revision 8 (2026-12-10): a flat flame, in one piece
+
+The review: the flame was too sharp. Its needle tips poked the fingers. A main point made of 12
+thin wedge slivers felt sharp too.
+
+- **Approaches** (each one rendered, front, side, 3/4 and top, next to the flat spinner):
+  - A. The same flame with round tips. Smallest change. It looked like fingers, and the
+    slivers stay.
+  - B. A flat flame 4.6 mm thick that twists with the wedges, about 50 deg over its height.
+    Two wedges carry it, with one seam up the middle. Biggest flame, 18 mm wide.
+  - **C (chosen)**. A flat, straight flame, the flat Soyombos' outline, on one wedge. Smaller,
+    11 mm wide.
+- **Central post**: wedge 0 owns a solid post through the whole height, r 5.4 (`post_r` on
+  `ScrewSlideJoint`). It replaces the r 2 hole and its corbelled spike. The other 11 wedges
+  start a gap outside it and slide round it. A post is round, so any screw motion keeps it
+  clear of them: the flame on top can be any shape inside r 5.4. A wider post would weaken
+  the stem, which the other wedges keep round it: each keeps >= 45 mm^2 there.
+- **Flame**: the flat figures' outline, redrawn so its tongues never pinch shut: a round bulb,
+  open drop-shaped notches, wavy side tongues and an S-curved middle one. Tongues at least
+  1.25 mm wide, ends rounded r 0.6. 5 mm thick, all edges rounded r 1.2. 11 mm wide (the post
+  shaves 0.3 mm off its widest edges), about 18 mm tall, in the plane of the twist at mid-flame. Its bulb sinks into the top of the sun.
+- **Sun**: a whole sphere to the pole now (no waist). Over the post its top is plain and in one
+  piece, a round cap under the flame.
+- **Stem**: STEM_R 15.5, as since the stem was strengthened. Round the post the other wedges keep
+  a ring from r 5.8 to 15.5, which joins their moon parts to their sun parts.
+- **Bevels**: radii (5.8, 9), so they start outside the post.
+- About 46 x 64 mm (was 70.8). Moon, sun band, frieze, dovetails and end stops unchanged.

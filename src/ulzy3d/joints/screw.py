@@ -43,6 +43,8 @@ class ScrewSlideJoint(Joint):
     stop_h: float = 0.8             # the peg's height at its tip; ramps make its root taller
     stop_wall: float = 1.9          # from the peg to the wedge's far seam, before shrink
     stop_tilt: float = 43.0         # deg from vertical, overhang of peg underside and groove roof
+    post_r: float | None = None     # radius of the central post; None: a hole of hole_r
+    post_wedge: int = 0             # the wedge that owns the post
     segments: int = 128
     max_edge: float = 1.0
     slices_per_mm: float = 2.0
@@ -124,6 +126,12 @@ class ScrewSlideJoint(Joint):
         cell = (CrossSection(self.sector(k)) + self.tongue(k)) - self.tongue((k - 1) % self.n_wedges)
         sec = cell.offset(-self.shrink, JoinType.Round, quality=self.segments)
         sec = sec - self.seam_strip(k * self.step_deg) - self.seam_strip((k + 1) * self.step_deg)
+        if self.post_r is not None:
+            if k == self.post_wedge % self.n_wedges:
+                sec = sec + CrossSection.circle(self.post_r, self.segments)
+            else:
+                sec = sec - CrossSection.circle(self.post_r + self.gap * float(self.tilt(self.post_r)),
+                                                self.segments)
         return self.refine(sec, self.max_edge)
 
     # End stops, in the frame of a seam at angle 0 and z = 0: x out along the seam, y across it,
@@ -253,8 +261,10 @@ class ScrewSlideJoint(Joint):
                 f"dovetail head_w ({self.head_w:.2f} mm) <= neck_w + gap "
                 f"({self.neck_w + self.gap:.2f} mm): no hooking shoulder"
             )
-        if self.joint_r - self.head_w / 2 < self.hole_r + limits.min_xy_wall - 1e-6:
-            errs.append("dovetail sits too close to central hole (< min_xy_wall)")
+        inner = self.hole_r if self.post_r is None else self.post_r + self.gap
+        if self.joint_r - self.head_w / 2 < inner + limits.min_xy_wall - 1e-6:
+            what = "central hole" if self.post_r is None else "central post"
+            errs.append(f"dovetail sits too close to {what} (< min_xy_wall)")
 
         # 2D cross-section printability & kinematic hook checks
         s0 = self.wedge_section(0)

@@ -13,17 +13,17 @@ from manifold3d import CrossSection
 
 def test_profile_size():
     p = s.SOYOMBO.profile()
-    assert p[0, 1] == 0 and abs(p[-1, 1] - s.HEIGHT) < 1e-6
+    assert p[0, 1] == 0 and abs(p[-1, 1] - s.SUN_TOP) < 1e-6 and p[-1, 0] == 0
     assert abs(p[:, 0].max() - s.MOON_R) < 0.05          # widest: the moon's outer arc
     assert p[0, 0] >= 16 and p[0, 0] >= MIN_BED_CONTACT  # wide flat base, stands
 
 
 def test_profile_keeps_joint_zone():
     p = s.SOYOMBO.profile()                           # dovetails whole through >= 20 mm of the sun
-    sun = p[(p[:, 1] > s.STEM_TOP[1]) & (p[:, 1] < s.NECK[1])]
+    sun = p[p[:, 1] > s.STEM_TOP[1]]
     whole = sun[sun[:, 0] >= s.JOINT.seam_r0 + 0.5]
     assert whole[:, 1].max() - whole[:, 1].min() >= 20
-    assert s.JOINT_R - s.HEAD_W / 2 - s.GAP >= s.tongue_sections()[:, 1].max()  # flame clear
+    assert s.POST_R + s.GAP + MIN_XY_WALL <= s.JOINT_R - s.HEAD_W / 2   # the post clears them
 
 
 def test_profile_overhang_within_limit():
@@ -61,17 +61,17 @@ def test_neighbour_gap():
 
 
 @pytest.mark.slow
-def test_flame_tip_clears_every_wedge():
-    w = s.SOYOMBO.wedges()                    # the tip spike over the hole is near all of them
+def test_post_clears_every_wedge():
+    w = s.SOYOMBO.wedges()                    # the post runs past all of them
     for k in range(1, 12):
-        assert w[s.TIP_WEDGE].min_gap(w[k], 1.0) >= 0.35
+        assert w[s.POST_WEDGE].min_gap(w[k], 1.0) >= 0.35
 
 
 @pytest.mark.slow
 def test_wedge_slides_along_spiral():
     w = s.SOYOMBO.wedges()
     for dz in (-3.25, 0.25, 3.25):  # off the 0.5 mm slice grid, so faceting shows
-        moved = s.SOYOMBO.screw(w[0], dz)             # wedge 0 carries the flame tip: check all
+        moved = s.SOYOMBO.screw(w[0], dz)             # wedge 0 carries the post: check all
         for n in w[1:]:
             assert (moved ^ n).volume() < 1e-3
 
@@ -89,7 +89,7 @@ def test_stroke_is_long_enough_to_play_with():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("k", range(s.N_WEDGES - 1))  # tip, side flames and tongues differ by wedge
+@pytest.mark.parametrize("k", range(s.N_WEDGES - 1))  # post, relief and tongues differ by wedge
 def test_every_wedge_slides_between_its_stops(k):     # one test per wedge, to run in parallel
     w = s.SOYOMBO.wedges()
     # k sliding by dz past j is j sliding by -dz past k: the +-stroke covers j < k
@@ -209,6 +209,7 @@ def test_sun_stands_clear_of_moon_on_a_stem():
     assert abs(p[i1, 0] - s.STEM_R) < 1e-6 and abs(p[i2, 0] - s.STEM_R) < 1e-6
     assert s.STEM_TOP[1] - s.STEM_BOT[1] >= 2.5             # a real neck, not a crease
     assert s.HORN[1] - s.STEM_BOT[1] >= 6                   # deep in the notch behind the horns
+    assert s.STEM_R - s.POST_R - s.GAP >= 2.5               # round the post, still strong
     d = np.linalg.norm(moon_in[:-3, None, :] - sun[None, :, :], axis=2).min()
     assert d >= 2.0                                         # moon and sun visibly apart
 
@@ -250,34 +251,42 @@ def test_dovetails_run_whole_through_the_stem():
     assert s.STEM_R >= s.JOINT_R + s.HEAD_W / 2 + s.JOINT.shrink + MIN_XY_WALL
 
 
-def test_flame_separate_from_sun():
-    p = s.SOYOMBO.profile()
-    flame = p[p[:, 1] > s.NECK[1]]
-    assert s.SUN_R - s.NECK_R >= 10               # a waist, well inside the sun
-    assert flame[:, 0].max() <= s.NECK_R          # the main flame rises straight out of it ...
-    assert s.tongue_sections()[:, 1].max() >= s.NECK_R + 3  # ... and the side tongues fan out
-    assert s.HEIGHT - s.NECK[1] >= 24             # tall, pronounced flame
+def test_flame_is_flat_and_inside_the_post():
+    f = s.flame()
+    v = np.asarray(f.to_mesh().vert_properties)[:, :3]
+    assert np.hypot(v[:, 0], v[:, 1]).max() < s.POST_R
+    a = np.radians((s.POST_WEDGE + 0.5) * 360 / s.N_WEDGES + (s.SUN_TOP + s.HEIGHT) / 2 * s.TWIST_RATE)
+    across = v[:, :2] @ (-np.sin(a), np.cos(a))
+    assert np.ptp(across) == pytest.approx(s.FLAME_T, abs=0.02)      # 5 mm edge-on
+    assert np.ptp(v[:, :2] @ (np.cos(a), np.sin(a))) >= 10.5        # 11 mm face-on
+    assert s.HEIGHT - s.SUN_TOP >= 17                                # standing tall on the sun
 
 
 def test_parts_have_similar_weight():
     moon = s.HORN[1]                              # z 0 .. horn tip
-    sun = s.NECK[1] - s.HORN[1]                   # above the horns .. waist
-    flame = s.HEIGHT - s.NECK[1]
+    sun = s.SUN_TOP - s.HORN[1]                   # above the horns .. pole
+    flame = s.HEIGHT - s.SUN_TOP
     parts = np.array([moon, sun, flame]) / s.HEIGHT
-    assert parts.max() <= 0.40 and parts.min() >= 0.25
+    assert parts.max() <= 0.45 and parts.min() >= 0.25   # revision 8: the sun the largest
 
 
-def _top_area(m, z):
-    return m.slice(z).area()
-
-
-@pytest.mark.slow
-def test_main_flame_has_sharp_point():
+def test_flame_is_one_piece_on_the_post_wedge():
     w = s.SOYOMBO.wedges()
-    tip = w[s.TIP_WEDGE]
-    assert abs(tip.bounding_box()[5] - s.HEIGHT) < 0.3     # reaches the very tip
-    assert _top_area(tip, s.HEIGHT - 1.0) < 1.0            # a point (r ~0.5), not a stub
-    assert all(m.bounding_box()[5] < s.HEIGHT - 3 for m in w[1:])  # one point, on one wedge
+    assert abs(w[s.POST_WEDGE].bounding_box()[5] - s.HEIGHT) < 0.05
+    assert all(m.bounding_box()[5] < s.SUN_TOP for k, m in enumerate(w) if k != s.POST_WEDGE)
+    top = w[s.POST_WEDGE].trim_by_plane((0, 0, 1), s.SUN_TOP)
+    assert len(top.decompose()) == 1
+
+
+def test_flame_tips_are_round():
+    sec = s.flame_section()
+    r = s.FLAME_TIP - 0.01                        # in its plane: rounded to FLAME_TIP
+    opened = sec.offset(-r, JoinType.Round, 2, 48).offset(r, JoinType.Round, 2, 48)
+    assert opened.area() == pytest.approx(sec.area(), rel=0.002)
+    assert len(sec.offset(-0.62, JoinType.Round).decompose()) == 1  # tongues >= 1.25 mm wide
+    tip = s.flame().slice(s.HEIGHT - 0.5)        # and edge-on: no knife edge at the top
+    x0, y0, x1, y1 = np.ravel(tip.bounds())
+    assert min(x1 - x0, y1 - y0) >= 1.0
 
 
 def _side_view(sl, az):
@@ -295,35 +304,15 @@ def _side_view(sl, az):
 
 
 def test_three_flames_main_between_two_tongues():
-    assert s.SIDE_N == 2                      # 3 flames in all, the main one included
-    tip = s.TONGUE[-1][0]
+    pts = np.vstack(s.flame_section().to_polygons())
+    tip = pts[np.abs(pts[:, 0]) > 3, 1].max() - s.SUN_TOP    # the side tongues' tips
     body = s.SOYOMBO.body()
-    for below in (1.0, 2.0, 3.0):             # down into the notches, not just at the tips
-        sl = body.slice(s.NECK[1] + tip - below)
+    for below in (1.0, 3.0, 6.0):             # down into the notches, not just at the tips
+        sl = body.slice(s.SUN_TOP + tip - below)
         best = max((_side_view(sl, az) for az in range(0, 180, 5)), key=len)
         assert len(best) == 3, below          # from the front: tongue, main flame, tongue
         assert best[0][1] < 0 < best[2][0] and best[1][0] < 0 < best[1][1], below
-    assert s.HEIGHT - s.NECK[1] - tip >= 7    # and it stands tall over the side ones
-
-
-def test_tongue_tapers_to_a_point_on_one_wedge():
-    dz, ro, ri, hw = s.tongue_sections().T
-    assert ro[-1] - ri[-1] < 0.5 and hw[-1] < 0.25                 # a point, not a petal
-    top = dz >= dz[-1] - 5
-    half = (ro + ri)[top] / 2 * np.sin(np.pi / s.N_WEDGES) - s.GAP / 2
-    assert np.all(hw[top] <= half)                                 # no seam splits it
-    parts = s.side_flames().slice(s.NECK[1] + dz[-1] - 5).decompose()
-    assert len(parts) == s.SIDE_N
-
-
-@pytest.mark.slow
-def test_main_point_grows_out_of_the_flame():
-    """The corbel carrying the point is all inside the hole: hidden by the other wedges."""
-    ends = min(m.bounding_box()[5] for k, m in enumerate(s.SOYOMBO.wedges())
-               if k not in s.tongue_wedges())
-    across = s.NECK[1] + s.TIP_START + s.TIP_SLOPE * 2 * s.HOLE_R
-    assert across < ends
-    assert s._core_r(ends - s.NECK[1]) - (s.HOLE_R - s.GAP) < 1.2  # a small step, not a ledge
+    assert s.HEIGHT - s.SUN_TOP - tip >= 4    # and it stands tall over the side ones
 
 
 def test_sun_band_wraps_sun_around_equator():
@@ -338,7 +327,7 @@ def test_sun_band_wraps_sun_around_equator():
     assert lat.min() > lo - 0.2 and lat.max() < hi + 0.2
     assert abs(lo + hi) < 1                               # centred on the equator
     assert v[:, 2].min() > s.HORN[1] + 2                  # all of it shows above the horns
-    assert s.NECK[1] - s.SUN_C > s.SUN_R * np.sin(np.radians(hi)) + 3  # clear of the flame
+    assert s.SUN_R * np.cos(np.radians(hi)) > s.POST_R + 3           # clear of the post
     assert s.sun_band_cell() * np.cos(np.radians(max(-lo, hi))) >= MIN_XY_WALL  # strokes stay printable
 
 
@@ -474,7 +463,7 @@ def test_wedge_edges_are_bevelled():
         assert np.allclose(rim, sun, atol=0.06), z        # then plain sun: no relief up to it
 
 
-def test_bevel_spares_horn_and_flame_tip():
+def test_bevel_spares_horn_and_post():
     p = s.SOYOMBO.profile()
     d = bevel_depths(p, s.JOINT, s.BEVEL)
     assert d.max() <= s.BEVEL.size + 1e-9
