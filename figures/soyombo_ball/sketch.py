@@ -12,9 +12,10 @@ the ring is a cap, held by a bayonet lock as on a camera lens. To put it togethe
      clicks. The other way opens it.
 Should the pin ever slip, the closed ring still holds both domes.
 
-The cap's rim is the sun's rays, long and short, which also give the fingers a grip. The ball has
-an endless knot (ulzy) cut into each pole and a groove round the middle where the domes meet: cut,
-not raised, so that it still turns. Lines run up the flame's tongues, a ridge along the moon.
+The cap's rim is the sun's rays, long and short, which also give the fingers a grip. A meander
+band (ornament #1) circles the ball on either side, in sunk relief: the ground is cut away and the
+pattern stands level with the ball, so that it still turns. A groove round the middle hides where
+the domes meet. Lines run up the flame's tongues, a ridge along the moon.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 """
@@ -26,8 +27,8 @@ from PIL import Image, ImageDraw
 
 from ulzy3d import plate
 from ulzy3d.fidget import spline
-from ulzy3d.pattern import Line, Stroke, StrokePath, g1_spline, ulzy_path
-from ulzy3d.pattern.motifs import _ULZY_CROSSINGS
+from ulzy3d.ornaments import ORNAMENT1
+from ulzy3d.pattern import Stroke, g1_spline
 from ulzy3d.printcheck import floating, mesh_overhangs, problems
 from ulzy3d.relief import stroke_section
 
@@ -58,10 +59,11 @@ RAY_FOOT, RAY_TIP = 2.1, 0.6        # mm, radii at a ray's two ends
 RAY_BEVEL = 0.4
 HALO_R = 17.6           # mm, V groove round the cap's front, inside the rays
 
-KNOT, KNOT_W = 19.0, 1.1    # mm, the knot on each pole, corner to corner; its lines' width
-WEAVE = 0.6             # mm, left standing beside the upper strand at a crossing
-FRAME_R, FRAME_CUT = 11.8, 0.6  # mm, circle round the knot: a V square to the surface, its depth
-CUT = 0.7               # mm, how deep the knot is cut
+BAND = ORNAMENT1[1:-1]  # its edge bars are the plain ball above and below
+BAND_N = 5              # periods round the ball
+BAND_LAT = 40.0         # deg, middle of the band; the ball's equator is 0, its pole 90
+BAND_CUT = 0.7          # mm, how deep the ground lies
+BAND_WALL = 50.0        # deg from flat, the ground's walls: no overhang over 45 from vertical
 SEAM = 0.6              # mm, the domes' edges cut back: together a V groove that hides the seam
 
 FOOT = 0.3              # mm, edges on the bed drawn back against elephant's foot
@@ -162,21 +164,25 @@ def rays():
                                    for k in range(2 * RAYS)], OpType.Add)
 
 
-def knot_section():
-    """The endless knot, woven: at each crossing the lower strand stops short of the upper."""
-    unit = KNOT / (5 * np.sqrt(2))
+def band_ground():
+    """What to cut from a dome to leave the meander. Laid out in square cells, Mercator fashion,
+    so that the pattern keeps its right angles on the ball."""
+    cols, rows = len(BAND[0]), len(BAND)
+    cell = 2 * np.pi / (BAND_N * cols)
+    mid = np.arcsinh(np.tan(np.radians(BAND_LAT)))
+    cells = [CrossSection.square((1, 1)).translate((c, rows - 1 - r))
+             for r, row in enumerate(BAND) for c, ch in enumerate(row) if ch == "."]
+    flat = CrossSection.batch_boolean(cells, OpType.Add).extrude(1).refine_to_length(0.25)
+    out, up = np.cos(np.radians(BAND_WALL)), np.sin(np.radians(BAND_WALL))
 
-    def bar(x, y, upright, half, width):
-        d = (0, half) if upright else (half, 0)
-        line = StrokePath([Line((x - d[0], y - d[1]), (x + d[0], y + d[1]))])
-        return stroke_section(Stroke(line, width), 0.1)
-    knot = stroke_section(Stroke(ulzy_path(KNOT, rotate_deg=0), KNOT_W))
-    half = KNOT_W / 2 + WEAVE
-    for x, y, upright in _ULZY_CROSSINGS:
-        x, y = x * unit, y * unit
-        box = CrossSection.square((2 * half, 2 * half), True).translate((x, y))
-        knot = knot - box + bar(x, y, upright, half + 0.1, KNOT_W)
-    return knot.rotate(-45)
+    def wrap(q):
+        lon, lat = q[:, 0] * cell, np.arctan(np.sinh(mid + (q[:, 1] - rows / 2) * cell))
+        t = -1.2 + 2.2 * q[:, 2]        # mm, from well under the ground to clear of the ball
+        r = BALL_R * np.cos(lat) + t * out
+        return np.c_[r * np.cos(lon), r * np.sin(lon), BALL_R * np.sin(lat) + t * up]
+    one = flat.warp_batch(wrap)
+    turns = [one.rotate((0, 0, 360 * k / BAND_N)) for k in range(BAND_N)]
+    return Manifold.batch_boolean(turns, OpType.Add) - Manifold.sphere(BALL_R - BAND_CUT, SEG)
 
 
 def dome():
@@ -186,12 +192,7 @@ def dome():
     deep = PIN_L / 2 + 0.3
     half = revolve([(PIN_R + FOOT, 0), (BALL_R - SEAM, 0), *side, (0, BALL_R),
                     (0, deep + PIN_R), (PIN_R, deep), (PIN_R, FOOT)])
-    knot = knot_section().extrude(2 * BALL_R) - Manifold.sphere(BALL_R - CUT, SEG)
-    up = np.arccos(FRAME_R / BALL_R)        # cut straight down here, it would leave a thin fin
-    tip = (BALL_R - FRAME_CUT) * np.array([np.cos(up), np.sin(up)])
-    sides = [tip + 2 * FRAME_CUT * np.array([np.cos(b), np.sin(b)])
-             for b in (up - np.pi / 4, up + np.pi / 4)]
-    return half - knot - revolve([tuple(q) for q in (tip, *sides)])
+    return half - band_ground()
 
 
 def pin():
@@ -341,10 +342,11 @@ def main():
             for x in range(0, 181, 30) for z in (0, 45, 90)]
     print(f"ball to body, any way up: {min(gaps):.2f} mm at least")
     for way in (1, -1):
-        hit = next((d for d in np.arange(0, 6, 0.05) if
-                    (whole ^ ball.translate((0, 0, RING_H / 2 + way * d))).volume() > 1e-3), None)
-        print(f"push {'up' if way > 0 else 'down'}:",
-              "NOT HELD" if hit is None else f"stops after {hit:.2f} mm")
+        stops = [next((d for d in np.arange(0, 6, 0.05) if clash(whole, ball.rotate((x, 0, 0))
+                       .translate((0, 0, RING_H / 2 + way * d))) > 1e-3), np.inf)
+                 for x in range(0, 91, 15)]
+        print(f"ball pushed {'up' if way > 0 else 'down'}, any way up (inf: not held): "
+              f"stops after {min(stops):.2f} to {max(stops):.2f} mm")
     rim = np.sqrt((BALL_R + GAP) ** 2 - (RING_H / 2) ** 2)
     print(f"ring mouth {2 * rim:.2f} mm, ball {2 * BALL_R:.2f} mm")
 
