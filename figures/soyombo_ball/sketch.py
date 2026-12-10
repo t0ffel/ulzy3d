@@ -4,8 +4,11 @@ Flame, moon and ring are one flat body. The ring is hollowed to the ball's own c
 narrower at both rims than the ball: the ball turns but cannot leave.
 
 The ball stands out on both sides, so it cannot print in place without supports. It prints as
-two domes on their flat faces; put one in from each side of the ring and press them together on
-the pin, with a drop of glue. Nothing has to snap or flex, and the sun can be another colour.
+two domes on their flat faces. Neither ball nor dome passes the ring's rims, so the ring is
+split at the ball's equator, its front half a cap. To put it together:
+  1. glue the domes into a ball, on the pin
+  2. lay the ball in the body, from the front: there the ring is open to its full width
+  3. glue the cap on, its collar inside the body's rim. No glue near the ball.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 """
@@ -23,10 +26,12 @@ SEG = 160
 BALL_R = 15.0           # mm, the sun
 GAP = 0.2               # mm, ball to ring
 RING_H = 9.0            # mm, the short cylinder round it
-WALL = 2.4              # mm, ring where it is thinnest, round the ball's equator
+WALL = 3.2              # mm, ring where it is thinnest, round the ball's equator
 OUT_R = BALL_R + GAP + WALL
 FLAT = 6.0              # mm, flame and moon
 BEVEL = 0.6
+COLLAR_R = BALL_R + GAP + 1.6   # mm, the cap's collar sits inside the body's rim
+FIT = 0.1               # mm, round and under the collar: the cap seats on the rim
 FOOT = 0.3              # mm, edges on the bed drawn back against elephant's foot
 
 PIN_R, PIN_L = 3.0, 16.0    # mm, hole radius and pin length
@@ -59,10 +64,20 @@ def revolve(pts):
 
 def ring():
     """Short cylinder, hollowed by a sphere GAP bigger than the ball."""
-    z = np.unique([FOOT, *np.linspace(0, RING_H, 25)])
-    r = np.sqrt((BALL_R + GAP) ** 2 - (z - RING_H / 2) ** 2) + np.clip(FOOT - z, 0, None)
+    z = np.unique([FOOT, RING_H - FOOT, *np.linspace(0, RING_H, 25)])
+    r = np.sqrt((BALL_R + GAP) ** 2 - (z - RING_H / 2) ** 2) 
+    r += np.clip(FOOT - np.minimum(z, RING_H - z), 0, None)
     return revolve([(OUT_R - FOOT, 0), (OUT_R, FOOT), (OUT_R, RING_H - BEVEL),
                     (OUT_R - BEVEL, RING_H), *zip(r[::-1], z[::-1])])
+
+
+def split(hoop):
+    """The ring's back half, open to the ball's full width, and the cap that closes it."""
+    def front(fit):
+        return (Manifold.cylinder(RING_H, 2 * OUT_R).translate((0, 0, FLAT))
+                + Manifold.cylinder(RING_H, COLLAR_R - fit, COLLAR_R - fit, SEG)
+                .translate((0, 0, RING_H / 2 + fit)))
+    return hoop - front(0), hoop ^ front(FIT)
 
 
 def dome():
@@ -152,53 +167,65 @@ def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 11, 4)):
 def main():
     out = Path(__file__).parents[2] / "build" / "soyombo_ball"
     out.mkdir(parents=True, exist_ok=True)
-    hoop, flame, moon, web = ring(), slab(flame_section()), slab(moon_section()), webs()
+    (hoop, cap), web = split(ring()), webs()
+    flame, moon = slab(flame_section()), slab(moon_section())
     body, half, peg = hoop + flame + moon + web, dome(), pin()
+    cap_down = cap.rotate((180, 0, 0)).translate((0, 0, RING_H))    # prints on its front
 
     # as printed: each stands on the bed, no supports
-    for name, p in {"body": body, "dome": half, "pin": peg}.items():
+    for name, p in {"body": body, "cap": cap_down, "dome": half, "pin": peg}.items():
         mesh = plate.from_manifold(p)
         plate.check_closed(mesh)
         bad = problems(mesh_overhangs(mesh) + floating(mesh))
         print(f"{name}: {len(p.decompose())} solid, size {np.ptp(mesh[0], axis=0).round(1)} mm, "
               f"problems: {bad}")
 
+    # goes together: ball, then cap, come down from the front and touch nothing on the way
+    ball = half + half.mirror((0, 0, 1))
+    seated = ball.translate((0, 0, RING_H / 2))
+    for name, p, rest in (("ball", seated, body), ("cap", cap, body + seated)):
+        hit = max((p.translate((0, 0, d)) ^ rest).volume() for d in np.arange(0, 30, 0.25))
+        print(f"{name} goes in:", "yes" if hit < 1e-3 else f"NO, {hit:.2f} mm3 in the way")
+
     # put together: clear of the ring however it is turned, and held both ways
     centre = (0, 0, RING_H / 2)
-    ball = half + half.mirror((0, 0, 1))
-    gaps = [body.min_gap(ball.rotate((x, 0, z)).translate(centre), 2)
+    whole = body + cap
+    gaps = [whole.min_gap(ball.rotate((x, 0, z)).translate(centre), 2)
             for x in range(0, 181, 30) for z in (0, 45, 90)]
     print(f"ball to body, any way up: {min(gaps):.2f} mm at least")
     for way in (1, -1):
         hit = next((d for d in np.arange(0, 6, 0.05) if
-                    (body ^ ball.translate((0, 0, RING_H / 2 + way * d))).volume() > 1e-3), None)
+                    (whole ^ ball.translate((0, 0, RING_H / 2 + way * d))).volume() > 1e-3), None)
         print(f"push {'up' if way > 0 else 'down'}:",
               "NOT HELD" if hit is None else f"stops after {hit:.2f} mm")
     rim = np.sqrt((BALL_R + GAP) ** 2 - (RING_H / 2) ** 2)
     print(f"ring mouth {2 * rim:.2f} mm, ball {2 * BALL_R:.2f} mm")
 
     plate.export_3mf({n: [plate.from_manifold(p)] for n, p in
-                      {"soyombo_ball": body, "sun half 1": half, "sun half 2": half,
+                      {"soyombo_ball": body, "ring cap": cap_down, "sun half 1": half, "sun half 2": half,
                        "sun pin": peg}.items()}, out / "sketch.3mf")
 
-    # picture: front, tilted with the ball turned, cut open, the pieces as printed
+    # picture: front, tilted with the ball turned, cut open, pulled apart
     fire, silver, gold, dark = (232, 92, 40), (176, 190, 208), (200, 140, 50), (120, 88, 52)
+    red = (190, 70, 60)     # the cap
     sun, sun2 = (255, 212, 80), (244, 186, 50)      # the two halves, to see the ball turn
 
     def placed(*turn):
         return [(p.rotate(turn).translate(centre), c) for p, c in
                 ((half, sun), (half.mirror((0, 0, 1)), sun2))]
-    flat = [(flame, fire), (moon, silver), (hoop, gold), (web, dark)]
+    base = [(flame, fire), (moon, silver), (hoop, gold), (web, dark)]
+    flat = [*base, (cap, red)]
     inside = (peg.translate((0, 0, RING_H / 2 - PIN_L / 2)), dark)
     back = Manifold.cube((200, 100, 80)).translate((-100, 0, -40))
     cut = [(p ^ back, c) for p, c in [*flat, *placed(0, 0, 0), inside]]
     cut = [(p, c) for p, c in cut if not p.is_empty()]
-    bed = [*flat, (half.translate((42, 20, 0)), sun), (half.translate((42, -14, 0)), sun2),
-           (peg.translate((42, -36, 0)), dark)]
+    apart = [*base, *((p.translate((0, 0, d)), c) for (p, c), d in
+                      (((half.mirror((0, 0, 1)), sun2), 32), ((peg, dark), 30), ((half, sun), 50),
+                       ((cap, red), 72)))]
     views = [("front", render(flat + placed(0, 0, 0))),
              ("ball turned in the ring", render(flat + placed(55, 25, 0), tilt=58, turn=30)),
              ("cut through the sun", render(cut, tilt=80, scale=19, centre=(0, 0, 4.5))),
-             ("the pieces as printed", render(bed, tilt=35, scale=8.4, centre=(16, 8, 0)))]
+             ("goes together, from the front", render(apart, tilt=70, scale=8, centre=(0, 5, 38)))]
     sheet = Image.new("RGB", (1800, 1920), (246, 243, 236))
     draw = ImageDraw.Draw(sheet)
     for i, (label, im) in enumerate(views):
