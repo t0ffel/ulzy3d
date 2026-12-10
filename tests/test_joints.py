@@ -9,6 +9,8 @@ from dataclasses import replace
 import pytest
 from build123d import Cylinder, Pos
 
+from buryad import BRACELETS, Chain
+from buryad.gridhinge import GridHinge
 from buryad.joints import (
     DEFAULT_LIMITS,
     CantileverSnap,
@@ -192,6 +194,25 @@ def test_revolute_hinge_invariants_catch_bad_parameters():
     tight_gap = replace(base, edge_gap=0.1, axial_gap=0.1)
     errs = tight_gap.check_invariants()
     assert any("edge_gap" in e for e in errs) and any("axial_gap" in e for e in errs)
+
+
+def test_grid_hinge_invariants_add_the_recess_wall():
+    base = GridHinge()
+    assert not base.check_invariants()
+
+    thin_wall = replace(base, hinge_wall=1.0)
+    assert any("hinge_wall" in e for e in thin_wall.check_invariants())
+
+    tight_pin = replace(base, pin_r=base.pin_hole_r - 0.20)  # the plain hinge's checks still run
+    assert any("radial pin clearance" in e for e in tight_pin.check_invariants())
+
+
+def test_chain_hinges_are_checked_for_the_recess_wall():
+    class ThinWall(Chain):
+        HINGE_WALL = 1.0
+
+    hinge = ThinWall(BRACELETS["bracelet1"].SECTION).joints()[0]
+    assert any("hinge_wall" in e for e in hinge.check_invariants())
 
 
 def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():

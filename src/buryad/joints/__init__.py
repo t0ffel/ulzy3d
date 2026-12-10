@@ -9,7 +9,7 @@ verification contract:
                                print-in-place minimum-gap checks, and multi-axis capture
 
 Primitives:
-  RevoluteHinge   -- flush or grid-recessed print-in-place barrel hinge (pin + knuckles)
+  RevoluteHinge   -- flush print-in-place barrel hinge (pin + knuckles)
   RampBarb        -- asymmetric ramp barb tooth profile for linear push-in snap forks
   DiamondDetent   -- 45-deg self-supporting diamond tooth + groove camming detent
   CantileverSnap  -- in-plane flexing fork prongs with beam-strain & squeeze-sweep contract

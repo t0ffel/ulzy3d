@@ -30,7 +30,15 @@ assets/                 reference images of the ornaments
 src/buryad/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
-  joints.py             composable joint primitives + built-in mechanical verification contracts
+  joints/               composable joint primitives + built-in mechanical verification contracts:
+    base.py               Joint, BoundJoint, verify_all
+    limits.py, beam.py    print and material limits, cantilever strain (no CAD)
+    hinge.py              RevoluteHinge
+    snap.py               CantileverSnap, RampBarb, DiamondDetent
+    tbar.py               TBarJoint
+    screw.py              ScrewSlideJoint (manifold3d; the others use build123d)
+    solids.py             box() from coordinate bounds
+  gridhinge.py          GridHinge: RevoluteHinge recessed into a link's ornament grid
   pattern/              cultural ornament engine (pure NumPy, no CAD):
     strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
@@ -51,7 +59,7 @@ tests/
   test_pattern.py       G1 strokes, 7 frieze + 17 wallpaper groups, Buryat motifs, conformal UV/SDF
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
-  printing.py           print limits re-exported from joints.py
+  printing.py           print limits re-exported from joints/
   test_piece.py         the Piece interface across the catalogue; the CLI with an added fidget
   test_cli.py           end-to-end exports and plate layout
   test_print.py         overhangs and bridges within printable limits, no printer
@@ -74,7 +82,7 @@ New fidget: add a `TwistFidget` to `FIDGETS` in `soyombo.py`; `list`, `plate`, `
 and the joint tests pick it up by name. Another kind of product needs only the methods of
 `Piece` (`piece.py`) and a place in `catalogue()`; `export_step` is optional.
 
-Joint primitives (`joints.py`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
+Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /
 wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any piece in
 `BRACELETS` or `FIDGETS` (or any custom assembly passed to `verify_all(piece)`) exposing

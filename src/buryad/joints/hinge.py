@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from build123d import Cylinder, Pos, Rot
 
-from ..grid import col_runs, connected
 from .base import Joint
 from .limits import DEFAULT_LIMITS, PrintLimits
 from .solids import box
@@ -16,8 +15,8 @@ from .solids import box
 class RevoluteHinge(Joint):
     """Print-in-place barrel hinge along Y at mid-thickness, knuckles trimmed flush to 0..T.
 
-    Supports both straight-edge hinges (`outer_knuckles`, `middle_knuckle`) and hinges
-    recessed into multi-run openwork grid columns (`end_offsets`, `recess_right`, `recess_left`).
+    `outer_knuckles` and `middle_knuckle` hinge two straight edges. A host with another
+    edge shape places `knuckle` and `rod` itself (see gridhinge.GridHinge).
     """
     thickness: float = 3.6
     knuckle_r: float = 2.35
@@ -25,7 +24,6 @@ class RevoluteHinge(Joint):
     axial_gap: float = 0.4
     pin_r: float = 0.75
     pin_hole_r: float = 1.15
-    hinge_wall: float = 1.25
 
     @property
     def d(self) -> float:
@@ -78,70 +76,6 @@ class RevoluteHinge(Joint):
         k = self.knuckle(xc, x_edge + 0.1, seg + gap, width - seg - gap)
         return k - self.rod(xc, -1, width + 1, self.pin_hole_r)
 
-    def pocket(self, xc: float, side_sign: int, y0: float, y1: float, reach: float):
-        """Rectangular clearance pocket around hinge axis `xc` for a mating knuckle on y0..y1."""
-        near = xc - side_sign * self.d
-        far = xc + side_sign * (self.d + reach + 5.0)
-        return box(*sorted((near, far)), y0, y1, -1, self.thickness + 1)
-
-    def end_offsets(self, section: Sequence[str], module: float) -> tuple[float, float]:
-        """(d_left, d_right): signed distance from a grid tile's left/right edge to its
-        recessed hinge axis at cell size `module` (negative means inside the tile)."""
-        nrows, ncols = len(section), len(section[0])
-        d0 = self.d
-        d_left = d0 - max(0.0, min(module - self.hinge_wall, d0))
-        runs = col_runs([r[-1] for r in section])
-        r0, h = max(runs, key=lambda x: x[1])
-        y0_r, y1_r = (nrows - r0 - h) * module, (nrows - r0) * module
-        seg = max(0.0, self.seg(y1_r - y0_r))
-        p_lo, p_hi = y0_r + seg, y1_r - seg
-        mid_rows = [r for r in range(nrows)
-                    if (nrows - r) * module > p_lo + 1e-6 and (nrows - r - 1) * module < p_hi - 1e-6]
-        cut = {(r, ncols - 1) for r in mid_rows}
-        absorb_right = (ncols >= 3 and module >= self.edge_gap + 0.25
-                        and all(section[r][-2] == "." for r in mid_rows)
-                        and connected(section, drop=cut))
-        if absorb_right:
-            d_right = max(-d0, self.knuckle_r - module)
-        else:
-            d_right = d0 - max(0.0, min(module - self.hinge_wall, d0))
-        return d_left, d_right
-
-    def recess_right(self, part, xc: float, x_inner: float, col: Sequence[str],
-                     module: float, width: float):
-        """Attach recessed outer knuckles + pin on axis `xc` along solid runs of right `col`."""
-        runs = col_runs(col)
-        main = max(runs, key=lambda x: x[1])
-        for r0, h in runs:
-            y0, y1 = width - (r0 + h) * module, width - r0 * module
-            if (r0, h) == main:
-                seg = self.seg(y1 - y0)
-                part -= self.pocket(xc, +1, y0 + seg, y1 - seg, module)
-                part += (self.knuckle(xc, x_inner, y0, y0 + seg)
-                         + self.knuckle(xc, x_inner, y1 - seg, y1)
-                         + self.rod(xc, y0, y1, self.pin_r))
-            else:
-                part += self.knuckle(xc, x_inner, y0, y1)
-        return part
-
-    def recess_left(self, part, xc: float, x_inner: float, col: Sequence[str],
-                    module: float, width: float):
-        """Attach recessed middle knuckle + hole on axis `xc` along solid runs of left `col`."""
-        runs = col_runs(col)
-        main = max(runs, key=lambda x: x[1])
-        gap = self.axial_gap
-        for r0, h in runs:
-            y0, y1 = width - (r0 + h) * module, width - r0 * module
-            if (r0, h) == main:
-                seg = self.seg(y1 - y0)
-                part -= self.pocket(xc, -1, y0 - gap, y0 + seg + gap, module)
-                part -= self.pocket(xc, -1, y1 - seg - gap, y1 + gap, module)
-                part += self.knuckle(xc, x_inner, y0 + seg + gap, y1 - seg - gap)
-                part -= self.rod(xc, y0 - 1, y1 + 1, self.pin_hole_r)
-            else:
-                part -= self.pocket(xc, -1, y0 - gap, y1 + gap, module)
-        return part
-
     def turn_transform(self, axis_x: float, angle_deg: float):
         """Rigid rotation by `angle_deg` about hinge axis (axis_x, *, zc)."""
         return Pos(axis_x, 0, self.zc) * Rot(0, angle_deg, 0) * Pos(-axis_x, 0, -self.zc)
@@ -166,10 +100,6 @@ class RevoluteHinge(Joint):
         if self.knuckle_wall < limits.min_xy_wall - 1e-6:
             errs.append(
                 f"radial knuckle wall {self.knuckle_wall:.2f} mm < min_xy_wall {limits.min_xy_wall:.2f} mm"
-            )
-        if self.hinge_wall < limits.min_xy_wall - 1e-6:
-            errs.append(
-                f"hinge_wall {self.hinge_wall:.2f} mm < min_xy_wall {limits.min_xy_wall:.2f} mm"
             )
         if 2 * self.pin_r < limits.min_xy_wall - 1e-6:
             errs.append(
