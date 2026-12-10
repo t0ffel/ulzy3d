@@ -115,6 +115,24 @@ def test_pieces_are_flat_and_flush(b, pieces):
         assert bb.min.Y == pytest.approx(0, abs=1e-6) and bb.max.Y == pytest.approx(b.W, abs=1e-6)
 
 
+@pytest.mark.parametrize("mirror_odd", [False, True])
+def test_equal_links_are_built_once_and_placed_on_their_hinges(mirror_odd):
+    built = []
+
+    class Counting(Chain):
+        def link(self, xc_left, mirror=False):
+            built.append(mirror)
+            return super().link(xc_left, mirror)
+    section, clasp = (ORNAMENT2_HALF, LatchClasp) if mirror_odd else (B1.SECTION, BoxClasp)
+    c = Counting(section, links=6, mirror_odd=mirror_odd, clasp=clasp)
+    links = c.build()[1:-1]
+    assert built == ([False, True] if mirror_odd else [False])
+    for i in (2, 3):                          # copies sit where a link built in place would
+        direct = Chain.link(c, c.hinge_axes()[i], mirror=mirror_odd and i % 2 == 1)
+        assert links[i].volume == pytest.approx(direct.volume)
+        assert (links[i] & direct).volume == pytest.approx(direct.volume)
+
+
 def test_neighbours_have_print_clearance(pieces):
     for i, (p, q) in enumerate(zip(pieces, pieces[1:])):
         assert (p & q).volume < 1e-6, f"pieces {i},{i + 1} overlap"
@@ -216,11 +234,13 @@ def one_layer_gaps(b, pieces):
     return found
 
 
+@pytest.mark.slow
 def test_no_one_layer_gaps(b, pieces):
     gaps = one_layer_gaps(b, pieces)
     assert not gaps, f"one-layer gaps would fuse (z, x, y, mm^2): {gaps}"
 
 
+@pytest.mark.slow
 def test_one_layer_gap_check_catches_tight_pin(b):
     """Negative control: the old 0.25 mm pin clearance must be caught."""
     class Tight(Chain):
@@ -245,6 +265,7 @@ def thin_walls(b, pieces):
     return bad
 
 
+@pytest.mark.slow
 def test_walls_are_printable_in_every_layer(b, pieces):
     bad = thin_walls(b, pieces)
     assert not bad, f"thin walls (piece, z, x, y): {bad[:10]}"
@@ -257,6 +278,7 @@ def test_first_layer_grips_the_bed(b, pieces):
     assert not bad, f"narrow first layer (piece, x, y): {bad[:10]}"
 
 
+@pytest.mark.slow
 def test_thin_wall_check_catches_small_knuckle():
     """Negative control: the old 1.9 mm knuckle left 0.75 mm beyond the pin hole."""
     class Small(Chain):

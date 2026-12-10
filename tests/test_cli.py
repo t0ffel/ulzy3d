@@ -47,6 +47,7 @@ def bodies(tris):
     return len({find(v) for t in tris for v in t})
 
 
+@pytest.mark.slow
 def test_export_writes_printable_files(b, tmp_path):
     run("export", b.name, "--dir", str(tmp_path), cwd=tmp_path)
     stl, step = tmp_path / f"{b.name}.stl", tmp_path / f"{b.name}.step"
@@ -137,6 +138,7 @@ def test_piece_spacing_survives_turning_but_catches_a_moved_piece():
     assert piece_spacing(moved) != pytest.approx(piece_spacing(pieces))
 
 
+@pytest.mark.slow
 def test_plate_command_writes_one_object_per_bracelet(tmp_path):
     out = tmp_path / "plate.3mf"
     res = run("plate", "--out", str(out), cwd=tmp_path)
@@ -147,6 +149,7 @@ def test_plate_command_writes_one_object_per_bracelet(tmp_path):
     assert len(items) == len(BRACELETS), "expected one build item per bracelet"
 
 
+@pytest.mark.slow
 def test_plate_mixes_bracelets_and_soyombo(tmp_path):
     out = tmp_path / "mixed.3mf"
     res = run("plate", "bracelet1", "soyombo", "--out", str(out), cwd=tmp_path)

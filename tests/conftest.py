@@ -12,6 +12,7 @@ def pytest_addoption(parser):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "slicer: needs a slicer, runs only with --slicer")
+    config.addinivalue_line("markers", "slow: heavy geometry, left out of `make test-fast`")
 
 
 def pytest_collection_modifyitems(config, items):
