@@ -18,10 +18,10 @@ and the pattern stands level with the ball, so that it still turns. The domes me
 in the middle of two of its bars; the six-sided pin lines them up. Flame and moon both rise from
 their edges to a ridge. A hole in the flame's middle tongue is to hang it by.
 
-    make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
+    make sketch FIG=soyombo_ball      # build/soyombo_ball/soyombo_ball.3mf + .png
 
-sketch.3mf has everything on one plate; sketch_body.3mf and sketch_sun.3mf are the same in two, to
-print each in its own colour.
+soyombo_ball.3mf has everything on one plate; soyombo_ball_body.3mf and soyombo_ball_sun.3mf are the
+same in two, to print each in its own colour.
 """
 from pathlib import Path
 
@@ -436,8 +436,9 @@ def main():
                  "sun half 1": half.translate((left + BALL_R, low, 0)),
                  "sun half 2": half.translate((left + 3 * BALL_R + SPACE, low, 0)),
                  "sun pin": peg_flat.translate((left + 2 * cap_r + SPACE + PIN_R, top - cap_r, 0))}
-    plates = {"sketch": {"soyombo_ball": body, **sun_parts}, "sketch_body": {"soyombo_ball": body},
-              "sketch_sun": sun_parts}
+    plates = {"soyombo_ball": {"soyombo_ball": body, **sun_parts},
+              "soyombo_ball_body": {"soyombo_ball": body},
+              "soyombo_ball_sun": sun_parts}
     for file, pieces in plates.items():
         placed_at = plate.place_on_bed([[plate.from_manifold(m)] for m in pieces.values()])
         plate.write_3mf(dict(zip(pieces, placed_at)), out / f"{file}.3mf")
@@ -473,7 +474,7 @@ def main():
         x, y = 900 * (i % 2), 960 * (i // 2)
         sheet.paste(im, (x, y + 60))
         draw.text((x + 450, y + 34), label, (60, 50, 40), anchor="mm", font_size=30)
-    sheet.save(out / "sketch.png")
+    sheet.save(out / "soyombo_ball.png")
 
 
 if __name__ == "__main__":

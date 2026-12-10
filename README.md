@@ -11,7 +11,7 @@ make list                                         # every figure and its size
 make figure FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.3mf
 make figure FIG="bracelet_meander soyombo_twist"  # both on one plate
 make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl + .step
-make sketch FIG=soyombo_spinner                   # run its sketch, output in build/soyombo_spinner/
+make sketch FIG=soyombo_ball                      # run its sketch: build/soyombo_ball/soyombo_ball.3mf + .png
 make test FIG=soyombo_twist                       # test one figure
 make test-engine                                  # test the engine
 make test-all                                     # both, for every figure
@@ -42,8 +42,10 @@ Make a folder, `figures/NAME/`. Its name is all the registration there is: first
 what sets it apart from its siblings, a bracelet's ornament or how a Soyombo moves. No numbers.
 
 1. **Sketch**, `sketch.py`: one quick, self-contained script that writes a picture and a 3MF for a
-   test print to `build/NAME/`. Sketches are disposable: checked in as a record, but nothing
-   imports or tests them, and nobody keeps an old one working when the engine changes.
+   test print, `build/NAME/NAME.png` and `NAME.3mf`. Once there is a model, `NAME.3mf` is the
+   model's: if you keep the sketch, have it write `sketch.png` and `sketch.3mf` instead.
+   Sketches are disposable: checked in as a record, but nothing imports or tests them, and nobody
+   keeps an old one working when the engine changes.
 2. **Model**, `model.py`, once the shape is settled: defines `PIECE`, with the methods of `Piece`
    (`piece.py`), `name` the same as the folder's, and its mechanism a `Joint`. It never imports
    the sketch. Now `make figure` and `make test` know it.
