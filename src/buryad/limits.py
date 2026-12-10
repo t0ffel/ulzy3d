@@ -1,6 +1,6 @@
 """Print and material limits every model is checked against: the single source of truth.
 
-joints.py checks clearances, walls and strain against them, printcheck.py overhangs.
+joints/ checks clearances, walls and strain against them, printcheck.py overhangs.
 """
 from dataclasses import dataclass
 

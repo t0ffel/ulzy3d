@@ -1,6 +1,6 @@
 """What every product in the catalogue offers, whichever CAD kernel builds it.
 
-chain.Chain (build123d) and soyombo.TwistFidget (manifold3d) both satisfy `Piece`; neither
+chain.Chain (build123d) and fidget.TwistFidget (manifold3d) both satisfy `Piece`; neither
 inherits from it. Meshes (plate.py's parts) are the common ground between the kernels.
 """
 from __future__ import annotations

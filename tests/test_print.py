@@ -9,6 +9,7 @@ from manifold3d import Manifold
 from buryad import ScrewSlideJoint, TwistFidget, plate
 from buryad import soyombo as s
 from buryad.bracelets import BRACELETS
+from buryad.fidget import grooved_body
 from buryad.limits import DEFAULT_LIMITS
 from buryad.printcheck import check_piece, floating, mesh_overhangs, overhangs, problems
 from printing import LAYER
@@ -111,7 +112,8 @@ def test_flags_island_that_starts_in_mid_air():
 
 
 def test_flags_dovetails_cut_off_by_the_suns_underside():
-    bare = s.JOINT.build_wedges(s.grooved_body(s.profile()))[1]   # without dovetail_ramps
+    bare = s.JOINT.build_wedges(                          # without dovetail_ramps
+        grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
     assert floating(plate.from_manifold(bare), LAYER)
 
 

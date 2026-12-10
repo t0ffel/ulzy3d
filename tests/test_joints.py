@@ -5,10 +5,14 @@ mechanical joints via `.joints()`. Adding a new jewelry piece or fidget automati
 runs all closed-form invariants and 3D/2D motion-trajectory simulations here.
 """
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from build123d import Cylinder, Pos
 
+from buryad import BRACELETS, Chain
+from buryad.fidget import TwistFidget
+from buryad.gridhinge import GridHinge
 from buryad.joints import (
     DEFAULT_LIMITS,
     CantileverSnap,
@@ -20,9 +24,9 @@ from buryad.joints import (
     box,
     cantilever_strain,
     max_cantilever_deflection,
+    squeezes,
     verify_all,
 )
-from buryad.soyombo import TwistFidget
 
 
 # ========================================== Automatic Catalogue Verification
@@ -194,6 +198,25 @@ def test_revolute_hinge_invariants_catch_bad_parameters():
     assert any("edge_gap" in e for e in errs) and any("axial_gap" in e for e in errs)
 
 
+def test_grid_hinge_invariants_add_the_recess_wall():
+    base = GridHinge()
+    assert not base.check_invariants()
+
+    thin_wall = replace(base, hinge_wall=1.0)
+    assert any("hinge_wall" in e for e in thin_wall.check_invariants())
+
+    tight_pin = replace(base, pin_r=base.pin_hole_r - 0.20)  # the plain hinge's checks still run
+    assert any("radial pin clearance" in e for e in tight_pin.check_invariants())
+
+
+def test_chain_hinges_are_checked_for_the_recess_wall():
+    class ThinWall(Chain):
+        HINGE_WALL = 1.0
+
+    hinge = ThinWall(BRACELETS["bracelet1"].SECTION).joints()[0]
+    assert any("hinge_wall" in e for e in hinge.check_invariants())
+
+
 def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():
     h = RevoluteHinge()
     w = 12.0
@@ -284,6 +307,40 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     jammed_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
     errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj)
     assert any("jams" in e for e in errs_jam)
+
+
+class _Overlap:
+    """Stand-in solid: `a & b` has volume while the prong is squeezed to a colliding value."""
+    def __init__(self, squeeze, collides, log):
+        self.squeeze, self.collides, self.log = squeeze, collides, log
+
+    def __and__(self, other):
+        self.log.append(self.squeeze)
+        return SimpleNamespace(volume=float(self.collides(self.squeeze)))
+
+
+def _sweep(collides_at):
+    """Sweep one pose per `collides_at` predicate; returns (needed squeezes, collision checks)."""
+    snap, log = HingedSnapCuff().snap, []
+    traj = [(i, lambda _, sq, c=c: (_Overlap(sq, c, log), None)) for i, c in enumerate(collides_at)]
+    return [need for _, need in snap.sweep_insertion(None, lambda sq: sq, traj)], log
+
+
+def test_sweep_finds_minimum_squeeze_with_few_checks():
+    needs = [0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 0.9, 0.4, 0.0, 0.0]
+    found, log = _sweep([lambda sq, n=n: sq < n for n in needs])
+    assert found == needs
+    from_zero = sum(round(n / 0.1) + 1 for n in needs)
+    assert len(log) < 0.75 * from_zero
+
+
+def test_sweep_reports_a_jam_only_after_trying_every_squeeze():
+    tries = squeezes(HingedSnapCuff().snap.max_squeeze)
+    found, log = _sweep([lambda sq: sq < 0.5, lambda sq: True, lambda sq: sq < 0.2])
+    assert found == [0.5, None, 0.2]
+    assert set(log) == set(tries)
+    # only a squeeze below the last pose's is free: not a jam
+    assert _sweep([lambda sq: sq < 0.5, lambda sq: sq != 0.2])[0] == [0.5, 0.2]
 
 
 # =========================================== Negative Controls: TBarJoint

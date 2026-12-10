@@ -425,7 +425,7 @@ def test_from_grid_matches_legacy_raster_cells(grid):
 
 
 def test_conformal_metric_tensor_on_ring_cuffs_and_soyombo():
-    soyombo_surf = RevolvedSurface(soyombo.profile(240), closed_solid=True)
+    soyombo_surf = RevolvedSurface(soyombo.SOYOMBO.profile(240), closed_solid=True)
     surfaces_and_samples = [
         (CylinderSurface(radius=10.0, height=8.0), [(0.0, 0.0), (12.3, -2.5), (-25.0, 3.1)]),
         (
@@ -466,7 +466,7 @@ def test_conformal_metric_tensor_on_ring_cuffs_and_soyombo():
 def test_conformal_angle_preservation_on_soyombo_body():
     """Two curves crossing at 90 deg in (u, v) (at +45 and +135 deg) preserve their exact
     90-deg 3D intersection angle on the doubly-curved Soyombo sun/groove/moon body."""
-    surf = RevolvedSurface(soyombo.profile(300), closed_solid=True)
+    surf = RevolvedSurface(soyombo.SOYOMBO.profile(300), closed_solid=True)
     for v0 in (12.0, 26.0, 38.0, 52.0):  # moon bowl, groove, sun belly, flame
         u0 = 18.0
         d = 0.05
@@ -484,7 +484,7 @@ def test_conformal_angle_preservation_on_soyombo_body():
 
 
 def test_soyombo_revolved_solid_exact_interior_and_exterior_sdf():
-    surf = RevolvedSurface(soyombo.profile(240), closed_solid=True)
+    surf = RevolvedSurface(soyombo.SOYOMBO.profile(240), closed_solid=True)
     # Interior points right on the z-axis must be deep inside (h << 0), NOT near 0!
     c = soyombo.SUN_C
     axis_pts = np.array([[0.0, 0.0, c - 5.0], [0.0, 0.0, c], [0.0, 0.0, c + 5.0]])
@@ -521,7 +521,7 @@ def test_seamless_360_wrapping_across_branch_cut_on_ring_and_soyombo():
     assert np.min(ow_vals) < -0.2 and np.max(ow_vals) > 0.2
 
     # 2. Revolved Soyombo body with 12-fold lotus / horn wallpaper & frieze relief
-    soy = RevolvedSurface(soyombo.profile(240), closed_solid=True)
+    soy = RevolvedSurface(soyombo.SOYOMBO.profile(240), closed_solid=True)
     horn_frieze = wrap_frieze(
         soy, ever_ugalz(scale=0.8), group="p1m1", n_repeats=12, v_offset=14.0, motif_period=1.0
     )
@@ -574,3 +574,45 @@ def test_emboss_deboss_and_curved_cuff_relief_semantics():
     # Verify wrist opening gap of EllipticCuffSurface is empty (> 0) in band_sdf
     wrist_gap_pt = np.array([[0.0, -26.0, 0.0]])  # phi = -pi/2, center of 65-deg wrist opening
     assert cuff.band_sdf(wrist_gap_pt, thickness=2.2)[0] > 5.0
+
+
+# ---------------------------------------------------------------------------
+# 6. What buryad.relief builds meshes from: half-widths, meridian, smooth normals
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("width, expected", [
+    (3.0, [1.5, 1.5, 1.5]),
+    ((2.0, 1.0), [1.0, 0.75, 0.5]),
+    (lambda s: 1.0 + s, [0.5, 0.75, 1.0]),
+])
+def test_stroke_half_width_along_the_path(width, expected):
+    stroke = Stroke(StrokePath([Line((0.0, 0.0), (1.0, 0.0))]), width=width)
+    hw = stroke.half_width(np.array([0.0, 0.5, 1.0]))
+    assert hw.shape == (3,) and np.allclose(hw, expected)
+
+
+def test_revolved_meridian_is_smooth_where_the_chart_is_faceted():
+    R, n = 20.0, 60
+    a = np.linspace(-0.7, 0.7, n)
+    surf = RevolvedSurface(np.column_stack([R * np.cos(a), R * np.sin(a)]), closed_solid=False)
+    v = np.linspace(0.05, 0.95, 5000) * surf.v_range[1]
+    r, z, nr, nz = surf.meridian(v)
+    assert np.allclose(np.hypot(r, z), R, atol=2e-3)
+    assert np.allclose(np.hypot(nr, nz), 1.0)
+    assert np.abs(np.arctan2(nz, nr) - np.arctan2(z, r)).max() < 1e-4   # the sphere's own normal
+
+    p = surf.eval(0.3, v)
+    smooth, facet = surf.smooth_normal(0.3, v), surf.normal(0.3, v)
+    assert np.allclose(smooth, p / np.linalg.norm(p, axis=1, keepdims=True), atol=1e-4)
+    jump = lambda m: np.linalg.norm(np.diff(m, axis=0), axis=1).max()
+    assert jump(facet) > 0.02 and jump(smooth) < 0.001
+
+
+def test_smooth_normal_follows_each_surfaces_own_chart():
+    cuff = DomedCuffSurface()
+    r, z, nr, nz = cuff.meridian(np.array([0.0]))      # v = 0: the cuff's equator
+    assert np.allclose((r[0], z[0], nr[0], nz[0]), (cuff.wrist_radius, 0, 1, 0), atol=2e-3)
+    for surf in (CylinderSurface(9.0), EllipticCuffSurface(), cuff):
+        u, v = np.linspace(-15, 15, 11), np.linspace(-4, 4, 11)
+        assert np.allclose(surf.smooth_normal(u, v), surf.normal(u, v), atol=5e-3)

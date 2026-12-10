@@ -17,7 +17,7 @@ plus width), cuts the 3MF's own bodies at the same layer heights and checks ever
              SUPPORT_PROBE: the slicer then adds support where it finds it indispensable.
 
 Limits: beads are as wide as the slicer says (no over-extrusion, sag or ooze), and bodies are
-compared within a layer, not with the layer below (clearances in z are joints.py's job).
+compared within a layer, not with the layer below (clearances in z are joints/'s job).
 
 Distances are exact segment-to-segment distances, found through a uniform grid: segments are
 cut into pieces no longer than PIECE so that a 3 x 3 cell neighbourhood holds every candidate.

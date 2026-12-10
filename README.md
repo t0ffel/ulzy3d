@@ -9,7 +9,7 @@ make mixed      # build/mixed_p2s.3mf: all bracelets and the fidget on one plate
 make export     # build/<name>.stl + .step per bracelet
 make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one,
                 #   make show-soyombo: the fidget)
-make test
+make test       # the whole suite on 8 parallel workers
 make test-slicer    # slice the plates headless and check the G-code (see below)
 uv run buryad --help
 ```
@@ -31,12 +31,21 @@ src/buryad/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
   limits.py             PrintLimits: every print and material limit, in one place
-  joints.py             composable joint primitives + built-in mechanical verification contracts
+  joints/               composable joint primitives + built-in mechanical verification contracts:
+    base.py               Joint, BoundJoint, verify_all
+    beam.py               cantilever strain (no CAD)
+    hinge.py              RevoluteHinge
+    snap.py               CantileverSnap, RampBarb, DiamondDetent
+    tbar.py               TBarJoint
+    screw.py              ScrewSlideJoint (manifold3d; the others use build123d)
+    solids.py             box() from coordinate bounds
+  gridhinge.py          GridHinge: RevoluteHinge recessed into a link's ornament grid
   pattern/              cultural ornament engine (pure NumPy, no CAD):
     strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, olzii, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, Soyombo)
+  relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   piece.py              Piece: the interface every product has, all the CLI relies on
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
@@ -44,12 +53,16 @@ src/buryad/
   plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
   printcheck.py         check_piece: overhangs, bridges and mid-air starts of any piece
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
-  soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint, moon frieze)
+  fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
+                        with bevelled edges and reliefs trimmed at the seams
+  soyombo.py            the Soyombo: silhouette, flames, sun band, moon frieze; FIDGETS catalogue
+  viewer.py             pieces in OCP CAD Viewer, side by side; meshes as viewer shapes
   cli.py                `buryad` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD
   test_joints.py        automatic joint contract verification across catalogue + negative controls
   test_pattern.py       G1 strokes, 7 frieze + 17 wallpaper groups, Buryat motifs, conformal UV/SDF
+  test_relief.py        wrapped relief, up to a frieze-group tiling on a ring
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
   printing.py           print limits re-exported from limits.py
@@ -58,8 +71,16 @@ tests/
   test_print.py         every piece prints without supports, no printer; bad shapes are caught
   test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
   test_slicer.py        the sliced plates; only with `pytest --slicer`
-  test_soyombo.py       fidget profile, wedge joints and slide, relief and flame details, 3MF
+  test_fidget.py        a plain fidget with its own joint: grooves and reliefs follow its seams
+  test_soyombo.py       Soyombo profile, wedge joints and slide, relief and flame details, 3MF
 ```
+
+### Running the tests (people and coding agents)
+
+Run the whole suite on 8 parallel workers: `make test`, or `uv run pytest -n 8` to add options.
+Do not run it as plain `uv run pytest`: that is one process and takes about 15 minutes instead
+of about 3. For a single file or a few tests, plain `uv run pytest tests/test_grid.py` is fine.
+`make test JOBS=4` uses fewer workers.
 
 `pytest --slicer` slices the generated P2S 3MFs (stock 0.20 mm profile, PLA Basic) and checks
 that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.
@@ -71,10 +92,10 @@ It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows ins
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
 
-New fidget: add a `TwistFidget` to `FIDGETS` in `soyombo.py`; `list`, `plate`, `export`, `show`
-and the joint, printability and slicer tests pick it up by name. Another kind of product needs
-only the methods of `Piece` (`piece.py`) and a place in `catalogue()`; `export_step` and
-`overhangs` are optional.
+New fidget: build a `TwistFidget` (`fidget.py`) and add it to `FIDGETS` in `soyombo.py`;
+`list`, `plate`, `export`, `show` and the joint, printability and slicer tests pick it up by
+name. Another kind of product needs only the methods of `Piece` (`piece.py`) and a place in
+`catalogue()`; `export_step` and `overhangs` are optional.
 
 Printability (`printcheck.check_piece(piece)`): every part of every piece in the catalogue is
 checked against `PrintLimits` (`limits.py`) for overhangs and for layers that start in mid-air.
@@ -82,7 +103,7 @@ A piece with exact CAD geometry can have its own `overhangs(layer)`, as `Chain` 
 bridges, hinge pins and holes are judged as such. Any other is judged by its mesh: nothing may
 slope more than 45 deg from vertical, so no flat bridges, however short.
 
-Joint primitives (`joints.py`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
+Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /
 wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any piece in
 `BRACELETS` or `FIDGETS` (or any custom assembly passed to `verify_all(piece)`) exposing
