@@ -25,12 +25,17 @@ def stroke_discs(stroke: Stroke, step: float = 0.2) -> tuple[np.ndarray, np.ndar
     return p, stroke.half_width(s / s[-1])
 
 
-def stroke_section(stroke: Stroke, step: float = 0.2, segs: int = 24) -> CrossSection:
-    """A (tapered) stroke as a CrossSection, its discs polygons of `segs` sides."""
+def disc_chain(centres: np.ndarray, radii: np.ndarray, segs: int = 24) -> CrossSection:
+    """The union of the hulls of consecutive discs, polygons of `segs` sides."""
     discs = [CrossSection.circle(float(r), segs).translate(tuple(q))
-             for q, r in zip(*stroke_discs(stroke, step))]
+             for q, r in zip(centres, radii)]
     return CrossSection.batch_boolean(
         [CrossSection.batch_hull([a, b]) for a, b in zip(discs, discs[1:])], OpType.Add)
+
+
+def stroke_section(stroke: Stroke, step: float = 0.2, segs: int = 24) -> CrossSection:
+    """A (tapered) stroke as a CrossSection, its discs polygons of `segs` sides."""
+    return disc_chain(*stroke_discs(stroke, step), segs)
 
 
 def normal_raise(surface: ConformalSurface) -> RaiseFn:

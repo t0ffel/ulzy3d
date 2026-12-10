@@ -28,7 +28,8 @@ print-in-place joints keep their clearances. No supports.
 - **soyombo**, the twist fidget, prints upright as exported. An үүлэн хээ (cloud band) frieze
   runs round the moon's outer dish, raised 0.8 mm, with one whole curl on every wedge.
 - **soyombo_flat**, the spinner, prints flat. Hold the inner ring and flick the flame or the moon
-  round the sun, which is the hole.
+  round the sun, which is the hole. Clouds join the three, a cloud scroll is engraved along the
+  moon and a small flame in the flame. A drop-shaped hole in the flame takes a cord to hang it by.
 
 ## Adding a figure
 
