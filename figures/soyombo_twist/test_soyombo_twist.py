@@ -7,8 +7,6 @@ import pytest
 from manifold3d import JoinType, Manifold, OpType
 from figures.soyombo_twist import model as s
 from ulzy3d.fidget import TwistFidget, bevel_depths, grooved_body, seam_borders, trim_relief
-from ulzy3d.plate import from_manifold
-from ulzy3d.printcheck import floating
 from printing import LAYER, MAX_SLOPE_DEG, MIN_BED_CONTACT, MIN_XY_WALL
 from manifold3d import CrossSection
 
@@ -210,9 +208,46 @@ def test_sun_stands_clear_of_moon_on_a_stem():
     moon_in, sun = p[i0:i1 + 1], p[i2:]
     assert abs(p[i1, 0] - s.STEM_R) < 1e-6 and abs(p[i2, 0] - s.STEM_R) < 1e-6
     assert s.STEM_TOP[1] - s.STEM_BOT[1] >= 2.5             # a real neck, not a crease
-    assert s.SUN_R - s.STEM_R >= 8                          # and a narrow one
+    assert s.HORN[1] - s.STEM_BOT[1] >= 6                   # deep in the notch behind the horns
     d = np.linalg.norm(moon_in[:-3, None, :] - sun[None, :, :], axis=2).min()
     assert d >= 2.0                                         # moon and sun visibly apart
+
+
+def _bending_modulus(sec):
+    """Elastic section modulus, mm^3, about the axis the section is weakest against."""
+    area, first, second = 0.0, np.zeros(2), np.zeros((2, 2))
+    for p in sec.to_polygons():
+        q = np.roll(p, -1, axis=0)
+        c = p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]
+        area += c.sum() / 2
+        first += c @ (p + q) / 6
+        second += ((p + q).T * c @ (p + q) + p.T * c @ p + q.T * c @ q) / 24
+    mid = first / area
+    a = np.linspace(0, np.pi, 90)
+    stress = ((np.vstack(sec.to_polygons()) - mid)
+              @ np.linalg.inv(second - area * np.outer(mid, mid)) @ [np.cos(a), np.sin(a)])
+    return 1 / np.abs(stress).max()
+
+
+def test_bending_modulus_of_a_rectangle():
+    assert _bending_modulus(CrossSection.square((3, 5)).translate((7, 2))) == pytest.approx(
+        5 * 3 ** 2 / 6 / np.hypot(1, 3 / 5), rel=1e-3)      # weakest askew, at a corner
+
+
+@pytest.mark.slow
+def test_moon_does_not_snap_off_the_sun():
+    """A printed one fell and a wedge lost its moon: each wedge's stem was only 17 mm^2, with a
+    bending modulus of 5.8 mm^3."""
+    for k, w in enumerate(s.SOYOMBO.wedges()):
+        for z in np.arange(1.0, s.SUN_C, 0.5):
+            stem = min(w.slice(z).decompose(),              # the innermost: not the horn
+                       key=lambda c: np.hypot(*np.vstack(c.to_polygons()).T).min())
+            assert stem.area() >= 45, (k, z)
+            assert _bending_modulus(stem) >= 30, (k, z)
+
+
+def test_dovetails_run_whole_through_the_stem():
+    assert s.STEM_R >= s.JOINT_R + s.HEAD_W / 2 + s.JOINT.shrink + MIN_XY_WALL
 
 
 def test_flame_separate_from_sun():
@@ -457,10 +492,3 @@ def test_relief_stops_short_of_seams_without_slivers():
         assert (kept ^ near).volume() < 1e-3
         assert min(p.volume() for p in kept.decompose()) >= s.RELIEF_MIN
         assert kept.volume() > 0.6 * relief.volume()      # the ornament still reads
-
-
-@pytest.mark.slow
-def test_dovetails_need_ramps_over_the_suns_underside():
-    bare = s.JOINT.build_wedges(                          # without dovetail_ramps
-        grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
-    assert floating(from_manifold(bare), LAYER)

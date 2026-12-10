@@ -18,9 +18,10 @@ from ulzy3d.relief import normal_raise, stroke_discs, stroke_section, wrap_relie
 # the flame. Moon, sun and flame get similar weight, as in the emblem.
 SUN_R = 19.0                # mm, sun sphere radius
 SUN_C = 27.0                # mm, sun centre height
-SUN_CONE = 42.0             # deg from vertical: the sun's underside below the latitude where
-                            #   the sphere is this steep becomes a cone down to the stem
-STEM_R, STEM_H = 9.0, 3.0   # mm, stem between moon and sun: radius, height
+# The stem is all that holds each wedge's moon, across the layers: at a radius of 9 mm one
+# snapped in a fall. Now it is so wide that the dovetails run whole through it, up from the bed,
+# and meets the sun where the sphere is steep enough to print. The horns hide it from the side.
+STEM_R, STEM_H = 15.5, 4.0  # mm, stem between moon and sun: radius, height
 NECK_R = 6.0                # mm, waist between sun and flame, on the sun
 # Moon: outside a convex arc ~3 mm off the sun's lower half (a circle is <= 45 deg from vertical
 # only down to r = R cos 45, hence the wide base), rising to knife-edge horns wider than the sun
@@ -29,8 +30,7 @@ MOON_R, MOON_C = 23.0, 15.5  # mm, outer arc radius and centre height
 MOON_BASE_R = 17.0          # mm, flat base: bed contact
 HORN = (22.3, 18.2)         # mm, horn tip (r, z), in from the arc's top at HORN_FROM_Z
 HORN_FROM_Z = 17.0
-MOON_IN = [HORN, (19.5, 13.5), (15.5, 9.0), (12.0, 6.3)]  # horn tip -> well under the sun ->
-                                                           #   the moon's floor at the stem
+MOON_IN = [HORN, (20.2, 14.8), (17.8, 12.7)]  # horn tip -> the moon's floor at the stem
 
 # Flame: the emblem's three tongues, a tall main one between two shorter ones: three flames
 # in all. The main flame is the revolved core: an ogee, full low down and drawn out to a point.
@@ -105,12 +105,6 @@ BEVEL = Bevel(size=0.5, tilt=43.5, radii=(3.0, 6.0),
 RELIEF_BORDER = 0.9         # mm, from a wedge's edge to the sun band: the bevel + a plain strip
 RELIEF_MIN = 1.5    # mm^3, smaller islands of trimmed relief (~1.3 mm across) are left out
 
-# Dovetails' undersides where the sun's cone cuts them off, mm up per mm away from the wedge
-# that carries them (see dovetail_ramps). The seams lean toward the tongues' side on the way
-# up, which uses up part of the 45 deg there and gives some back on the lips' side.
-TONGUE_RAMP = 2.4
-LIP_RAMP = 0.8
-
 JOINT = ScrewSlideJoint(
     height=HEIGHT,
     n_wedges=N_WEDGES,
@@ -135,15 +129,14 @@ def _sun_z(r: float) -> float:
     return float(np.sqrt(SUN_R ** 2 - r ** 2))
 
 
-_CONE_AT = (SUN_R * np.cos(np.radians(SUN_CONE)), SUN_C - SUN_R * np.sin(np.radians(SUN_CONE)))
-STEM_TOP = (STEM_R, _CONE_AT[1] - (_CONE_AT[0] - STEM_R) / np.tan(np.radians(SUN_CONE)))
+STEM_TOP = (STEM_R, SUN_C - _sun_z(STEM_R))
 STEM_BOT = (STEM_R, STEM_TOP[1] - STEM_H)   # the moon's floor
 NECK = (NECK_R, SUN_C + _sun_z(NECK_R))
 
 
 def _sun_arc(n: int = 128) -> np.ndarray:
-    """The sun's sphere from the top of its underside cone, over the equator, to the waist."""
-    t = np.linspace(-np.radians(SUN_CONE), np.arctan2(NECK[1] - SUN_C, NECK_R), n)
+    """The sun's sphere from the stem, over the equator, to the waist."""
+    t = np.linspace(-np.arccos(STEM_R / SUN_R), np.arctan2(NECK[1] - SUN_C, NECK_R), n)
     return np.column_stack([SUN_R * np.cos(t), SUN_C + SUN_R * np.sin(t)])
 
 
@@ -161,7 +154,7 @@ def _pieces() -> list[np.ndarray]:
     core = [NECK] + [(r, NECK[1] + z) for r, z in CORE]
     return [line((MOON_BASE_R, 0.0), tuple(arc[0])), np.vstack([arc, [HORN]]),
             spline(MOON_IN + [STEM_BOT]), line(STEM_BOT, STEM_TOP),
-            line(STEM_TOP, _CONE_AT), _sun_arc(), spline(core)]
+            _sun_arc(), spline(core)]
 
 
 def soyombo_profile(n: int = 300) -> np.ndarray:
@@ -390,64 +383,6 @@ def flame_tip(body: Manifold, joint: ScrewSlideJoint) -> Manifold:
     return corbel ^ body
 
 
-def _underside(region: CrossSection, floor) -> Manifold:
-    """What to cut off the sun's underside over `region`, a section at z = 0 in the frame of
-    the seam at angle 0 (x out along it, y across it): everything below z = floor(x, y),
-    twisted with the wedges. It starts in the open well between moon and sun."""
-    slab = Manifold.extrude(region, 1.0).refine_to_length(0.3)
-
-    def warp(v: np.ndarray) -> np.ndarray:
-        x, y, t = v.T
-        low = _cone_z(np.hypot(x, y)) - 0.5
-        z = low + t * np.maximum(floor(x, y) - low, 0.1)
-        a = np.radians(TWIST_RATE) * z
-        return np.column_stack([np.cos(a) * x - np.sin(a) * y, np.sin(a) * x + np.cos(a) * y, z])
-
-    return slab.warp_batch(warp)
-
-
-def _cone_z(r):
-    """Height of the sun's underside cone at radius r."""
-    return STEM_TOP[1] + (r - STEM_R) / np.tan(np.radians(SUN_CONE))
-
-
-def dovetail_ramps() -> tuple[Manifold, Manifold]:
-    """Cutters for the seam at angle 0: (under the tongue, under the lip hooking it).
-
-    The sun's underside widens through the dovetails, so it would meet the head's barbs and
-    the pocket's lip before the neck and the wall that carry them: they would start printing
-    in mid-air. Ramped, each grows sideways out of its own wedge instead."""
-    shrink = GAP / 2 * float(JOINT.tilt(JOINT.seam_r0))
-    neck, head = NECK_W / 2 - shrink, HEAD_W / 2 + shrink      # half-widths: neck, pocket
-    z_neck, z_wall = _cone_z(JOINT_R - neck), _cone_z(JOINT_R + head)
-
-    def tongue(x, y):
-        return (z_neck + TONGUE_RAMP * (y + shrink)
-                + LIP_RAMP * np.maximum(np.abs(x - JOINT_R) - neck, 0))
-
-    def lip(x, y):
-        return (z_wall + LIP_RAMP * (back - y)
-                + LIP_RAMP * np.maximum(JOINT_R + head - x, 0))
-
-    back = NECK_L + HEAD_S + shrink           # the pocket's shoulder: solid wedge behind it
-    mid = shrink / 2                          # walls of the cutters run inside the gaps
-    box = lambda x0, x1, y0, y1: CrossSection.square((x1 - x0, y1 - y0)).translate((x0, y0))
-    tongue_area = (box(JOINT_R - neck - mid, JOINT_R + neck + mid, -shrink, NECK_L + shrink)
-                   + JOINT.tongue(-1))
-    tongue_area = tongue_area ^ box(0, SECTOR_R, -shrink, NECK_L + HEAD_L)
-    far = JOINT_R + head + 4.0                # past where the ramp has run out into the sun
-    lip_area = (box(JOINT_R + NECK_W / 2, far, 0, NECK_L)
-                + box(JOINT_R + HEAD_W / 2, far, 0, back))
-    return _underside(tongue_area, tongue), _underside(lip_area, lip)
-
-
-def _ramp_dovetails(wedges: list[Manifold]) -> list[Manifold]:
-    tongue, lip = dovetail_ramps()
-    step = 360 / N_WEDGES
-    return [w - tongue.rotate((0, 0, (k + 1) * step)) - lip.rotate((0, 0, k * step))
-            for k, w in enumerate(wedges)]
-
-
 CRUMB = 0.1        # mm^3: a seam slicing a relief corner or curl tip leaves loose specks
 
 
@@ -460,7 +395,7 @@ def _drop_crumbs(m: Manifold) -> Manifold:
 
 def _finish(wedges: list[Manifold], body: Manifold,
             joint: ScrewSlideJoint) -> list[Manifold]:
-    wedges = [_drop_crumbs(w) for w in _ramp_dovetails(wedges)]
+    wedges = [_drop_crumbs(w) for w in wedges]
     wedges[TIP_WEDGE] = wedges[TIP_WEDGE] + flame_tip(body, joint)
     return wedges
 
