@@ -9,7 +9,7 @@ make mixed      # build/mixed_p2s.3mf: all bracelets and the fidget on one plate
 make export     # build/<name>.stl + .step per bracelet
 make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one,
                 #   make show-soyombo: the fidget)
-make test       # the whole suite on 8 parallel workers
+make test       # the whole suite on 6 parallel workers
 make test-fast  # the same without the slow geometry tests
 make test-slicer    # slice the plates headless and check the G-code (see below)
 uv run ulzy3d --help
@@ -78,7 +78,7 @@ tests/
 
 ### Running the tests (people and coding agents)
 
-Run the whole suite on 8 parallel workers: `make test`, or `uv run pytest -n 8` to add options.
+Run the whole suite on 6 parallel workers: `make test`, or `uv run pytest -n 6` to add options.
 Do not run it as plain `uv run pytest`: that is one process and takes about 15 minutes instead
 of about 3. For a single file or a few tests, plain `uv run pytest tests/test_grid.py` is fine.
 
@@ -86,7 +86,7 @@ While editing, `make test-fast` gives an answer in about half a minute. It leave
 marked `@pytest.mark.slow` (layer slicing, joint simulations, exports, most Soyombo wedge checks),
 so run `make test` before merging. Mark a new test slow if it takes more than a few seconds.
 
-A full run on 8 workers takes about 10 GB of memory. Do not run two at once on a 16 GB machine,
+A full run on 6 workers takes about 11 GB of memory. Do not run two at once on a 16 GB machine,
 in other worktrees either: the kernel kills workers (`node down: Not properly terminated`).
 Wait for the other run to end. `make test JOBS=4` uses fewer workers.
 

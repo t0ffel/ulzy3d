@@ -43,7 +43,7 @@ show-%:
 	$(RUN) show $*
 
 ## make test JOBS=4 -> fewer parallel workers; JOBS=0 -> one process
-JOBS ?= 8
+JOBS ?= 6
 test:
 	uv run pytest -n $(JOBS)
 
