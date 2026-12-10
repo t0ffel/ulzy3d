@@ -80,8 +80,9 @@ FRIEZE_SINK = 0.5           # fraction of FRIEZE_H the relief reaches back into 
 # Raised downward like that, the clouds' lower edges alone would be thin lips hanging in the
 # air off the moon's underside. So the relief is stepped: the lower a step, the further its
 # foot reaches down the moon, and each stands on the one below.
-FRIEZE_FOOT = 1.8           # mm (chart v) the foot reaches below the clouds' lower edges
-FRIEZE_STEPS = 4            # steps, each lower than a layer: prints as a slope
+FRIEZE_FOOT = 1.7           # mm (chart v) the foot reaches below the clouds' lower edges
+FRIEZE_STEPS = 10           # steps: each leaves a lip a fraction of a layer high, too
+                            #   low to show up as an island of its own when sliced
 
 
 HEIGHT = SUN_C + float(np.sqrt(SUN_R ** 2 - NECK_R ** 2)) + CORE[-1][1]  # mm, flame tip
@@ -108,6 +109,12 @@ BEVEL_R = (3.0, 6.0)        # mm, radii between which the bevel grows from nothi
 BEVEL_HORN = 0.12   # bevel depth per mm from the moon's horn: the knife edge stays whole
 RELIEF_BORDER = 0.9         # mm, from a wedge's edge to its relief: the bevel + a plain strip
 RELIEF_MIN = 1.5    # mm^3, smaller islands of trimmed relief (~1.3 mm across) are left out
+
+# Dovetails' undersides where the sun's cone cuts them off, mm up per mm away from the wedge
+# that carries them (see dovetail_ramps). The seams lean toward the tongues' side on the way
+# up, which uses up part of the 45 deg there and gives some back on the lips' side.
+TONGUE_RAMP = 2.4
+LIP_RAMP = 0.8
 
 JOINT = ScrewSlideJoint(
     height=HEIGHT,
@@ -546,7 +553,7 @@ def frieze_slab() -> Manifold:
         reach = FRIEZE_FOOT * (1 - t)
         shifts = np.linspace(0.0, reach, int(np.ceil(reach / 0.1)) + 1)
         foot = CrossSection.batch_boolean([cell.translate((0.0, -d)) for d in shifts], OpType.Add)
-        steps.append(Manifold.extrude(foot.simplify(0.02), t + FRIEZE_SINK))
+        steps.append(Manifold.extrude(foot.simplify(0.005), t + FRIEZE_SINK))
     return Manifold.batch_boolean(steps, OpType.Add).translate((0, 0, -FRIEZE_SINK))
 
 
@@ -629,6 +636,64 @@ def flame_tip(body: Manifold) -> Manifold:
     return corbel ^ body
 
 
+def _underside(region: CrossSection, floor) -> Manifold:
+    """What to cut off the sun's underside over `region`, a section at z = 0 in the frame of
+    the seam at angle 0 (x out along it, y across it): everything below z = floor(x, y),
+    twisted with the wedges. It starts in the open well between moon and sun."""
+    slab = Manifold.extrude(region, 1.0).refine_to_length(0.3)
+
+    def warp(v: np.ndarray) -> np.ndarray:
+        x, y, t = v.T
+        low = _cone_z(np.hypot(x, y)) - 0.5
+        z = low + t * np.maximum(floor(x, y) - low, 0.1)
+        a = np.radians(TWIST_RATE) * z
+        return np.column_stack([np.cos(a) * x - np.sin(a) * y, np.sin(a) * x + np.cos(a) * y, z])
+
+    return slab.warp_batch(warp)
+
+
+def _cone_z(r):
+    """Height of the sun's underside cone at radius r."""
+    return STEM_TOP[1] + (r - STEM_R) / np.tan(np.radians(SUN_CONE))
+
+
+def dovetail_ramps() -> tuple[Manifold, Manifold]:
+    """Cutters for the seam at angle 0: (under the tongue, under the lip hooking it).
+
+    The sun's underside widens through the dovetails, so it would meet the head's barbs and
+    the pocket's lip before the neck and the wall that carry them: they would start printing
+    in mid-air. Ramped, each grows sideways out of its own wedge instead."""
+    shrink = GAP / 2 * float(JOINT.tilt(SEAM_R0))
+    neck, head = NECK_W / 2 - shrink, HEAD_W / 2 + shrink      # half-widths: neck, pocket
+    z_neck, z_wall = _cone_z(JOINT_R - neck), _cone_z(JOINT_R + head)
+
+    def tongue(x, y):
+        return (z_neck + TONGUE_RAMP * (y + shrink)
+                + LIP_RAMP * np.maximum(np.abs(x - JOINT_R) - neck, 0))
+
+    def lip(x, y):
+        return (z_wall + LIP_RAMP * (back - y)
+                + LIP_RAMP * np.maximum(JOINT_R + head - x, 0))
+
+    back = NECK_L + HEAD_S + shrink           # the pocket's shoulder: solid wedge behind it
+    mid = shrink / 2                          # walls of the cutters run inside the gaps
+    box = lambda x0, x1, y0, y1: CrossSection.square((x1 - x0, y1 - y0)).translate((x0, y0))
+    tongue_area = (box(JOINT_R - neck - mid, JOINT_R + neck + mid, -shrink, NECK_L + shrink)
+                   + JOINT.tongue(-1))
+    tongue_area = tongue_area ^ box(0, SECTOR_R, -shrink, NECK_L + HEAD_L)
+    far = JOINT_R + head + 4.0                # past where the ramp has run out into the sun
+    lip_area = (box(JOINT_R + NECK_W / 2, far, 0, NECK_L)
+                + box(JOINT_R + HEAD_W / 2, far, 0, back))
+    return _underside(tongue_area, tongue), _underside(lip_area, lip)
+
+
+def _ramp_dovetails(wedges: list[Manifold]) -> list[Manifold]:
+    tongue, lip = dovetail_ramps()
+    step = 360 / N_WEDGES
+    return [w - tongue.rotate((0, 0, (k + 1) * step)) - lip.rotate((0, 0, k * step))
+            for k, w in enumerate(wedges)]
+
+
 CRUMB = 0.1        # mm^3: a seam slicing a relief corner or curl tip leaves loose specks
 
 
@@ -639,14 +704,14 @@ def _drop_crumbs(m: Manifold) -> Manifold:
     return Manifold.batch_boolean([p for p in parts if p.volume() >= CRUMB], OpType.Add)
 
 
-def _add_tip(wedges: list[Manifold], body: Manifold) -> list[Manifold]:
-    wedges = [_drop_crumbs(w) for w in wedges]
+def _finish(wedges: list[Manifold], body: Manifold) -> list[Manifold]:
+    wedges = [_drop_crumbs(w) for w in _ramp_dovetails(wedges)]
     wedges[TIP_WEDGE] = wedges[TIP_WEDGE] + flame_tip(body)
     return wedges
 
 
 SOYOMBO = TwistFidget("soyombo", soyombo_profile, JOINT, revolve_segments=SEGMENTS,
-                      extras=_extras, finish=_add_tip, solid=grooved_body)
+                      extras=_extras, finish=_finish, solid=grooved_body)
 FIDGETS = {"soyombo": SOYOMBO}
 
 
