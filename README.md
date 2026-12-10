@@ -1,6 +1,6 @@
 # buryad
 
-3D-printable jewelry from Buryat ornaments, built with build123d.
+3D-printable jewelry and fidgets from Buryat ornaments, built with build123d and manifold3d.
 
 ```
 make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
@@ -13,6 +13,10 @@ make test
 make test-slicer    # slice the plates headless and check the G-code (see below)
 uv run buryad --help
 ```
+
+`buryad list` shows every piece, bracelets and fidgets. `plate`, `export` and `show` take any
+of those names; with none they mean all bracelets. `buryad export NAME` writes an STL, plus a
+STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidget is mesh only.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
@@ -32,10 +36,11 @@ src/buryad/
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, olzii, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, Soyombo)
+  piece.py              Piece: the interface every product has, all the CLI relies on
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
   bracelets.py          BRACELETS catalogue: name -> Chain
-  plate.py              meshes, P2S plate layout + 3MF writer (any models, mixed)
+  plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
   printcheck.py         overhang / bridge / cantilever finder for flat-printed pieces
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
   soyombo.py            Soyombo twist fidget (TwistFidget + ScrewSlideJoint, moon frieze)
@@ -47,6 +52,7 @@ tests/
   test_chain.py         geometry, hinges, clasp closure, for every bracelet
   test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
   printing.py           print limits re-exported from joints.py
+  test_piece.py         the Piece interface across the catalogue; the CLI with an added fidget
   test_cli.py           end-to-end exports and plate layout
   test_print.py         overhangs and bridges within printable limits, no printer
   test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
@@ -63,6 +69,10 @@ It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows ins
 
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
 tests, `make` and the plate pick it up automatically.
+
+New fidget: add a `TwistFidget` to `FIDGETS` in `soyombo.py`; `list`, `plate`, `export`, `show`
+and the joint tests pick it up by name. Another kind of product needs only the methods of
+`Piece` (`piece.py`) and a place in `catalogue()`; `export_step` is optional.
 
 Joint primitives (`joints.py`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /

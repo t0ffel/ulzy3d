@@ -16,11 +16,12 @@ from .joints import (
     max_cantilever_deflection,
     verify_all,
 )
+from .piece import Piece
 from .soyombo import FIDGETS, SOYOMBO, TwistFidget
 
 
-def catalogue():
-    """Every registered jewelry piece and fidget carrying verifiable joints."""
+def catalogue() -> dict[str, Piece]:
+    """Every registered product (bracelets, then fidgets), by name."""
     return {**BRACELETS, **FIDGETS}
 
 
@@ -34,6 +35,7 @@ __all__ = [
     "DEFAULT_LIMITS",
     "DiamondDetent",
     "Joint",
+    "Piece",
     "PrintLimits",
     "RampBarb",
     "RevoluteHinge",

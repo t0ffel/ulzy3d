@@ -7,6 +7,7 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, Mesh, Mesh64, OpType
 
+from . import plate
 from .grid import col_runs
 from .joints import ScrewSlideJoint
 from .ornaments import ORNAMENT1
@@ -223,6 +224,23 @@ class TwistFidget:
                 resolve=lambda: ((self._wedges,), {}),
             )
         ]
+
+    def part_names(self) -> list[str]:
+        return [f"wedge{k}" for k in range(self.joint.n_wedges)]
+
+    def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
+        """wedges() as closed meshes, for the plate and STL."""
+        return [plate.from_manifold(w) for w in self._wedges]
+
+    def view(self):
+        """wedges() as viewer shapes, in alternating colours."""
+        return [(to_face(w), ("goldenrod", "darkgoldenrod")[k % 2])
+                for k, w in enumerate(self._wedges)]
+
+    def summary(self) -> str:
+        return (f"{self.name}: {self.joint.n_wedges} sliding wedges, "
+                f"body {2 * self.profile()[:, 0].max():.1f} mm across, {self.HEIGHT:.1f} mm tall, "
+                f"twist {self.joint.twist_rate:g} deg/mm")
 
 
 def _sun_z(r: float) -> float:

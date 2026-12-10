@@ -19,8 +19,9 @@ Every piece has its top and bottom outline chamfered (CHAMFER, BED_CHAMFER) for 
 import math
 from functools import cached_property
 
-from build123d import GeomType, Pos
+from build123d import Compound, GeomType, Pos, export_step
 
+from . import plate
 from .clasps import BoxClasp
 from .grid import rects
 from .joints import RevoluteHinge, box
@@ -269,7 +270,7 @@ class Chain:
 
     def joints(self):
         """Bound RevoluteHinge + clasp joints with built-in verification contracts."""
-        names = self.piece_names()
+        names = self.part_names()
         axes = self.hinge_axes()
         max_bend = max(self.hinge_turns()) + 5.0
         out = [
@@ -285,11 +286,23 @@ class Chain:
         out.extend(self.clasp.joints())
         return out
 
-    # ------------------------------------------------------------ report
+    # ------------------------------------------------------------ product (piece.Piece)
 
-    def piece_names(self):
+    def part_names(self):
         start, end = self.clasp.NAMES
         return [start] + [f"link{i}" for i in range(self.LINKS)] + [end]
+
+    def parts(self):
+        """build() as closed meshes, for the plate and STL."""
+        return [plate.from_shape(p) for p in self._pieces]
+
+    def view(self):
+        """build() with viewer colours: links alternate, clasp pieces stand out."""
+        links = [("goldenrod", "darkgoldenrod")[i % 2] for i in range(self.LINKS)]
+        return list(zip(self._pieces, ["sienna", *links, "sienna"], strict=True))
+
+    def export_step(self, path):
+        export_step(Compound(children=self.build()), path)
 
     def summary(self):
         return (f"{self.name}: {self.LINKS} links + {self.clasp.LABEL}, "
