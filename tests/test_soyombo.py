@@ -80,14 +80,17 @@ def _others(w, k):
 STROKE = 0.25 + 3.0 * np.arange(-int(s.HEIGHT // 3) - 1, int(s.HEIGHT // 3) + 1)
 
 
-def test_every_wedge_slides_full_stroke():
-    w = s.SOYOMBO.wedges()
+def test_stroke_covers_the_full_height():
     assert STROKE.min() < -s.HEIGHT + 3 and STROKE.max() > s.HEIGHT - 3
-    for k in range(11):                       # tip, side flames and tongues differ by wedge
-        # k sliding by dz past j is j sliding by -dz past k: the +-stroke covers j < k
-        rest = Manifold.batch_boolean(w[k + 1:], OpType.Add)
-        for dz in STROKE:
-            assert (s.SOYOMBO.screw(w[k], dz) ^ rest).volume() < 1e-3, (k, dz)
+
+
+@pytest.mark.parametrize("k", range(s.N_WEDGES - 1))  # tip, side flames and tongues differ by wedge
+def test_every_wedge_slides_full_stroke(k):           # one test per wedge, to run in parallel
+    w = s.SOYOMBO.wedges()
+    # k sliding by dz past j is j sliding by -dz past k: the +-stroke covers j < k
+    rest = Manifold.batch_boolean(w[k + 1:], OpType.Add)
+    for dz in STROKE:
+        assert (s.SOYOMBO.screw(w[k], dz) ^ rest).volume() < 1e-3, dz
 
 
 def test_wrong_handed_screw_jams():

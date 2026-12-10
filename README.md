@@ -9,7 +9,7 @@ make mixed      # build/mixed_p2s.3mf: all bracelets and the fidget on one plate
 make export     # build/<name>.stl + .step per bracelet
 make show       # all bracelets side by side in OCP CAD Viewer (make show-bracelet1: one,
                 #   make show-soyombo: the fidget)
-make test
+make test       # the whole suite on 8 parallel workers
 make test-slicer    # slice the plates headless and check the G-code (see below)
 uv run buryad --help
 ```
@@ -73,6 +73,13 @@ tests/
   test_fidget.py        a plain fidget with its own joint: grooves and reliefs follow its seams
   test_soyombo.py       Soyombo profile, wedge joints and slide, supportless overhangs, 3MF
 ```
+
+### Running the tests (people and coding agents)
+
+Run the whole suite on 8 parallel workers: `make test`, or `uv run pytest -n 8` to add options.
+Do not run it as plain `uv run pytest`: that is one process and takes about 15 minutes instead
+of about 3. For a single file or a few tests, plain `uv run pytest tests/test_grid.py` is fine.
+`make test JOBS=4` uses fewer workers.
 
 `pytest --slicer` slices the generated P2S 3MFs (stock 0.20 mm profile, PLA Basic) and checks
 that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.
