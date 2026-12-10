@@ -1,4 +1,4 @@
-"""The flat Soyombo: a spinner that prints lying down.
+"""The Soyombo spinner: flat, prints lying down.
 
 The hole through a print-in-place `RollerBearing` is the sun, the rollers round it are its rays.
 Flame and moon are one body with the outer race and spin round the sun; the inner race is what
@@ -199,9 +199,9 @@ def webs() -> Manifold:
     return engrave(web.extrude(WEB_H), flame_curls + moon_curls.mirror((0, 1)), WEB_H)
 
 
-class FlatSoyombo:
+class SoyomboSpinner:
     """Outer race with flame and moon, inner race, rollers."""
-    name = "soyombo_flat"
+    name = "soyombo_spinner"
     bearing = BEARING
 
     @cached_property
@@ -234,4 +234,4 @@ class FlatSoyombo:
                 f"moon {2 * MOON_OUT[1]:.1f} mm across, {b.height:.1f} mm thick")
 
 
-PIECE = FlatSoyombo()
+PIECE = SoyomboSpinner()

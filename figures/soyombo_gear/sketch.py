@@ -1,4 +1,4 @@
-"""Sketch of a geared Soyombo spinner: the flat one, rebuilt as a machine.
+"""Sketch of a geared Soyombo: soyombo_spinner, rebuilt as a machine.
 
 A print-in-place planetary gear set lies flat on the bed. The toothed hub with the hole is the
 sun, six planet gears run round it, flame and moon are one body with the ring gear. The teeth
@@ -41,7 +41,7 @@ MOON_OUT = (-R / 3, R * 4 / 3)      # centre y, radius
 MOON_IN = (R / 6, R * 4 / 3)
 COG_H, COG_DEG, COG_N = 2.2, 11.0, 13       # moon's teeth: height, pitch, how many
 
-# Flame: tongues of the flat one, all edges straight. Bulb about 62 units in radius.
+# Flame: tongues of soyombo_spinner, all edges straight. Bulb about 62 units in radius.
 FLAME = [(-25, -62), (-62, -25), (-62, 12), (-48, 36), (-50, 54), (-39, 82),
          (-36, 56), (-28, 38), (-36, 16), (-36, 5), (-29, -2), (-21, -2), (-14, 5), (-14, 20),
          (-22, 47), (-9, 84), (-13, 110), (-2, 142),

@@ -1,5 +1,5 @@
 # Figures are the folders in figures/. None is built or tested unless named:
-#   make figure FIG=soyombo            make test FIG="bracelet1 bracelet2"
+#   make figure FIG=soyombo_twist      make test FIG="bracelet_meander bracelet_spiral"
 RUN := uv run ulzy3d
 JOBS ?= 6
 PYTEST = uv run pytest -n $(JOBS) $(if $(FAST),-m "not slow")

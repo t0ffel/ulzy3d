@@ -1,4 +1,4 @@
-from figures.bracelet1.model import PIECE
+from figures.bracelet_meander.model import PIECE
 from ulzy3d.clasps import BoxClasp
 
 

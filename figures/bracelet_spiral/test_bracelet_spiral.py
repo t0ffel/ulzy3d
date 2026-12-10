@@ -1,6 +1,6 @@
 import pytest
 
-from figures.bracelet3.model import PIECE
+from figures.bracelet_spiral.model import PIECE
 from ulzy3d.clasps import LatchClasp
 from ulzy3d.grid import framed
 from ulzy3d.ornaments import ORNAMENT2

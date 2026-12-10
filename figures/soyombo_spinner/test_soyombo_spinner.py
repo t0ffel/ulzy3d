@@ -1,8 +1,8 @@
-"""The flat Soyombo. Its bearing and printability are checked in checks/."""
+"""The Soyombo spinner. Its bearing and printability are checked in checks/."""
 import numpy as np
 import pytest
 
-from figures.soyombo_flat import model as f
+from figures.soyombo_spinner import model as f
 from ulzy3d.limits import DEFAULT_LIMITS
 
 

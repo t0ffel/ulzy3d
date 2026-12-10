@@ -5,7 +5,7 @@ from ulzy3d.plate import BED_X, BED_Y
 import numpy as np
 import pytest
 from manifold3d import JoinType, Manifold, OpType
-from figures.soyombo import model as s
+from figures.soyombo_twist import model as s
 from ulzy3d.fidget import TwistFidget, bevel_depths, grooved_body, seam_borders, trim_relief
 from ulzy3d.plate import from_manifold
 from ulzy3d.printcheck import floating
@@ -172,8 +172,8 @@ def test_tongue_blocks_radial_slide():
 
 @pytest.mark.slow
 def test_3mf_one_object_on_bed(tmp_path):
-    out = tmp_path / "nested" / "soyombo.3mf"
-    main(["plate", "soyombo", "--out", str(out)])
+    out = tmp_path / "nested" / "soyombo_twist.3mf"
+    main(["plate", "soyombo_twist", "--out", str(out)])
     with zipfile.ZipFile(out) as z:
         xml = z.read("3D/3dmodel.model").decode()
     assert xml.count("<object ") == 1 and xml.count("<item ") == 1

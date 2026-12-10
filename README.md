@@ -6,35 +6,42 @@ Each figure is a folder in `figures/`, built and tested only when you name it. T
 engine, `src/ulzy3d/`.
 
 ```
-make                                  # all commands and figures
-make list                             # every figure and its size
-make figure FIG=soyombo               # build/soyombo/soyombo.3mf, for a Bambu P2S plate
-make figure FIG="bracelet1 soyombo"   # both on one plate
-make export FIG=bracelet1             # build/bracelet1/bracelet1.stl + .step
-make render FIG=soyombo               # build/soyombo/soyombo.png, a picture
-make sketch FIG=soyombo_flat          # run its sketch, output in build/soyombo_flat/
-make test FIG=soyombo                 # test one figure
-make test-engine                      # test the engine
-make test-all                         # both, for every figure
+make                                              # all commands and figures
+make list                                         # every figure and its size
+make figure FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.3mf
+make figure FIG="bracelet_meander soyombo_twist"  # both on one plate
+make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl + .step
+make render FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.png, a picture
+make sketch FIG=soyombo_spinner                   # run its sketch, output in build/soyombo_spinner/
+make test FIG=soyombo_twist                       # test one figure
+make test-engine                                  # test the engine
+make test-all                                     # both, for every figure
 ```
 
-`make figure`, `make export` and `make render` run `uv run ulzy3d plate`, `export` and `render`,
-which can also write elsewhere (`--out`, `--dir`). The bracelets have exact CAD geometry and so a
-STEP file; the Soyombo figures are mesh only. All output goes to `build/`, which git ignores.
+The 3MF is laid out for a Bambu P2S plate. `make figure`, `make export` and `make render` run
+`uv run ulzy3d plate`, `export` and `render`, which can also write elsewhere (`--out`, `--dir`).
+The bracelets have exact CAD geometry and so a STEP file; the Soyombo figures are mesh only.
+All output goes to `build/`, which git ignores.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each figure is one object, so its
 print-in-place joints keep their clearances. No supports.
 
-- **bracelet1, bracelet2, bracelet3** print flat.
-- **soyombo**, the twist fidget, prints upright as exported. An үүлэн хээ (cloud band) frieze
+- **bracelet_meander**, openwork links of a meander band, prints flat. So do the other bracelets.
+- **bracelet_meander_negative**: the links are that meander's background, its strokes cut away.
+- **bracelet_spiral**: each link a pair of square spirals.
+- **soyombo_twist**, the twist fidget, prints upright as exported. An үүлэн хээ (cloud band) frieze
   runs round the moon's outer dish, raised 0.8 mm, with one whole curl on every wedge.
-- **soyombo_flat**, the spinner, prints flat. Hold the inner ring and flick the flame or the moon
-  round the sun, which is the hole. Clouds join the three, a cloud scroll is engraved along the
-  moon and a small flame in the flame. A drop-shaped hole in the flame takes a cord to hang it by.
+- **soyombo_spinner**, on a roller bearing, prints flat. Hold the inner ring and flick the flame or
+  the moon round the sun, which is the hole. Clouds join the three, a cloud scroll is engraved
+  along the moon and a small flame in the flame. A drop-shaped hole in the flame takes a cord to
+  hang it by.
+- **soyombo_ball**, the sun a ball turning in a ring, and **soyombo_gear**, a planetary gear set,
+  are sketches so far.
 
 ## Adding a figure
 
-Make a folder, `figures/NAME/`. Its name is all the registration there is.
+Make a folder, `figures/NAME/`. Its name is all the registration there is: first the kind, then
+what sets it apart from its siblings, a bracelet's ornament or how a Soyombo moves. No numbers.
 
 1. **Sketch**, `sketch.py`: one quick, self-contained script that writes a picture and a 3MF for a
    test print to `build/NAME/`. Sketches are disposable: checked in as a record, but nothing
@@ -148,8 +155,8 @@ Each tongue then carries a peg that runs in a groove closed at both ends, as in 
 and neighbours stop after `travel` mm either way. `check_mechanics` slides every wedge up and
 down past the next one and fails if nothing stops it.
 
-Clasps: bracelet1 snap box, bracelet2 T-bar toggle, bracelet3 fold-over latch. Pick one
-with `Chain(section, clasp=ToggleClasp)`; the links resize so the closed ring still fits
+Clasps: bracelet_meander has the snap box, bracelet_meander_negative the T-bar toggle,
+bracelet_spiral the fold-over latch. Pick one with `Chain(section, clasp=ToggleClasp)`; the links resize so the closed ring still fits
 the wrist. New clasp: subclass `Clasp` (start/end pieces, `reach`, `length`, `joints`).
 `reach` and `length` are classmethods (class constants only): the chain is sized from them,
 then the clasp is built from the resulting `Frame` (width, hinge, ornament).

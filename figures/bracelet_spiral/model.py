@@ -4,4 +4,4 @@ from ulzy3d.chain import Chain
 from ulzy3d.clasps import LatchClasp
 from ulzy3d.ornaments import ORNAMENT2_SECTION
 
-PIECE = Chain(ORNAMENT2_SECTION, name="bracelet3", links=7, clasp=LatchClasp)
+PIECE = Chain(ORNAMENT2_SECTION, name="bracelet_spiral", links=7, clasp=LatchClasp)

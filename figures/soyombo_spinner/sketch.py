@@ -7,7 +7,7 @@ round the sun; the inner race is what you hold.
 Moon after the flag of Buryatia, flame after the Mongolian state emblem. There the three
 float apart: here low webs, sunk below the front, hold flame and moon across the gaps.
 
-    make sketch FIG=soyombo_flat      # build/soyombo_flat/sketch.3mf + .png
+    make sketch FIG=soyombo_spinner      # build/soyombo_spinner/sketch.3mf + .png
 """
 from pathlib import Path
 
@@ -143,7 +143,7 @@ def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 13, 0)):
 
 
 def main():
-    out = Path(__file__).parents[2] / "build" / "soyombo_flat"
+    out = Path(__file__).parents[2] / "build" / "soyombo_spinner"
     out.mkdir(parents=True, exist_ok=True)
     inner, race, rollers = bearing()
     flame, moon = slab(flame_section()), slab(moon_section())
@@ -182,7 +182,7 @@ def main():
         return True
     print("axial play", next((f"{d:.1f} mm" for d in np.arange(0, 4, 0.1) if blocked(d)), "NOT HELD"))
 
-    plate.export_3mf({"soyombo_flat": [plate.from_manifold(p) for p in ms]},
+    plate.export_3mf({"soyombo_spinner": [plate.from_manifold(p) for p in ms]},
                      out / "sketch.3mf")
 
     # picture: front, tilted with the body spun on, bearing cut open
