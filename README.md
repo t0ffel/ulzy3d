@@ -182,14 +182,13 @@ then the clasp is built from the resulting `Frame` (width, hinge, ornament).
 
 ## License
 
-The code is under two licenses:
+Copyright (c) 2026 Anton Sherkhonov.
 
-- **Engine and tooling** (`src/ulzy3d/`, `tests/`, `checks/`, the Makefile and the rest of the
-  repository outside `figures/`): [MIT](LICENSE). Use it for anything, including your own
-  commercial designs.
-- **Figures** (`figures/`) and everything built from them (the 3MF, STL, STEP and PNG files in
-  `build/`, and prints of them): [CC BY-NC-SA 4.0](figures/LICENSE). Share and remix them with
-  credit, under the same license, but don't sell them or prints of them.
+Everything in this repository is licensed under [CC BY-NC-SA 4.0](LICENSE). That covers the
+engine (`src/ulzy3d/`), the figures (`figures/`), the tests and tooling, and everything built from
+them: the 3MF, STL, STEP and PNG files in `build/`, and prints of them. You may share and remix
+them with credit, under the same license, but not commercially. Don't sell the code, the models
+or prints of them.
 
 The traditional ornaments themselves (the meander, the Soyombo) belong to no one; the license
-covers only these models of them. For commercial use of a figure, ask the author.
+covers only this code and these models of them. For commercial use, ask the author.
