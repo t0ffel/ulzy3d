@@ -1,49 +1,54 @@
 """ulzy3d command line.
 
-  ulzy3d list                           every piece (bracelets and fidgets) and its size
-  ulzy3d plate [NAME...] [--out PATH]   one P2S-ready 3MF, pieces side by side
-                                        (default out: build/bracelets_p2s.3mf)
-  ulzy3d export [NAME...] [--dir DIR]   an STL per piece, and a STEP where the piece has
-                                        exact CAD geometry (default dir: build/)
+  ulzy3d list                           every figure and its size
+  ulzy3d plate NAME... [--out PATH]     one P2S-ready 3MF, the figures side by side
+                                        (default out: build/NAME/NAME.3mf, or
+                                        build/A+B/A+B.3mf for several)
+  ulzy3d export NAME... [--dir DIR]     an STL per figure, and a STEP where the figure has
+                                        exact CAD geometry (default dir: build/NAME/)
 
-NAME is any piece from `ulzy3d list`; with none given, all bracelets.
+NAME is a folder in figures/. Only the figures named are loaded.
 """
 import argparse
 from pathlib import Path
 
-from . import BRACELETS, catalogue
+from . import figures
 
 
 def _pieces(names):
-    """The pieces named, in that order; all bracelets if none is."""
-    known = catalogue()
-    unknown = [n for n in names if n not in known]
+    """The figures named, in that order."""
+    unknown = [n for n in names if n not in figures.names()]
     if unknown:
-        raise SystemExit(f"unknown piece(s): {', '.join(unknown)}; "
-                         f"choose from {', '.join(known)}")
-    return [known[n] for n in (names or BRACELETS)]
+        raise SystemExit(f"unknown figure(s): {', '.join(unknown)}; "
+                         f"choose from {', '.join(figures.names())}")
+    return [figures.load(n) for n in names]
 
 
 def cmd_list(args):
-    for piece in catalogue().values():
-        print(piece.summary())
+    for name in figures.names():
+        print(figures.load(name).summary())
+    for name in figures.sketches():
+        print(f"{name}: sketch only")
 
 
 def cmd_plate(args):
     from .plate import export_3mf, size
 
-    placed = export_3mf({p.name: p.parts() for p in _pieces(args.names)}, args.out)
+    pieces = _pieces(args.names)
+    stem = "+".join(args.names)
+    out = args.out or Path("build") / stem / f"{stem}.3mf"
+    placed = export_3mf({p.name: p.parts() for p in pieces}, out)
     for name, model in placed.items():
         x, y, z = size(model)
         print(f"{name}: {x:.1f} x {y:.1f} x {z:.1f} mm, {len(model)} part(s)")
-    print(f"{args.out}: {len(placed)} object(s), centred on P2S plate")
+    print(f"{out}: {len(placed)} object(s), centred on P2S plate")
 
 
 def cmd_export(args):
     from .plate import write_stl
 
     for piece in _pieces(args.names):
-        stem = Path(args.dir) / piece.name
+        stem = Path(args.dir or Path("build") / piece.name) / piece.name
         write_stl(piece.parts(), f"{stem}.stl")
         export_step = getattr(piece, "export_step", None)  # optional, see piece.Piece
         if export_step:
@@ -57,20 +62,19 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ulzy3d", description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="\n".join(__doc__.splitlines()[2:]))
-    names = dict(nargs="*", metavar="NAME",
-                 help="pieces from `ulzy3d list` (default: all bracelets)")
+    names = dict(nargs="+", metavar="NAME", help="figures from `ulzy3d list`")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("list", help="every piece and its size").set_defaults(func=cmd_list)
+    sub.add_parser("list", help="every figure and its size").set_defaults(func=cmd_list)
 
-    p = sub.add_parser("plate", help="P2S-ready 3MF with pieces side by side")
+    p = sub.add_parser("plate", help="P2S-ready 3MF with the figures side by side")
     p.add_argument("names", **names)
-    p.add_argument("--out", default="build/bracelets_p2s.3mf", help="output .3mf")
+    p.add_argument("--out", help="output .3mf (default: build/NAME/NAME.3mf)")
     p.set_defaults(func=cmd_plate)
 
-    p = sub.add_parser("export", help="STL per piece, plus STEP where it has one")
+    p = sub.add_parser("export", help="STL per figure, plus STEP where it has one")
     p.add_argument("names", **names)
-    p.add_argument("--dir", default="build", help="output directory")
+    p.add_argument("--dir", help="output directory (default: build/NAME/)")
     p.set_defaults(func=cmd_export)
 
     args = ap.parse_args(argv)

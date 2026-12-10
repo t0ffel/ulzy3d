@@ -10,9 +10,9 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
-from . import plate
-from .fidget import spline
-from .joints import RollerBearing
+from ulzy3d import plate
+from ulzy3d.fidget import spline
+from ulzy3d.joints import RollerBearing
 
 BEARING = RollerBearing()
 R = BEARING.outer_r     # mm, the emblem's sun disc: all proportions follow from it
@@ -111,4 +111,4 @@ class FlatSoyombo:
                 f"moon {2 * MOON_OUT[1]:.1f} mm across, {b.height:.1f} mm thick")
 
 
-SOYOMBO_FLAT = FlatSoyombo()
+PIECE = FlatSoyombo()

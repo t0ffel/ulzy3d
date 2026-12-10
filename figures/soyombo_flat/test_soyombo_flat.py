@@ -1,9 +1,8 @@
-"""The flat Soyombo. Its bearing and printability are checked with the whole catalogue's."""
+"""The flat Soyombo. Its bearing and printability are checked in checks/."""
 import numpy as np
 import pytest
 
-from ulzy3d import SOYOMBO_FLAT
-from ulzy3d import soyombo_flat as f
+from figures.soyombo_flat import model as f
 from ulzy3d.limits import DEFAULT_LIMITS
 
 
@@ -15,23 +14,23 @@ def centre_of_mass(part):
 
 
 def test_spins_balanced_about_the_sun():
-    body = SOYOMBO_FLAT.parts()[SOYOMBO_FLAT.part_names().index("body")]
+    body = f.PIECE.parts()[f.PIECE.part_names().index("body")]
     assert np.hypot(*centre_of_mass(body)[:2]) < 0.3
 
 
 def test_names_match_the_solids():
-    assert SOYOMBO_FLAT.part_names() == list(SOYOMBO_FLAT.solids())
+    assert f.PIECE.part_names() == list(f.PIECE.solids())
 
 
 def test_sun_is_a_hole():
     hole = f.Manifold.cylinder(20, f.BEARING.bore_r - 0.1).translate((0, 0, -5))
-    assert all((hole ^ m).volume() < 1e-6 for m in SOYOMBO_FLAT.solids().values())
+    assert all((hole ^ m).volume() < 1e-6 for m in f.PIECE.solids().values())
     assert f.BEARING.bore_r > f.R / 2
 
 
 def test_flame_sun_and_moon_stand_apart_on_the_front():
     """Above the webs three islands, as in the emblem: flame, race, moon."""
-    body = SOYOMBO_FLAT.solids()["body"]
+    body = f.PIECE.solids()["body"]
     assert len(body.slice(f.WEB_H - 0.1).decompose()) == 1
     assert len(body.slice(f.WEB_H + 0.1).decompose()) == 3
 

@@ -1,6 +1,6 @@
 """Printability without a printer: what of a piece would need supports.
 
-check_piece(piece) is the whole check, for any product in the catalogue: the problems of each
+check_piece(piece) is the whole check, for any figure: the problems of each
 part as it stands on the bed, against PrintLimits. It puts together three finders:
 
   overhangs(shape)      -- B-rep shapes, for pieces that have an overhangs() method

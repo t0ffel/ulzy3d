@@ -2,52 +2,62 @@
 
 3D-printable jewelry and fidgets from Buryat ornaments, built with build123d and manifold3d.
 
+Each figure is a folder in `figures/`, built and tested only when you name it. They share one
+engine, `src/ulzy3d/`.
+
 ```
-make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
-make sketch SKETCH=soyombo_flat   # run one sketch, output in build/sketches/ (see below)
-make soyombo    # build/soyombo.3mf: Soyombo twist fidget
-make soyombo-flat   # build/soyombo_flat.3mf: flat Soyombo spinner
-make mixed      # build/mixed_p2s.3mf: all bracelets and the fidget on one plate
-make export     # build/<name>.stl + .step per bracelet
-make test       # the whole suite on 6 parallel workers
-make test-fast  # the same without the slow geometry tests
-make test-slicer    # slice the plates headless and check the G-code (see below)
-uv run ulzy3d --help
+make                                  # all commands and figures
+make list                             # every figure and its size
+make figure FIG=soyombo               # build/soyombo/soyombo.3mf, for a Bambu P2S plate
+make figure FIG="bracelet1 soyombo"   # both on one plate
+make export FIG=bracelet1             # build/bracelet1/bracelet1.stl + .step
+make sketch FIG=soyombo_flat          # run its sketch, output in build/soyombo_flat/
+make test FIG=soyombo                 # test one figure
+make test-engine                      # test the engine
+make test-all                         # both, for every figure
 ```
 
-`ulzy3d list` shows every piece, bracelets and fidgets. `plate` and `export` take any of
-those names; with none they mean all bracelets. `ulzy3d export NAME` writes an STL, plus a
-STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidgets are mesh only.
+`make figure` and `make export` run `uv run ulzy3d plate` and `export`, which can also write
+elsewhere (`--out`, `--dir`). The bracelets have exact CAD geometry and so a STEP file; the
+Soyombo figures are mesh only. All output goes to `build/`, which git ignores.
 
-Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
-print-in-place hinges and clasp keep their clearances. Print flat, no supports.
-`ulzy3d plate soyombo` writes the twist fidget: prints upright as exported, no supports.
-An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.8 mm, with one
-whole curl on every wedge.
+Open the 3MF in Bambu Studio, choose PLA, slice. Each figure is one object, so its
+print-in-place joints keep their clearances. No supports.
 
-`ulzy3d plate soyombo_flat` writes the spinner: prints flat, no supports. Hold the inner ring
-and flick the flame or the moon round the sun, which is the hole.
+- **bracelet1, bracelet2, bracelet3** print flat.
+- **soyombo**, the twist fidget, prints upright as exported. An үүлэн хээ (cloud band) frieze
+  runs round the moon's outer dish, raised 0.8 mm, with one whole curl on every wedge.
+- **soyombo_flat**, the spinner, prints flat. Hold the inner ring and flick the flame or the moon
+  round the sun, which is the hole.
 
-## From sketch to model
+## Adding a figure
 
-A new piece starts as a sketch. Once its shape is settled, it is built again as a proper model.
+Make a folder, `figures/NAME/`. Its name is all the registration there is.
 
-1. **Sketch**: one script, `sketches/NAME.py`, quick and self-contained. `make sketch SKETCH=NAME`
-   runs it; it writes a picture and a 3MF for a test print to `build/sketches/`. Sketches are
-   disposable: checked in as a record, but nothing imports, builds or tests them, and nobody
-   keeps an old one working when `ulzy3d` changes.
-2. **Model**: a module in `src/ulzy3d/` with the methods of `Piece` (`piece.py`), its mechanism
-   a `Joint`, entered in the catalogue. The tests hold it to the print limits and the joint's
-   contract; `plate` and `export` write it to `build/`. It never imports the sketch.
+1. **Sketch**, `sketch.py`: one quick, self-contained script that writes a picture and a 3MF for a
+   test print to `build/NAME/`. Sketches are disposable: checked in as a record, but nothing
+   imports or tests them, and nobody keeps an old one working when the engine changes.
+2. **Model**, `model.py`, once the shape is settled: defines `PIECE`, with the methods of `Piece`
+   (`piece.py`), `name` the same as the folder's, and its mechanism a `Joint`. It never imports
+   the sketch. Now `make figure` and `make test` know it.
+3. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
+   the print limits and its joints' contracts.
 
-All output goes to `build/`, which git ignores.
+For a bracelet, `model.py` is one `Chain` with an ornament grid and a clasp; for a twist fidget, a
+`TwistFidget`. Longer models can be split: `from .flame import ...`.
+
+Figures import the engine, never each other, and the engine imports no figure (a test sees to
+it). What a second figure needs moves into the engine.
 
 ## Layout
 
 ```
 assets/                 reference images of the ornaments
-sketches/               disposable first drafts, one script each; not tested
-src/ulzy3d/
+figures/NAME/           sketch.py, model.py, test_NAME.py
+src/ulzy3d/             the engine
+  figures.py            finds the figures by folder, loads those named
+  cli.py                `ulzy3d` command (list / plate / export)
+  piece.py              Piece: the interface every figure has, all the CLI and checks rely on
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
   limits.py             PrintLimits: every print and material limit, in one place
@@ -65,68 +75,50 @@ src/ulzy3d/
     strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
-    surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, Soyombo)
+    surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
-  piece.py              Piece: the interface every product has, all the CLI relies on
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
-  bracelets.py          BRACELETS catalogue: name -> Chain
+  fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
+                        with bevelled edges and reliefs trimmed at the seams
   plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
   printcheck.py         check_piece: overhangs, bridges and mid-air starts of any piece
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
-  fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
-                        with bevelled edges and reliefs trimmed at the seams
-  soyombo.py            the Soyombo: silhouette, flames, sun band, moon frieze; FIDGETS catalogue
-  soyombo_flat.py       the flat Soyombo spinner: flame and moon round a RollerBearing, the sun
-  cli.py                `ulzy3d` command (list / plate / export)
-tests/
-  test_grid.py          grids and sections, no CAD
-  test_joints.py        automatic joint contract verification across catalogue + negative controls
-  test_pattern.py       G1 strokes, 7 frieze + 17 wallpaper groups, Buryat motifs, conformal UV/SDF
-  test_relief.py        wrapped relief, up to a frieze-group tiling on a ring
-  test_chain.py         geometry, hinges, clasp closure, for every bracelet
-  test_clasps.py        clasp mechanics per clasp type: snap / insertion / fold simulations
-  printing.py           print limits re-exported from limits.py
-  test_piece.py         the Piece interface across the catalogue; the CLI with an added fidget
-  test_cli.py           end-to-end exports and plate layout
-  test_print.py         every piece prints without supports, no printer; bad shapes are caught
-  test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
-  test_slicer.py        the sliced plates; only with `pytest --slicer`
-  test_fidget.py        a plain fidget with its own joint: grooves and reliefs follow its seams
-  test_soyombo_flat.py  flat Soyombo: balance, emblem proportions, webs
-  test_soyombo.py       Soyombo profile, wedge joints and slide, relief and flame details, 3MF
+checks/                 what figures must pass, run on those named:
+  test_every_figure.py    interface, joint contracts, no supports, fits the plate, STL and STEP
+  test_every_chain.py     bracelets: sizing, hinges, clasp closure, layer-by-layer walls and gaps
+  test_every_clasp.py     bracelets, per clasp type: snap / insertion / fold simulations
+  test_sliced_figures.py  the sliced plate; only with `pytest --slicer`
+tests/                  the engine's own tests, on toy pieces; a file per module
 ```
 
 ### Running the tests (people and coding agents)
 
-Run the whole suite on 6 parallel workers: `make test`, or `uv run pytest -n 6` to add options.
-Do not run it as plain `uv run pytest`: that is one process and takes about 15 minutes instead
-of about 3. For a single file or a few tests, plain `uv run pytest tests/test_grid.py` is fine.
+- Changed one figure: `make test FIG=NAME`. From 10 seconds to a minute and a half.
+- Changed the engine: `make test-engine` while editing, and `make test-all` before merging. Every
+  figure has to stay printable, also the old ones.
 
-While editing, `make test-fast` gives an answer in about half a minute. It leaves out the tests
-marked `@pytest.mark.slow` (layer slicing, joint simulations, exports, most Soyombo wedge checks),
-so run `make test` before merging. Mark a new test slow if it takes more than a few seconds.
+`FAST=1` with any of these leaves out the tests marked `@pytest.mark.slow` (layer slicing, joint
+simulations, exports, most Soyombo wedge checks); `make test-fast` is `make test-all FAST=1`, about
+half a minute. Mark a new test slow if it takes more than a few seconds.
+
+All run on 6 parallel workers. To add options, call pytest yourself:
+`uv run pytest -n 6 checks figures/NAME --figure NAME`. Do not run the whole suite as plain
+`uv run pytest`: that is one process and takes about 15 minutes instead of about 3. For a single
+file or a few tests, plain `uv run pytest tests/test_grid.py` is fine.
 
 A full run on 6 workers takes about 11 GB of memory. Do not run two at once on a 16 GB machine,
 in other worktrees either: the kernel kills workers (`node down: Not properly terminated`).
-Wait for the other run to end. `make test JOBS=4` uses fewer workers.
+Wait for the other run to end. `JOBS=4` uses fewer workers.
 
-`pytest --slicer` slices the generated P2S 3MFs (stock 0.20 mm profile, PLA Basic) and checks
+`make test-slicer [FIG=...]` slices each figure's P2S 3MF (stock 0.20 mm profile, PLA Basic) and checks
 that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.
 It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows install from WSL).
 `ULZY3D_SLICER=/path/to/executable` picks one; if its Bambu Lab profiles are not beside it, add
 `ULZY3D_SLICER_PROFILES=/path/to/resources/profiles/BBL`. An AppImage must be extracted first
 (`--appimage-extract`; then use `squashfs-root/AppRun`).
 
-New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;
-tests, `make` and the plate pick it up automatically.
-
-New fidget: build a `TwistFidget` (`fidget.py`) and add it to `FIDGETS` in `soyombo.py`;
-`list`, `plate`, `export` and the joint, printability and slicer tests pick it up by
-name. Another kind of product needs only the methods of `Piece` (`piece.py`) and a place in
-`catalogue()`; `export_step` and `overhangs` are optional.
-
-Printability (`printcheck.check_piece(piece)`): every part of every piece in the catalogue is
+Printability (`printcheck.check_piece(piece)`): every part of every figure is
 checked against `PrintLimits` (`limits.py`) for overhangs and for layers that start in mid-air.
 A piece with exact CAD geometry can have its own `overhangs(layer)`, as `Chain` does, so that
 bridges, hinge pins and holes are judged as such. Any other is judged by its mesh: nothing may
@@ -134,9 +126,9 @@ slope more than 45 deg from vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, `ScrewSlideJoint` and `RollerBearing`. Each carries closed-form
-clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any piece in
-`BRACELETS` or `FIDGETS` (or any custom assembly passed to `verify_all(piece)`) exposing
-bound joints from `.joints()` gets full mechanical simulation tests automatically.
+clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any figure
+(or any custom assembly passed to `verify_all(piece)`) exposing bound joints from `.joints()`
+gets full mechanical simulation tests automatically.
 
 A `ScrewSlideJoint` needs end stops, or its wedges slide right out of each other: give it a
 `stop_zone`, the heights between which the body is wide enough to wall in the stop grooves.

@@ -133,3 +133,11 @@ def test_export_3mf_places_and_writes(tmp_path):
     hi = np.max([plate.bbox(m)[1] for m in placed.values()], 0)
     assert np.allclose(v.min(0), lo, atol=1e-4) and np.allclose(v.max(0), hi, atol=1e-4)
     assert lo[2] == pytest.approx(0)
+
+
+def test_write_stl_refuses_open_mesh(tmp_path):
+    v, t = tetra()
+    plate.write_stl([(v, t)], tmp_path / "ok.stl")
+    with pytest.raises(ValueError, match="open"):
+        plate.write_stl([(v, t[:-1])], tmp_path / "bad.stl")
+    assert not (tmp_path / "bad.stl").exists()

@@ -23,4 +23,5 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "checks", "figures"]
+pythonpath = [".", "tests"]     # `figures.NAME.model`; helpers printing.py, stl.py

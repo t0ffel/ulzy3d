@@ -5,8 +5,10 @@ from ulzy3d.plate import BED_X, BED_Y
 import numpy as np
 import pytest
 from manifold3d import JoinType, Manifold, OpType
-from ulzy3d import soyombo as s
+from figures.soyombo import model as s
 from ulzy3d.fidget import TwistFidget, bevel_depths, grooved_body, seam_borders, trim_relief
+from ulzy3d.plate import from_manifold
+from ulzy3d.printcheck import floating
 from printing import LAYER, MAX_SLOPE_DEG, MIN_BED_CONTACT, MIN_XY_WALL
 from manifold3d import CrossSection
 
@@ -455,3 +457,10 @@ def test_relief_stops_short_of_seams_without_slivers():
         assert (kept ^ near).volume() < 1e-3
         assert min(p.volume() for p in kept.decompose()) >= s.RELIEF_MIN
         assert kept.volume() > 0.6 * relief.volume()      # the ornament still reads
+
+
+@pytest.mark.slow
+def test_dovetails_need_ramps_over_the_suns_underside():
+    bare = s.JOINT.build_wedges(                          # without dovetail_ramps
+        grooved_body(s.SOYOMBO.profile(), s.JOINT, s.BEVEL))[1]
+    assert floating(from_manifold(bare), LAYER)

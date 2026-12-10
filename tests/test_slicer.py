@@ -1,72 +1,13 @@
-"""The P2S plates after slicing (pytest --slicer): headless OrcaSlicer, or Bambu Studio, slices
-the 3MF that `ulzy3d plate` writes and the G-code is checked against the 3MF's bodies."""
+"""The slicing check (pytest --slicer) catches bad models. It is run on every figure in
+checks/test_sliced_figures.py."""
 import pytest
 from manifold3d import Manifold
 
-from ulzy3d import FIDGETS, plate
-from ulzy3d.cli import main
-from ulzy3d.slicecheck import SUPPORT_PROBE, find_slicer, slice_and_check
+from ulzy3d import plate
+from ulzy3d.slicecheck import SUPPORT_PROBE, slice_and_check
 
 pytestmark = pytest.mark.slicer
 
-PLATES = {"bracelets": [], **{name: [name] for name in FIDGETS}}   # arguments of `ulzy3d plate`
-MIN_BEAD_GAP = 0.2      # mm, beads of neighbouring bodies stay at least half a line apart
-MAX_TIP_LOSS = 1.0      # mm, height a pointed top may lose: too thin for any bead
-
-
-@pytest.fixture(scope="session")
-def slicer():
-    s = find_slicer()
-    if s is None:
-        pytest.fail("--slicer: no OrcaSlicer or Bambu Studio with Bambu Lab profiles found; set "
-                    "ULZY3D_SLICER (and ULZY3D_SLICER_PROFILES, its resources/profiles/BBL)")
-    print(f"slicing with {s.exe}")
-    return s
-
-
-@pytest.fixture(scope="module", params=PLATES)
-def model(request, tmp_path_factory):
-    path = tmp_path_factory.mktemp(request.param) / f"{request.param}.3mf"
-    main(["plate", *PLATES[request.param], "--out", str(path)])
-    return path
-
-
-@pytest.fixture(scope="module")
-def report(model, slicer):
-    """The plate as it is printed: stock P2S 0.20 mm profile, PLA."""
-    r = slice_and_check(model, model.parent / "stock", slicer)
-    print(r.summary())
-    return r
-
-
-def test_gcode_is_the_whole_plate_in_place(report):
-    assert report.misregistered == 0
-    assert report.top_missing < MAX_TIP_LOSS
-
-
-def test_no_bead_joins_two_bodies(report):
-    assert not report.fusions, "\n".join(map(str, report.fusions[:20]))
-    assert report.bead_margin >= MIN_BEAD_GAP
-
-
-def test_no_stem_or_wall_drops_out(report):
-    bad = report.severed() + report.lasting_gaps()
-    assert not bad, "\n".join(map(str, bad[:20]))
-
-
-def test_no_support_in_gcode(report):
-    assert report.support_mm == 0
-
-
-def test_slicer_wants_no_support(model, slicer):
-    """Told to support critical regions, the slicer finds none: what it would otherwise warn
-    about as "floating regions"."""
-    r = slice_and_check(model, model.parent / "probe", slicer, SUPPORT_PROBE)
-    assert r.support_mm == 0, (f"{r.support_mm:.0f} mm of support, "
-                               f"z {r.support_layers[0]:.1f}..{r.support_layers[-1]:.1f}")
-
-
-# ------------------------------------------- the stage catches bad models
 
 def block(x0, x1, y0, y1, z0, z1):
     return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))

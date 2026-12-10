@@ -4,7 +4,7 @@
   3. All 7 frieze and 17 wallpaper crystallographic groups (closure, invariance, distinctness)
   4. Curved Buryat motifs (ever_ugalz, uulen_khee, ulzy, lotus_petal) & legacy grid bridge
   5. Conformal UV charts (E == G == lambda^2, F == 0, 90-deg angle preservation) & seamless
-     3D SDF wrapping onto rings, curved cuffs, and the revolved Soyombo flame/sun/moon body
+     3D SDF wrapping onto rings, curved cuffs, and a revolved bowl / ball / spire body
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 import ulzy3d.pattern as pat
-from ulzy3d import soyombo
+from ulzy3d.fidget import resample_pieces
 from ulzy3d.ornaments import ORNAMENT1_SECTION, ORNAMENT2_SECTION
 from ulzy3d.pattern import (
     FRIEZE_GROUPS,
@@ -435,8 +435,23 @@ def test_from_grid_matches_legacy_raster_cells(grid):
 # ---------------------------------------------------------------------------
 
 
-def test_conformal_metric_tensor_on_ring_cuffs_and_soyombo():
-    soyombo_surf = RevolvedSurface(soyombo.SOYOMBO.profile(240), closed_solid=True)
+BALL_C = 27.0       # mm, centre height of the spire's ball
+
+
+def spire_profile(n):
+    """(r, z) of a closed body with everything a chart can meet: a flat base, a bowl with a sharp
+    overhanging rim, a deep groove, a ball, a waist and a taper to a point."""
+    def arc(r, c, a0, a1):
+        a = np.radians(np.linspace(a0, a1, 25))
+        return np.column_stack([r * np.cos(a), c + r * np.sin(a)])
+    bowl, ball = arc(23.0, 15.5, -42, 8), arc(19.0, BALL_C, -42, 71)
+    return resample_pieces([np.vstack([[17.0, 0.0], bowl[bowl[:, 1] > 0.5]]),
+                            np.array([bowl[-1], (14.0, 8.0), (9.0, 6.0), (9.0, 9.0), ball[0]]),
+                            ball, np.array([ball[-1], (4.0, 54.0), (2.5, 62.0), (0.0, 70.0)])], n)
+
+
+def test_conformal_metric_tensor_on_ring_cuffs_and_spire():
+    spire_surf = RevolvedSurface(spire_profile(240), closed_solid=True)
     surfaces_and_samples = [
         (CylinderSurface(radius=10.0, height=8.0), [(0.0, 0.0), (12.3, -2.5), (-25.0, 3.1)]),
         (
@@ -451,9 +466,9 @@ def test_conformal_metric_tensor_on_ring_cuffs_and_soyombo():
             EllipticCuffSurface(rx=33.0, ry=25.0, width=18.0, open_angle_deg=65.0),
             [(0.0, 0.0), (30.0, -5.0), (-45.0, 6.5)],
         ),
-        # Sample Soyombo across moon bowl, rim, groove, sun bulge, and flame taper (away from r=0 pole)
+        # Sample the spire across bowl, rim, groove, ball, and taper (away from r=0 pole)
         (
-            soyombo_surf,
+            spire_surf,
             [(0.0, 8.0), (25.0, 22.0), (-40.0, 34.0), (15.0, 48.0), (-12.0, 62.0)],
         ),
     ]
@@ -474,11 +489,11 @@ def test_conformal_metric_tensor_on_ring_cuffs_and_soyombo():
         assert np.allclose(proj.v, uv[:, 1], atol=1e-4)
 
 
-def test_conformal_angle_preservation_on_soyombo_body():
+def test_conformal_angle_preservation_on_spire():
     """Two curves crossing at 90 deg in (u, v) (at +45 and +135 deg) preserve their exact
-    90-deg 3D intersection angle on the doubly-curved Soyombo sun/groove/moon body."""
-    surf = RevolvedSurface(soyombo.SOYOMBO.profile(300), closed_solid=True)
-    for v0 in (12.0, 26.0, 38.0, 52.0):  # moon bowl, groove, sun belly, flame
+    90-deg 3D intersection angle on the doubly-curved spire."""
+    surf = RevolvedSurface(spire_profile(300), closed_solid=True)
+    for v0 in (12.0, 26.0, 38.0, 52.0):  # bowl, groove, ball, taper
         u0 = 18.0
         d = 0.05
         c1 = StrokePath([Line((u0 - d, v0 - d), (u0 + d, v0 + d))])
@@ -494,10 +509,10 @@ def test_conformal_angle_preservation_on_soyombo_body():
         assert ang_deg == pytest.approx(90.0, abs=0.15)
 
 
-def test_soyombo_revolved_solid_exact_interior_and_exterior_sdf():
-    surf = RevolvedSurface(soyombo.SOYOMBO.profile(240), closed_solid=True)
+def test_revolved_solid_exact_interior_and_exterior_sdf():
+    surf = RevolvedSurface(spire_profile(240), closed_solid=True)
     # Interior points right on the z-axis must be deep inside (h << 0), NOT near 0!
-    c = soyombo.SUN_C
+    c = BALL_C
     axis_pts = np.array([[0.0, 0.0, c - 5.0], [0.0, 0.0, c], [0.0, 0.0, c + 5.0]])
     proj_axis = surf.project(axis_pts)
     assert np.all(proj_axis.h <= -10.0)
@@ -507,7 +522,7 @@ def test_soyombo_revolved_solid_exact_interior_and_exterior_sdf():
     assert surf.project(np.array([[5.0, 0.0, -3.0]])).h[0] == pytest.approx(3.0, abs=1e-6)
 
 
-def test_seamless_360_wrapping_across_branch_cut_on_ring_and_soyombo():
+def test_seamless_360_wrapping_across_branch_cut_on_ring_and_spire():
     # 1. Ring with 8 repeats of uulen_khee cloud band (openwork + emboss)
     ring = CylinderSurface(radius=10.0, height=8.0)
     cloud_ring = wrap_frieze(
@@ -531,23 +546,23 @@ def test_seamless_360_wrapping_across_branch_cut_on_ring_and_soyombo():
     ow_vals = shell_openwork_sdf(ring, cloud_ring, ring_circle, thickness=1.8)
     assert np.min(ow_vals) < -0.2 and np.max(ow_vals) > 0.2
 
-    # 2. Revolved Soyombo body with 12-fold lotus / horn wallpaper & frieze relief
-    soy = RevolvedSurface(soyombo.SOYOMBO.profile(240), closed_solid=True)
+    # 2. Revolved spire with 12-fold lotus / horn wallpaper & frieze relief
+    spire = RevolvedSurface(spire_profile(240), closed_solid=True)
     horn_frieze = wrap_frieze(
-        soy, ever_ugalz(scale=0.8), group="p1m1", n_repeats=12, v_offset=14.0, motif_period=1.0
+        spire, ever_ugalz(scale=0.8), group="p1m1", n_repeats=12, v_offset=14.0, motif_period=1.0
     )
-    knot_wall = wrap_wallpaper(soy, ulzy(scale=0.75), group="cmm", n_repeats_u=12, motif_a=1.0)
+    knot_wall = wrap_wallpaper(spire, ulzy(scale=0.75), group="cmm", n_repeats_u=12, motif_a=1.0)
 
-    prof = soy.profile[10:-20:12]  # sample radii & heights along moon, groove, sun, flame
+    prof = spire.profile[10:-20:12]  # sample radii & heights along bowl, groove, ball, taper
     r_s, z_s = prof[:, 0], prof[:, 1]
-    soy_plus = np.column_stack([r_s * np.cos(np.pi - eps_ang), r_s * np.sin(np.pi - eps_ang), z_s])
-    soy_minus = np.column_stack([r_s * np.cos(-np.pi + eps_ang), r_s * np.sin(-np.pi + eps_ang), z_s])
+    spire_plus = np.column_stack([r_s * np.cos(np.pi - eps_ang), r_s * np.sin(np.pi - eps_ang), z_s])
+    spire_minus = np.column_stack([r_s * np.cos(-np.pi + eps_ang), r_s * np.sin(-np.pi + eps_ang), z_s])
 
     for pat_2d in (horn_frieze, knot_wall):
-        emb_p = emboss_sdf(soy, pat_2d, soy_plus, amplitude=0.8, bevel_deg=45.0)
-        emb_m = emboss_sdf(soy, pat_2d, soy_minus, amplitude=0.8, bevel_deg=45.0)
-        deb_p = deboss_sdf(soy, pat_2d, soy_plus, depth=0.6, bevel_deg=45.0)
-        deb_m = deboss_sdf(soy, pat_2d, soy_minus, depth=0.6, bevel_deg=45.0)
+        emb_p = emboss_sdf(spire, pat_2d, spire_plus, amplitude=0.8, bevel_deg=45.0)
+        emb_m = emboss_sdf(spire, pat_2d, spire_minus, amplitude=0.8, bevel_deg=45.0)
+        deb_p = deboss_sdf(spire, pat_2d, spire_plus, depth=0.6, bevel_deg=45.0)
+        deb_m = deboss_sdf(spire, pat_2d, spire_minus, depth=0.6, bevel_deg=45.0)
         assert np.allclose(emb_p, emb_m, atol=1e-3)
         assert np.allclose(deb_p, deb_m, atol=1e-3)
 

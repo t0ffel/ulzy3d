@@ -1,4 +1,4 @@
-"""What every product in the catalogue offers, whichever CAD kernel builds it.
+"""What every product offers, whichever CAD kernel builds it.
 
 chain.Chain (build123d) and fidget.TwistFidget (manifold3d) both satisfy `Piece`; neither
 inherits from it. Meshes (plate.py's parts) are the common ground between the kernels.
