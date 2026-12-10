@@ -19,6 +19,9 @@ in the middle of two of its bars; the six-sided pin lines them up. Lines run up 
 tongues, a ridge along the moon.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
+
+sketch.3mf has everything on one plate; sketch_body.3mf and sketch_sun.3mf are the same in two, to
+print each in its own colour.
 """
 from pathlib import Path
 
@@ -66,6 +69,8 @@ BAND_CUT = 0.7          # mm, how deep the ground lies
 BAND_WALL = 50.0        # deg from flat at least, walls that face down: no overhang
 
 FOOT = 0.3              # mm, edges on the bed drawn back against elephant's foot
+
+SPACE = 6.0             # mm, between pieces on the plate
 
 PIN_R, PIN_L = 3.0, 16.0    # mm, six-sided hole, to its corners; pin length
 PLAY = 0.06             # mm, pin to hole: printed holes come out small, so a push fit
@@ -204,8 +209,8 @@ def dome():
 
 
 def pin():
-    r, c = PIN_R - PLAY, 0.6
-    tip = Manifold.cylinder(c, r - c, r, 6)
+    r, c = PIN_R - PLAY, 0.5
+    tip = Manifold.cylinder(c, r - 0.6, r, 6)
     return (tip + Manifold.cylinder(PIN_L - 2 * c, r, r, 6).translate((0, 0, c))
             + tip.mirror((0, 0, 1)).translate((0, 0, PIN_L)))
 
@@ -314,9 +319,10 @@ def main():
     hoop = smooth + bumps
     body, half, peg = hoop + flame + moon + web, dome(), pin()
     cap_down = cap.rotate((180, 0, 0)).translate((0, 0, RING_H))    # prints on its front
+    peg_flat = peg.rotate((90, 0, 0)).translate((0, PIN_L / 2, (PIN_R - PLAY) * np.sqrt(0.75)))
 
     # as printed: each stands on the bed, no supports
-    for name, p in {"body": body, "cap": cap_down, "dome": half, "pin": peg}.items():
+    for name, p in {"body": body, "cap": cap_down, "dome": half, "pin": peg_flat}.items():
         mesh = plate.from_manifold(p)
         plate.check_closed(mesh)
         bad = problems(mesh_overhangs(mesh) + floating(mesh))
@@ -358,9 +364,24 @@ def main():
     rim = np.sqrt((BALL_R + GAP) ** 2 - (RING_H / 2) ** 2)
     print(f"ring mouth {2 * rim:.2f} mm, ball {2 * BALL_R:.2f} mm")
 
-    plate.export_3mf({n: [plate.from_manifold(p)] for n, p in
-                      {"soyombo_ball": body, "ring cap": cap_down, "sun half 1": half, "sun half 2": half,
-                       "sun pin": peg}.items()}, out / "sketch.3mf")
+    # on the plate: close together round its middle. The pin lies down, its layers along it: standing
+    # it would snap between two of them
+    top, left = body.bounding_box()[4], body.bounding_box()[3] + SPACE
+    cap_r, low = cap.bounding_box()[3], top - 2 * cap.bounding_box()[3] - SPACE - BALL_R
+    sun_parts = {"ring cap": cap_down.translate((left + cap_r, top - cap_r, 0)),
+                 "sun half 1": half.translate((left + BALL_R, low, 0)),
+                 "sun half 2": half.translate((left + 3 * BALL_R + SPACE, low, 0)),
+                 "sun pin": peg_flat.translate((left + 2 * cap_r + SPACE + PIN_R, top - cap_r, 0))}
+    plates = {"sketch": {"soyombo_ball": body, **sun_parts}, "sketch_body": {"soyombo_ball": body},
+              "sketch_sun": sun_parts}
+    for file, pieces in plates.items():
+        placed_at = plate.place_on_bed([[plate.from_manifold(m)] for m in pieces.values()])
+        plate.write_3mf(dict(zip(pieces, placed_at)), out / f"{file}.3mf")
+        ms = list(pieces.values())
+        apart_by = min((m.min_gap(q, 20) for i, m in enumerate(ms) for q in ms[i + 1:]), default=0)
+        lo, hi = plate.bbox([m for model in placed_at for m in model])
+        print(f"{file}.3mf: x {lo[0]:.0f} to {hi[0]:.0f}, y {lo[1]:.0f} to {hi[1]:.0f} mm, "
+              f"pieces {apart_by:.1f} mm apart or more")
 
     # picture: front, tilted with the ball turned, cut open through a lug, pulled apart
     blue, deep, gold, dark = (62, 88, 158), (48, 68, 126), (214, 160, 52), (120, 88, 52)
