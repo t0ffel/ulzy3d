@@ -15,7 +15,7 @@ Primitives:
   CantileverSnap  -- in-plane flexing fork prongs with beam-strain & squeeze-sweep contract
   TBarJoint       -- rigid T-bar toggle + lip-roofed pocket with drop-in & capture contract
   ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
-  RollerBearing   -- flat cageless roller bearing (manifold3d) with spin & axial capture sweep
+  RollerBearing   -- flat cageless roller bearing (manifold3d) with spin, capture & lean sweep
   PlanetaryGears  -- flat herringbone planetary gear set (manifold3d) with rolling & capture sweep
   BayonetSocket   -- ring round a loose ball, closed by a bayonet cap (manifold3d), with
                      assembly, click & capture sweep
