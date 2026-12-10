@@ -13,6 +13,8 @@ from .motifs import (
     ulzy_path,
     uulen_khee,
     uulen_khee_paths,
+    uulen_scroll,
+    uulen_scroll_paths,
 )
 from .strokes import (
     Arc,
@@ -96,6 +98,8 @@ __all__ = [
     "ulzy_path",
     "uulen_khee",
     "uulen_khee_paths",
+    "uulen_scroll",
+    "uulen_scroll_paths",
     # conformal UV & 3D SDF surface mapping
     "ConformalSurface",
     "CylinderSurface",
