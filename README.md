@@ -4,7 +4,9 @@
 
 ```
 make            # build/bracelets_p2s.3mf: all bracelets side by side on a Bambu P2S plate
+make sketch SKETCH=soyombo_flat   # run one sketch, output in build/sketches/ (see below)
 make soyombo    # build/soyombo.3mf: Soyombo twist fidget
+make soyombo-flat   # build/soyombo_flat.3mf: flat Soyombo spinner
 make mixed      # build/mixed_p2s.3mf: all bracelets and the fidget on one plate
 make export     # build/<name>.stl + .step per bracelet
 make test       # the whole suite on 6 parallel workers
@@ -15,7 +17,7 @@ uv run ulzy3d --help
 
 `ulzy3d list` shows every piece, bracelets and fidgets. `plate` and `export` take any of
 those names; with none they mean all bracelets. `ulzy3d export NAME` writes an STL, plus a
-STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidget is mesh only.
+STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidgets are mesh only.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
@@ -23,10 +25,28 @@ print-in-place hinges and clasp keep their clearances. Print flat, no supports.
 An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.8 mm, with one
 whole curl on every wedge.
 
+`ulzy3d plate soyombo_flat` writes the spinner: prints flat, no supports. Hold the inner ring
+and flick the flame or the moon round the sun, which is the hole.
+
+## From sketch to model
+
+A new piece starts as a sketch. Once its shape is settled, it is built again as a proper model.
+
+1. **Sketch**: one script, `sketches/NAME.py`, quick and self-contained. `make sketch SKETCH=NAME`
+   runs it; it writes a picture and a 3MF for a test print to `build/sketches/`. Sketches are
+   disposable: checked in as a record, but nothing imports, builds or tests them, and nobody
+   keeps an old one working when `ulzy3d` changes.
+2. **Model**: a module in `src/ulzy3d/` with the methods of `Piece` (`piece.py`), its mechanism
+   a `Joint`, entered in the catalogue. The tests hold it to the print limits and the joint's
+   contract; `plate` and `export` write it to `build/`. It never imports the sketch.
+
+All output goes to `build/`, which git ignores.
+
 ## Layout
 
 ```
 assets/                 reference images of the ornaments
+sketches/               disposable first drafts, one script each; not tested
 src/ulzy3d/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
@@ -37,7 +57,8 @@ src/ulzy3d/
     hinge.py              RevoluteHinge
     snap.py               CantileverSnap, RampBarb, DiamondDetent
     tbar.py               TBarJoint
-    screw.py              ScrewSlideJoint (manifold3d; the others use build123d)
+    screw.py              ScrewSlideJoint (manifold3d, like roller.py; the others use build123d)
+    roller.py             RollerBearing
     solids.py             box() from coordinate bounds
   gridhinge.py          GridHinge: RevoluteHinge recessed into a link's ornament grid
   pattern/              cultural ornament engine (pure NumPy, no CAD):
@@ -56,6 +77,7 @@ src/ulzy3d/
   fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
                         with bevelled edges and reliefs trimmed at the seams
   soyombo.py            the Soyombo: silhouette, flames, sun band, moon frieze; FIDGETS catalogue
+  soyombo_flat.py       the flat Soyombo spinner: flame and moon round a RollerBearing, the sun
   cli.py                `ulzy3d` command (list / plate / export)
 tests/
   test_grid.py          grids and sections, no CAD
@@ -71,6 +93,7 @@ tests/
   test_slicecheck.py    the G-code checker on hand-written G-code, no slicer
   test_slicer.py        the sliced plates; only with `pytest --slicer`
   test_fidget.py        a plain fidget with its own joint: grooves and reliefs follow its seams
+  test_soyombo_flat.py  flat Soyombo: balance, emblem proportions, webs
   test_soyombo.py       Soyombo profile, wedge joints and slide, relief and flame details, 3MF
 ```
 
@@ -110,8 +133,8 @@ bridges, hinge pins and holes are judged as such. Any other is judged by its mes
 slope more than 45 deg from vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
-`DiamondDetent`), `TBarJoint`, and `ScrewSlideJoint`. Each carries closed-form clearance /
-wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any piece in
+`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint` and `RollerBearing`. Each carries closed-form
+clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any piece in
 `BRACELETS` or `FIDGETS` (or any custom assembly passed to `verify_all(piece)`) exposing
 bound joints from `.joints()` gets full mechanical simulation tests automatically.
 

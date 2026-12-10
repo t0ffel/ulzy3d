@@ -15,6 +15,7 @@ Primitives:
   CantileverSnap  -- in-plane flexing fork prongs with beam-strain & squeeze-sweep contract
   TBarJoint       -- rigid T-bar toggle + lip-roofed pocket with drop-in & capture contract
   ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
+  RollerBearing   -- flat cageless roller bearing (manifold3d) with spin & axial capture sweep
 
 One module per mechanism, each using one CAD kernel (build123d unless noted above).
 `beam` and `base` use none. The limits are the whole package's (ulzy3d.limits).
@@ -26,6 +27,7 @@ from ..limits import DEFAULT_LIMITS, PrintLimits
 from .base import BoundJoint, Joint, verify_all
 from .beam import cantilever_strain, max_cantilever_deflection
 from .hinge import RevoluteHinge
+from .roller import RollerBearing
 from .screw import ScrewSlideJoint
 from .snap import CantileverSnap, DiamondDetent, RampBarb, squeezes
 from .solids import box
@@ -40,6 +42,7 @@ __all__ = [
     "PrintLimits",
     "RampBarb",
     "RevoluteHinge",
+    "RollerBearing",
     "ScrewSlideJoint",
     "TBarJoint",
     "box",
