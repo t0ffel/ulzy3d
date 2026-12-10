@@ -7,7 +7,7 @@ are herringbone, which locks everything together. Hold the hub, turn the rest.
 The moon is a piece of a cog wheel, the flame is cut with straight edges, both with
 hex holes in raised collars. A cord through the flame's hangs it.
 
-    make sketch FIG=soyombo_gear      # build/soyombo_gear/sketch.3mf + .png
+    make sketch FIG=soyombo_gear      # build/soyombo_gear/soyombo_gear.3mf + .png
 """
 from pathlib import Path
 
@@ -284,7 +284,7 @@ def main():
     print("hub play: sideways", play(hub, ring, planet, (1, 0, 0)), "up", play(hub, ring, planet, (0, 0, 1)),
           "down", play(hub, ring, planet, (0, 0, -1)), "mm (None: falls out)")
 
-    plate.export_3mf({"soyombo_gear": [plate.from_manifold(p) for p in ms]}, out / "sketch.3mf")
+    plate.export_3mf({"soyombo_gear": [plate.from_manifold(p) for p in ms]}, out / "soyombo_gear.3mf")
 
     # picture: front, turned, gears cut open
     fire, silver, brass, steel = (214, 84, 38), (150, 160, 174), (214, 162, 62), (92, 100, 112)
@@ -303,7 +303,7 @@ def main():
     for i, (label, im) in enumerate(views):
         sheet.paste(im, (900 * i, 60))
         draw.text((900 * i + 450, 34), label, (60, 50, 40), anchor="mm", font_size=30)
-    sheet.save(out / "sketch.png")
+    sheet.save(out / "soyombo_gear.png")
 
 
 if __name__ == "__main__":
