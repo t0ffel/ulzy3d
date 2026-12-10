@@ -15,8 +15,8 @@ Should the pin ever slip, the closed ring still holds both domes.
 The cap's rim is the sun's rays, long and short, which also give the fingers a grip. A meander
 band (ornament #1) runs right round the ball at its widest, in sunk relief: the ground is cut away
 and the pattern stands level with the ball, so that it still turns. The domes meet across the band,
-in the middle of two of its bars; the six-sided pin lines them up. Lines run up the flame's
-tongues, a ridge along the moon. The middle line ends in a hole to hang it by.
+in the middle of two of its bars; the six-sided pin lines them up. Flame and moon both rise from
+their edges to a ridge. A hole in the flame's middle tongue is to hang it by.
 
     make sketch FIG=soyombo_ball      # build/soyombo_ball/sketch.3mf + .png
 
@@ -26,15 +26,14 @@ print each in its own colour.
 from pathlib import Path
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold, OpType
+from manifold3d import CrossSection, Error, JoinType, Manifold, Mesh, OpType
 from PIL import Image, ImageDraw
+from scipy.spatial import Voronoi
 
 from ulzy3d import plate
 from ulzy3d.fidget import spline
 from ulzy3d.ornaments import ORNAMENT1
-from ulzy3d.pattern import Stroke, g1_spline
 from ulzy3d.printcheck import floating, mesh_overhangs, problems
-from ulzy3d.relief import stroke_section
 
 SEG = 160
 BALL_R = 15.0           # mm, the sun
@@ -42,8 +41,7 @@ GAP = 0.2               # mm, ball to ring
 RING_H = 9.0            # mm, the short cylinder round it
 WALL = 4.0              # mm, ring where it is thinnest, round the ball's equator
 OUT_R = BALL_R + GAP + WALL
-FLAT = 6.0              # mm, flame
-BEVEL = 0.6
+TIP_R = 0.6             # mm, points of flame and moon rounded for the fingers
 
 # Bayonet. Lugs on the cap's collar go down slots in the body's rim, then turn under its ledge.
 # Lug and ledge meet on 45 deg cones: both print without supports.
@@ -79,7 +77,7 @@ PLAY = 0.06             # mm, pin to hole: printed holes come out small, so a pu
 # a clear gap under the sun, horns ending level with the sun's centre.
 MOON_OUT = (-OUT_R / 3, OUT_R * 4 / 3)      # centre y, radius
 MOON_IN = (OUT_R / 6, OUT_R * 4 / 3)
-MOON_EDGE, MOON_SLOPE = 3.8, 0.75   # mm, height of its edges; rise per mm in, up to the ridge
+EDGE, SLOPE = 3.8, 0.75     # mm, height of moon's and flame's edges; rise per mm in, up to the ridge
 
 # Flame as in the state emblem: a round bulb, drop-shaped notches, wavy tongues, the middle one
 # an S. Units: bulb radius 62, bulb centre at the origin.
@@ -91,14 +89,11 @@ NOTCH_R = [(-2, 135), (-1, 119), (12, 97), (24, 53), (14, 20), (14, 8), (25, -1)
            (35, 19), (28, 38), (37, 58), (39, 74)]
 FLAME_SCALE = OUT_R / 112   # mm per unit
 FLAME_GAP = OUT_R / 6   # mm, bulb to ring: as the moon, clear of the rays
-# Lines cut into the flame, each up the middle of a tongue, wide at the foot
 HANG = (3.5, 60)        # hole for a cord, as high as the tongue is wide enough for good walls
 HANG_R, HANG_BEVEL = 1.5, 0.4       # mm; both its edges bevelled, to spare the cord
-LINE_MID = [(0, -40), (-4, -12), (0, 18), (2.5, 42), HANG]
-LINE_SIDE = [(-17, -44), (-38, -27), (-49, -2), (-47, 18), (-39, 35), (-40, 46)]
-MID_W, SIDE_W, LINE_CUT = (1.5, 0.9), (1.4, 0.5), 0.8       # mm
+FLAME_STEP = 0.2        # mm, between points on the flame's outline
 
-WEB_H = 3.0             # mm, webs across the gaps: half the height, from the bed
+WEB_H = 3.0             # mm, webs across the gaps: from the bed, lower than the edges they join
 WEB_MOON, WEB_FLAME = 8.0, 4.0      # mm, half widths
 
 
@@ -221,6 +216,12 @@ def disc(y, r):
     return CrossSection.circle(r, SEG).translate((0, y))
 
 
+def rounded(section):
+    """Sharp points rounded for the fingers."""
+    core = section.offset(-TIP_R, JoinType.Round, 2, 48)
+    return core.offset(TIP_R, JoinType.Round, 2, 48).simplify(0.005)
+
+
 def flame_section():
     """Splines between the sharp points, the bulb an arc."""
     def mirrored(pts):
@@ -228,25 +229,72 @@ def flame_section():
     t = np.radians(np.linspace(0, -180, 49))
     runs = [spline(q, 16)[:-1] for q in (SIDE_OUT, NOTCH, NOTCH_R, mirrored(SIDE_OUT))]
     p = np.vstack([*runs, np.c_[np.cos(t), np.sin(t)][:-1] * BULB])[::-1]
-    return CrossSection([p * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)])
+    return rounded(CrossSection([p * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)]))
 
 
-def flame_lines():
-    """The lines up the tongues, as a solid to cut away."""
-    at = np.array([0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE])
-    side = np.array(LINE_SIDE)
-    lines = [stroke_section(Stroke(g1_spline(np.array(q) * FLAME_SCALE + at), w))
-             for q, w in ((LINE_MID, MID_W), (side, SIDE_W), (side * (-1, 1), SIDE_W))]
-    return CrossSection.batch_boolean(lines, OpType.Add).extrude(9).translate((0, 0, FLAT - LINE_CUT))
+def flame_outline():
+    """Points evenly along the flame's edge, counterclockwise."""
+    p, = flame_section().to_polygons()
+    p = np.vstack([p, p[:1]])
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    at = np.linspace(0, s[-1], int(s[-1] / FLAME_STEP), endpoint=False)
+    return np.c_[np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])]
+
+
+def ridged_flame():
+    """The flame, its faces rising from the edge at the moon's slope until they meet.
+
+    They meet where two parts of the edge are equally near: on the Voronoi diagram of points along
+    the edge. Each point's cell, cut into triangles from that point, is its piece of the face."""
+    edge = flame_outline()
+    n, vor = len(edge), Voronoi(edge)
+    v = vor.vertices
+    after = np.roll(edge, -1, 0)
+    up = (edge[:, 1] > v[:, 1:]) != (after[:, 1] > v[:, 1:])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cross = edge[:, 0] + ((v[:, 1:] - edge[:, 1]) * (after - edge)[:, 0] / (after - edge)[:, 1])
+    inside = (up & (v[:, :1] < cross)).sum(1) % 2 == 1
+    tris = []
+    for (p, q), (a, b) in zip(vor.ridge_points, vor.ridge_vertices):
+        if (p - q) % n in (1, n - 1):       # neighbours: the line between them comes in from outside
+            p, q = (p, q) if (q - p) % n == 1 else (q, p)
+            tris.append((p, q, n + (a if a >= 0 and inside[a] else b)))
+        elif a >= 0 and b >= 0 and inside[a] and inside[b]:
+            (px, py), (ax, ay) = edge[q] - edge[p], v[b] - v[a]
+            a, b = (a, b) if px * ay - py * ax > 0 else (b, a)
+            tris += [(p, n + a, n + b), (q, n + b, n + a)]
+    plan = np.vstack([edge, v])
+    used, tris = np.unique(np.array(tris), return_inverse=True)
+    tris, plan = tris.reshape(-1, 3), plan[used]     # the edge's points are all used, so still first
+    m, i = len(plan), np.arange(n)
+    j = (i + 1) % n
+    top = np.c_[plan, EDGE + SLOPE * to_edge(plan, edge)]
+    faces = np.vstack([tris, tris[:, ::-1] + m, np.c_[i, i + m, j + m], np.c_[i, j + m, j]])
+    solid = Manifold(Mesh(np.vstack([top, np.c_[plan, np.zeros(m)]]).astype(np.float32),
+                          faces.astype(np.uint32)))
+    assert solid.status() == Error.NoError, solid.status()
+    return solid
+
+
+def to_edge(p, edge):
+    """Distance of each point p from the closed line through edge."""
+    d = np.roll(edge, -1, 0) - edge
+    w = p[:, None] - edge
+    t = np.clip((w * d).sum(2) / (d * d).sum(1), 0, 1)
+    return np.linalg.norm(w - t[..., None] * d, axis=2).min(1)
 
 
 def hang_hole():
-    x, y = np.array(HANG) * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)
-    r, c = HANG_R, HANG_BEVEL
-    flare = Manifold.cylinder(c + 1, r, r + c + 1, 48)
-    return (Manifold.cylinder(FLAT + 2, r, r, 48).translate((0, 0, -1))
-            + flare.translate((0, 0, FLAT - c))
-            + flare.mirror((0, 0, 1)).translate((0, 0, c))).translate((x, y, 0))
+    """Its front bevel follows the faces, as deep on the ridge as beside it."""
+    at = np.array(HANG) * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)
+    r, c, over, edge = HANG_R, HANG_BEVEL, 0.2, flame_outline()
+
+    def on_faces(q):
+        return np.c_[q[:, :2], q[:, 2] + EDGE + SLOPE * to_edge(q[:, :2], edge)]
+    front = Manifold.cylinder(c + over, r, r + c + over, 48).translate((*at, -c))
+    back = Manifold.cylinder(c + 1, r + c + 1, r, 48).translate((*at, -1))
+    return (Manifold.cylinder(2 * RING_H, r, r, 48).translate((*at, -1)) + back
+            + front.refine_to_length(0.2).warp_batch(on_faces))
 
 
 def webs():
@@ -260,21 +308,13 @@ def webs():
 def ridged_moon():
     """The crescent, its faces rising evenly from both edges to a ridge: two cones."""
     (yo, ro), (yi, ri) = MOON_OUT, MOON_IN
-    plan = (disc(yo, ro) - disc(yi, ri)).offset(-BEVEL, JoinType.Round, 2, 48)
-    plan = plan.offset(BEVEL, JoinType.Round, 2, 48).simplify(0.005)
+    plan = rounded(disc(yo, ro) - disc(yi, ri))
     far = 2 * ro
-    outer = revolve([(0, 0), (ro + 1, 0), (ro + 1, MOON_EDGE - MOON_SLOPE),
-                     (0, MOON_EDGE + MOON_SLOPE * ro)]).translate((0, yo, 0))
-    inner = revolve([(0, MOON_EDGE - MOON_SLOPE * ri), (far, MOON_EDGE + MOON_SLOPE * (far - ri)),
+    outer = revolve([(0, 0), (ro + 1, 0), (ro + 1, EDGE - SLOPE),
+                     (0, EDGE + SLOPE * ro)]).translate((0, yo, 0))
+    inner = revolve([(0, EDGE - SLOPE * ri), (far, EDGE + SLOPE * (far - ri)),
                      (far, 99), (0, 99)]).translate((0, yi, 0))
     return (plan.extrude(50) ^ outer) - inner
-
-
-def slab(section):
-    """Extruded, top edge bevelled, sharp points rounded for the fingers."""
-    core = section.offset(-BEVEL, JoinType.Round, 2, 48).simplify(0.02)
-    cone = Manifold.cylinder(BEVEL, BEVEL, 0.02, 24)
-    return core.extrude(FLAT - BEVEL).minkowski_sum(cone)
 
 
 def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 11, 4)):
@@ -326,7 +366,7 @@ def main():
     out = Path(__file__).parents[2] / "build" / "soyombo_ball"
     out.mkdir(parents=True, exist_ok=True)
     (smooth, bumps), cap, web = hoop_and_bumps(), ring_cap(), webs()
-    flame, moon = slab(flame_section()) - flame_lines() - hang_hole(), ridged_moon()
+    flame, moon = ridged_flame() - hang_hole(), ridged_moon()
     hoop = smooth + bumps
     body, half, peg = hoop + flame + moon + web, dome(), pin()
     cap_down = cap.rotate((180, 0, 0)).translate((0, 0, RING_H))    # prints on its front
