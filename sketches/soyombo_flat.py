@@ -4,6 +4,9 @@ A print-in-place roller bearing lies flat on the bed. The hole through it is the
 rollers round it are the rays. Flame and moon are one body with the outer race and spin
 round the sun; the inner race is what you hold.
 
+Moon after the flag of Buryatia, flame after the Mongolian state emblem. There the three
+float apart: here low webs, sunk below the front, hold flame and moon across the gaps.
+
     uv run python sketches/soyombo_flat.py      # soyombo_flat.3mf + .png beside this file
 """
 from pathlib import Path
@@ -19,19 +22,35 @@ from ulzy3d.printcheck import floating, mesh_overhangs, problems
 SEG = 160
 H = 8.0                 # mm, bearing height
 FLAT = 6.0              # mm, flame and moon: 2 mm lower than the bearing
-SUN_R = 10.5            # mm, the hole: a fingertip fits
-OUT_R = 23.5            # mm, outer race outside
-N, GAP = 14, 0.3        # rollers, clearance roller to race
-R_END, R_MID = 2.2, 3.6     # mm, roller radius at its ends / its middle (the fat middle sits
-END, FLANK = 1.0, 1.5       #   in both races' grooves and locks all together); heights
+WALL = 2.25             # mm, thinnest wall of either race
+N, GAP = 18, 0.3        # rollers, clearance roller to race
+R_END, R_MID = 1.8, 2.9     # mm, roller radius at its ends / its middle (the fat middle sits
+END, FLANK = 1.0, 1.2       #   in both races' grooves and locks all together); heights
 BETWEEN = 0.4           # mm, between neighbouring rollers
 PITCH = (2 * R_MID + BETWEEN) / (2 * np.sin(np.pi / N))
+SUN_R = PITCH - R_MID - GAP - WALL      # mm, the hole: a thumb fits
+OUT_R = PITCH + R_MID + GAP + WALL      # mm, outer race outside
 FOOT = 0.3              # mm, first layers drawn back: elephant's foot must not weld the gaps
-BEVEL = 1.0
+BEVEL = 0.6
 
-MOON_OUT = (-5.0, 31.0)     # centre y, radius
-MOON_IN = (4.2, 27.5)       # overlaps the race a little at the bottom, opens to the horns
-FLAME_SCALE = 0.965     # balances the moon about the sun
+# Moon as on the flag of Buryatia, in outer race radii: two equal circles half a radius apart,
+# a clear gap under the sun, horns ending level with the sun's centre.
+MOON_OUT = (-OUT_R / 3, OUT_R * 4 / 3)      # centre y, radius
+MOON_IN = (OUT_R / 6, OUT_R * 4 / 3)
+
+# Flame as in the state emblem: a round bulb, drop-shaped notches, wavy tongues, the middle one
+# an S. Units: bulb radius 62, bulb centre at the origin.
+BULB = 62.0
+SIDE_OUT = [(-62, 0), (-59, 18), (-47, 37), (-49, 54), (-39, 74)]   # bulb -> side tip
+NOTCH = [(-39, 74), (-37, 58), (-28, 38), (-35, 19), (-36, 8), (-25, -1), (-14, 8), (-14, 20),
+         (-21, 45), (-10, 84), (-12, 113), (-2, 135)]                # side tip -> middle tip
+NOTCH_R = [(-2, 135), (-1, 119), (12, 97), (24, 53), (14, 20), (14, 8), (25, -1), (36, 8),
+           (35, 19), (28, 38), (37, 58), (39, 74)]
+FLAME_SCALE = 0.2035    # mm per unit: balances the moon about the sun
+FLAME_GAP = 1.5         # mm, bulb to outer race
+
+WEB_H = 3.0             # mm, webs across the gaps: half the height, from the bed
+WEB_MOON, WEB_FLAME = 10.0, 5.0     # mm, half widths
 
 
 def roller_profile(grow=0.0):
@@ -59,20 +78,26 @@ def disc(y, r):
     return CrossSection.circle(r, SEG).translate((0, y))
 
 
-def flame_section(s=FLAME_SCALE):
-    """Three tongues, mirror-symmetric: splines between the sharp points."""
-    right = np.vstack([
-        spline([(8.5, 19.5), (12.6, 25.0), (14.2, 31.0), (13.0, 37.0), (14.0, 43.0)], 16)[:-1],
-        spline([(14.0, 43.0), (9.6, 39.5), (7.2, 34.5)], 16)[:-1],
-        spline([(7.2, 34.5), (7.6, 39.0), (6.2, 44.5), (2.6, 50.5), (0.0, 59.0)], 16)])
-    left = right[::-1][1:] * (-1, 1)
-    p = np.vstack([right, left])
-    p = (p - (0, OUT_R)) * s + (0, OUT_R)
-    return CrossSection([p]) - disc(0, OUT_R - 1)
+def flame_section():
+    """Splines between the sharp points, the bulb an arc."""
+    def mirrored(pts):
+        return [(-x, y) for x, y in pts[::-1]]
+    t = np.radians(np.linspace(0, -180, 49))
+    runs = [spline(q, 16)[:-1] for q in (SIDE_OUT, NOTCH, NOTCH_R, mirrored(SIDE_OUT))]
+    p = np.vstack([*runs, np.c_[np.cos(t), np.sin(t)][:-1] * BULB])[::-1]
+    return CrossSection([p * FLAME_SCALE + (0, OUT_R + FLAME_GAP + BULB * FLAME_SCALE)])
+
+
+def webs():
+    """Low bridges from the outer race to the moon and the flame."""
+    ring = disc(0, OUT_R - 0.5)
+    moon = CrossSection.square((2 * WEB_MOON, 40)).translate((-WEB_MOON, -40))
+    flame = CrossSection.square((2 * WEB_FLAME, OUT_R + FLAME_GAP + 4)).translate((-WEB_FLAME, 0))
+    return ((moon ^ disc(MOON_IN[0] - 1.5, MOON_IN[1])) + flame - ring).extrude(WEB_H)
 
 
 def moon_section():
-    return disc(*MOON_OUT) - disc(*MOON_IN) - disc(0, OUT_R - 1)
+    return disc(*MOON_OUT) - disc(*MOON_IN)
 
 
 def slab(section):
@@ -82,13 +107,13 @@ def slab(section):
     return core.extrude(FLAT - BEVEL).minkowski_sum(cone)
 
 
-def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 11, 0)):
+def render(parts, size=900, tilt=0.0, turn=0.0, scale=None, centre=(0, 13, 0)):
     """Orthographic z-buffer picture of [(manifold, rgb)]. tilt: deg back from straight down."""
     ss, a, b = 2, np.radians(turn), np.radians(tilt)
     n = size * ss
     rz = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
     rx = np.array([[1, 0, 0], [0, np.cos(b), np.sin(b)], [0, -np.sin(b), np.cos(b)]])
-    m, k = rx @ rz, (scale or size / 108) * ss
+    m, k = rx @ rz, (scale or size / 114) * ss
     light = np.array([-0.45, 0.5, 0.74]) / np.linalg.norm([-0.45, 0.5, 0.74])
     img, depth = np.full((n, n, 3), (246, 243, 236), float), np.full((n, n), -1e9)
     for man, rgb in parts:
@@ -121,9 +146,8 @@ def main():
     here = Path(__file__).parent
     inner, race, rollers = bearing()
     flame, moon = slab(flame_section()), slab(moon_section())
-    bore = Manifold.cylinder(H, OUT_R - 0.5, OUT_R - 0.5, SEG)
-    flame, moon = flame - bore, moon - bore
-    body = race + flame + moon
+    web = webs()
+    body = race + flame + moon + web
     parts = {"body": body, "inner race": inner,
              **{f"roller {k}": r for k, r in enumerate(rollers)}}
 
@@ -163,8 +187,8 @@ def main():
     # picture: front, tilted with the body spun on, bearing cut open
     fire, silver, gold, dark = (232, 92, 40), (176, 190, 208), (226, 170, 60), (120, 88, 52)
     rest = [(inner, gold)] + [(r, dark) for r in rollers]
-    front = [(flame, fire), (moon, silver), (race, gold), *rest]
-    spun = [(p.rotate((0, 0, -50)), c) for p, c in front[:3]] + rest
+    front = [(flame, fire), (moon, silver), (race, gold), (web, dark), *rest]
+    spun = [(p.rotate((0, 0, -50)), c) for p, c in front[:4]] + rest
     half = Manifold.cube((200, 100, 40)).translate((-100, 0, -10))
     cut = [(p ^ half, c) for p, c in front]
     cut = [(p, c) for p, c in cut if not p.is_empty()]
