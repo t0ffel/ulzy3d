@@ -6,12 +6,12 @@ import pytest
 from build123d import Box, Pos, Rot
 from manifold3d import Manifold
 
-from buryad import ScrewSlideJoint, TwistFidget, plate
-from buryad import soyombo as s
-from buryad.bracelets import BRACELETS
-from buryad.fidget import grooved_body
-from buryad.limits import DEFAULT_LIMITS
-from buryad.printcheck import check_piece, floating, mesh_overhangs, overhangs, problems
+from ulzy3d import ScrewSlideJoint, TwistFidget, plate
+from ulzy3d import soyombo as s
+from ulzy3d.bracelets import BRACELETS
+from ulzy3d.fidget import grooved_body
+from ulzy3d.limits import DEFAULT_LIMITS
+from ulzy3d.printcheck import check_piece, floating, mesh_overhangs, overhangs, problems
 from printing import LAYER
 
 B1 = BRACELETS["bracelet1"]

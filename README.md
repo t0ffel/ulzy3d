@@ -1,4 +1,4 @@
-# buryad
+# ulzy3d
 
 3D-printable jewelry and fidgets from Buryat ornaments, built with build123d and manifold3d.
 
@@ -11,23 +11,23 @@ make show       # all bracelets side by side in OCP CAD Viewer (make show-bracel
                 #   make show-soyombo: the fidget)
 make test       # the whole suite on 8 parallel workers
 make test-slicer    # slice the plates headless and check the G-code (see below)
-uv run buryad --help
+uv run ulzy3d --help
 ```
 
-`buryad list` shows every piece, bracelets and fidgets. `plate`, `export` and `show` take any
-of those names; with none they mean all bracelets. `buryad export NAME` writes an STL, plus a
+`ulzy3d list` shows every piece, bracelets and fidgets. `plate`, `export` and `show` take any
+of those names; with none they mean all bracelets. `ulzy3d export NAME` writes an STL, plus a
 STEP if the piece has exact CAD geometry: the bracelets do, the Soyombo fidget is mesh only.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each bracelet is one object, so its
 print-in-place hinges and clasp keep their clearances. Print flat, no supports.
-`buryad plate soyombo` writes the twist fidget: prints upright as exported, no supports.
+`ulzy3d plate soyombo` writes the twist fidget: prints upright as exported, no supports.
 An үүлэн хээ (cloud band) frieze runs round the moon's outer dish, raised 0.5 mm.
 
 ## Layout
 
 ```
 assets/                 reference images of the ornaments
-src/buryad/
+src/ulzy3d/
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
   limits.py             PrintLimits: every print and material limit, in one place
@@ -43,7 +43,7 @@ src/buryad/
   pattern/              cultural ornament engine (pure NumPy, no CAD):
     strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
-    motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, olzii, lotus_petal)
+    motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, Soyombo)
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   piece.py              Piece: the interface every product has, all the CLI relies on
@@ -57,7 +57,7 @@ src/buryad/
                         with bevelled edges and reliefs trimmed at the seams
   soyombo.py            the Soyombo: silhouette, flames, sun band, moon frieze; FIDGETS catalogue
   viewer.py             pieces in OCP CAD Viewer, side by side; meshes as viewer shapes
-  cli.py                `buryad` command (list / plate / export / show)
+  cli.py                `ulzy3d` command (list / plate / export / show)
 tests/
   test_grid.py          grids and sections, no CAD
   test_joints.py        automatic joint contract verification across catalogue + negative controls
@@ -85,8 +85,8 @@ of about 3. For a single file or a few tests, plain `uv run pytest tests/test_gr
 `pytest --slicer` slices the generated P2S 3MFs (stock 0.20 mm profile, PLA Basic) and checks
 that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.
 It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows install from WSL).
-`BURYAD_SLICER=/path/to/executable` picks one; if its Bambu Lab profiles are not beside it, add
-`BURYAD_SLICER_PROFILES=/path/to/resources/profiles/BBL`. An AppImage must be extracted first
+`ULZY3D_SLICER=/path/to/executable` picks one; if its Bambu Lab profiles are not beside it, add
+`ULZY3D_SLICER_PROFILES=/path/to/resources/profiles/BBL`. An AppImage must be extracted first
 (`--appimage-extract`; then use `squashfs-root/AppRun`).
 
 New bracelet: add its grid to `ornaments.py` and an entry to `BRACELETS`;

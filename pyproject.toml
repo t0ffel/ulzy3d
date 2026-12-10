@@ -1,5 +1,5 @@
 [project]
-name = "buryad"
+name = "ulzy3d"
 version = "0.1.0"
 description = "3D-printable jewelry from Buryat ornaments"
 requires-python = ">=3.11,<3.15"
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.scripts]
-buryad = "buryad.cli:main"
+ulzy3d = "ulzy3d.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]

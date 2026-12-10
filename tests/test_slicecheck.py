@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from manifold3d import Manifold
 
-from buryad import plate
-from buryad.slicecheck import Body, check, load_bodies, parse_gcode, seg_dist
+from ulzy3d import plate
+from ulzy3d.slicecheck import Body, check, load_bodies, parse_gcode, seg_dist
 
 W, H = 0.4, 0.2     # mm, bead width, layer height
 

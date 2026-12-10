@@ -9,8 +9,8 @@ from .motifs import (
     from_grid,
     lotus_petal,
     lotus_petal_path,
-    olzii,
-    olzii_path,
+    ulzy,
+    ulzy_path,
     uulen_khee,
     uulen_khee_paths,
 )
@@ -92,8 +92,8 @@ __all__ = [
     "from_grid",
     "lotus_petal",
     "lotus_petal_path",
-    "olzii",
-    "olzii_path",
+    "ulzy",
+    "ulzy_path",
     "uulen_khee",
     "uulen_khee_paths",
     # conformal UV & 3D SDF surface mapping

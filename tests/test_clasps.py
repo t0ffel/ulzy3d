@@ -7,10 +7,10 @@ simulation of closing and opening it.
 import pytest
 from build123d import Pos, Rot
 
-from buryad.bracelets import BRACELETS
-from buryad.chain import Chain
-from buryad.clasps import BoxClasp, Frame, LatchClasp, ToggleClasp
-from buryad.joints import CantileverSnap, RevoluteHinge, cantilever_strain as prong_strain, squeezes
+from ulzy3d.bracelets import BRACELETS
+from ulzy3d.chain import Chain
+from ulzy3d.clasps import BoxClasp, Frame, LatchClasp, ToggleClasp
+from ulzy3d.joints import CantileverSnap, RevoluteHinge, cantilever_strain as prong_strain, squeezes
 from printing import LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, MIN_Z_WALL, PLA_MAX_STRAIN
 
 SQUEEZE_STEP = 0.1     # mm, resolution of prong deflection search

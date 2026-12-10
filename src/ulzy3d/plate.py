@@ -162,7 +162,7 @@ def write_stl(model, path):
     out["corners"] = corners
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"buryad".ljust(80) + len(out).to_bytes(4, "little") + out.tobytes())
+    path.write_bytes(b"ulzy3d".ljust(80) + len(out).to_bytes(4, "little") + out.tobytes())
 
 
 # ------------------------------------------------------------------ 3MF
@@ -191,7 +191,7 @@ def _object(oid, name, model):
             f'<vertices>\n{vx}\n</vertices><triangles>\n{tx}\n</triangles></mesh></object>')
 
 
-def write_3mf(models, path, title="buryad"):
+def write_3mf(models, path, title="ulzy3d"):
     """Write {name: model} as one 3MF object per name, at the coordinates given."""
     objs = "".join(_object(i, n, m) for i, (n, m) in enumerate(models.items(), 1))
     items = "".join(f'<item objectid="{i}"/>' for i in range(1, len(models) + 1))

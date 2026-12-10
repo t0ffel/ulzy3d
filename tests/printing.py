@@ -1,5 +1,5 @@
-"""Print limits the models are checked against (single source of truth in buryad.limits)."""
-from buryad.limits import DEFAULT_LIMITS
+"""Print limits the models are checked against (single source of truth in ulzy3d.limits)."""
+from ulzy3d.limits import DEFAULT_LIMITS
 
 LAYER = DEFAULT_LIMITS.layer
 MIN_XY_WALL = DEFAULT_LIMITS.min_xy_wall

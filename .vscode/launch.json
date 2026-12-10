@@ -8,7 +8,7 @@
             "name": "Show all bracelets (OCP viewer)",
             "type": "debugpy",
             "request": "launch",
-            "module": "buryad",
+            "module": "ulzy3d",
             "args": ["show"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"
@@ -17,7 +17,7 @@
             "name": "Show one bracelet (OCP viewer)",
             "type": "debugpy",
             "request": "launch",
-            "module": "buryad",
+            "module": "ulzy3d",
             "args": ["show", "${input:bracelet}"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal"

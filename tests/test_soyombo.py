@@ -1,12 +1,12 @@
 import re, zipfile
-from buryad.cli import main
-from buryad.plate import BED_X, BED_Y
+from ulzy3d.cli import main
+from ulzy3d.plate import BED_X, BED_Y
 import numpy as np
 import pytest
 from manifold3d import JoinType, Manifold, OpType
-from buryad import soyombo as s
-from buryad.fidget import TwistFidget, bevel_depths, grooved_body, seam_borders, trim_relief
-from buryad.viewer import to_face
+from ulzy3d import soyombo as s
+from ulzy3d.fidget import TwistFidget, bevel_depths, grooved_body, seam_borders, trim_relief
+from ulzy3d.viewer import to_face
 from printing import LAYER, MAX_SLOPE_DEG, MIN_BED_CONTACT, MIN_XY_WALL
 from manifold3d import CrossSection
 
