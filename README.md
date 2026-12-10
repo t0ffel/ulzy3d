@@ -112,6 +112,10 @@ A full run on 6 workers takes about 11 GB of memory. Do not run two at once on a
 in other worktrees either: the kernel kills workers (`node down: Not properly terminated`).
 Wait for the other run to end. `JOBS=4` uses fewer workers.
 
+GitHub Actions (`.github/workflows/ci.yml`) runs `make test-all` on every pushed branch, then builds
+every figure; the 3MF, STL and STEP files are the run's `figures` artifact, kept for 14 days. It does
+not run the slicer.
+
 `make test-slicer [FIG=...]` slices each figure's P2S 3MF (stock 0.20 mm profile, PLA Basic) and checks
 that no bead joins two print-in-place bodies, no stem or wall drops out and there is no support.
 It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows install from WSL).

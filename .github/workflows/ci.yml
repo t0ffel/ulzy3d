@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]    # branches are merged locally, so test them before they reach main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  UV_LOCKED: "1"        # fail if uv.lock is stale
+  UV_PYTHON: "3.13"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: System libraries for build123d
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libx11-6
+      - name: Test the engine and every figure
+        run: make test-all JOBS=4
+      - name: Build every figure
+        run: |
+          for m in figures/*/model.py; do
+            make figure export FIG="$(basename "$(dirname "$m")")"
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: figures
+          path: build/
+          if-no-files-found: error
+          retention-days: 14
