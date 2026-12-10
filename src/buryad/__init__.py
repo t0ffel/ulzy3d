@@ -1,6 +1,7 @@
 """3D-printable jewelry and fidgets from Buryat ornaments."""
 from .bracelets import BRACELETS
 from .chain import Chain
+from .fidget import TwistFidget
 from .joints import (
      DEFAULT_LIMITS,
     BoundJoint,
@@ -17,7 +18,7 @@ from .joints import (
     verify_all,
 )
 from .piece import Piece
-from .soyombo import FIDGETS, SOYOMBO, TwistFidget
+from .soyombo import FIDGETS, SOYOMBO
 
 
 def catalogue() -> dict[str, Piece]:
