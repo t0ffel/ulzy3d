@@ -156,13 +156,18 @@ class RollerBearing(Joint):
 
     def _lean(self, inner: Manifold, outer: Manifold, roller: Manifold) -> int:
         """How far (whole deg) the races let the roller, at angle 0, lean over along the ring.
-        Its neighbours do not count: they can bunch up elsewhere and leave it room to fall."""
+        Its neighbours do not count: they can bunch up elsewhere and leave it room to fall.
+        Leaning, its middle may move as well, in towards the axis or out and up or down: about
+        any point it leans as about its middle and moved. (Along the ring the races are the same
+        everywhere.)"""
         races = inner + outer
         centred = roller.translate((-self.pitch_r, 0, -self.height / 2))
+        reach = 2 * (self.gap + self.lip)
+        moves = [(x, 0, z) for x in np.linspace(-2 * self.gap, 2 * self.gap, 17)
+                 for z in np.linspace(-reach, reach, 9)]
         for deg in range(1, 91):
             leaning = centred.rotate((deg, 0, 0)).translate((self.pitch_r, 0, self.height / 2))
-            if not any((leaning.translate((x, 0, 0)) ^ races).volume() < HIT
-                       for x in np.linspace(-2 * self.gap, 2 * self.gap, 17)):
+            if not any((leaning.translate(m) ^ races).volume() < HIT for m in moves):
                 return deg - 1
         return 90
 
