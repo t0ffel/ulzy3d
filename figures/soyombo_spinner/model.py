@@ -20,7 +20,10 @@ from ulzy3d.joints import RollerBearing
 from ulzy3d.pattern import PathBuilder, Stroke
 from ulzy3d.relief import disc_chain, stroke_section
 
-BEARING = RollerBearing()
+# The rollers can bunch up, and whatever room lies between them adds up into one hole: 0.4 mm
+# between each left 7.0 mm, wider than a roller. At the least print-in-place gap it is 3.6 mm.
+# Rollers 0.1 mm fatter and races 0.1 mm thinner keep every circle where it was.
+BEARING = RollerBearing(between=0.2, r_mid=1.9, r_end=3.0, wall=2.15)
 R = BEARING.outer_r     # mm, the emblem's sun disc: all proportions follow from it
 FLAT = 6.0              # mm, thickness of flame and moon: lower than the bearing
 BEVEL = 0.6             # mm, along their front edges; also the radius of their points
