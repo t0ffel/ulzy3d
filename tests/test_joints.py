@@ -473,6 +473,27 @@ def test_roller_bearing_invariants_catch_bad_parameters():
         assert any(message in e for e in replace(base, **change).check_invariants()), message
 
 
+def test_roller_bearing_invariants_catch_bad_flat_steps():
+    rail = RollerBearing(flank=0.0, lip=0.4)
+    assert not rail.check_invariants()
+    for change, message in [(dict(lip=0.2), "two layers"),
+                            (dict(r_mid=1.2), "max_cantilever"),
+                            (dict(gap=0.15), "min_gap"),
+                            (dict(lip=2.5), "no waist")]:
+        assert any(message in e for e in replace(rail, **change).check_invariants()), message
+
+
+@pytest.mark.slow
+def test_roller_bearing_on_flat_rails_leans_less():
+    """8s on flat rails hold a roller upright where hourglasses on slopes let it lean."""
+    slopes = RollerBearing()
+    rail = replace(slopes, flank=0.0, lip=0.4)
+    inner, outer, rollers = rail.build()
+    assert not rail.check_mechanics(inner, outer, rollers)
+    assert rail._lean(inner, outer, rollers[0]) <= slopes._lean(*slopes.build()[:2],
+                                                                 slopes.build()[2][0]) - 8
+
+
 @pytest.mark.slow
 def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
     base = RollerBearing()

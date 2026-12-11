@@ -97,8 +97,16 @@ def test_flags_flat_underside_of_a_mesh_but_not_the_bed():
     post = block(0, 5, 0, 5, 0, 4)
     assert not mesh_overhangs(plate.from_manifold(post), LAYER)
     (o,) = mesh_overhangs(plate.from_manifold(post + block(4, 10, 0, 5, 3, 4)), LAYER)
-    assert o.span == pytest.approx(90) and o.z == pytest.approx(3)
+    assert o.kind == "cantilever" and o.span == pytest.approx(5) and o.z == pytest.approx(3)
     assert problems([o])
+
+
+def test_short_flat_shelf_of_a_mesh_prints():
+    """A ledge within max_cantilever of the wall below it, as the step of a roller."""
+    post = block(0, 5, 0, 5, 0, 4)
+    (o,) = mesh_overhangs(plate.from_manifold(post + block(4, 6, 0, 5, 3, 4)), LAYER)
+    assert o.kind == "cantilever" and o.span == pytest.approx(1.0)
+    assert not problems([o])
 
 
 def test_flags_island_that_starts_in_mid_air():

@@ -4,7 +4,7 @@ check_piece(piece) is the whole check, for any figure: the problems of each
 part as it stands on the bed, against PrintLimits. It puts together three finders:
 
   overhangs(shape)      -- B-rep shapes, for pieces that have an overhangs() method
-  mesh_overhangs(part)  -- meshes, for all other pieces: the worst slope, flat faces included
+  mesh_overhangs(part)  -- meshes, for all other pieces: the worst slope and widest shelf
   floating(part)        -- meshes, for every piece: layer islands that start in mid-air
 
 In a B-rep shape every face that looks down (outward normal below horizontal) and reaches above
@@ -19,7 +19,8 @@ the first layer is classified:
                 span = steepest angle from vertical in degrees
   other      -- anything else looking down (spline, sphere, ...): always suspect
 
-A mesh only has slopes (90 deg = flat) and, in its layers,
+A mesh has slopes and shelves: a flat underside is a cantilever reaching from the layer
+below, to STEP (a bridge it cannot tell from one). In its layers it also has
 
   floating   -- island with nothing of the layer below under it: always a problem;
                 span = its area in mm^2
@@ -32,6 +33,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from build123d import GeomType, Vector
+from manifold3d import JoinType
 
 from . import plate
 from .limits import DEFAULT_LIMITS, PrintLimits
@@ -176,20 +178,39 @@ def overhangs(piece, layer=DEFAULT_LIMITS.layer):
 # ------------------------------------------------------------------ meshes
 
 def mesh_overhangs(part, layer=DEFAULT_LIMITS.layer):
-    """The worst downward slope of a mesh above its first layer: one Overhang, or none.
-    Triangles do not tell a bridge from a shelf, so a flat underside is a slope of 90 deg."""
+    """The worst downward slope of a mesh above its first layer, and the widest shelf: flat
+    undersides, as a cantilever reaching out from the layer below. At most one of each."""
     v, t = part
     tri = v[t]                                                       # (m, 3 corners, xyz)
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     size = np.linalg.norm(n, axis=1)                                 # twice the area
     nz = n[:, 2] / np.maximum(size, 1e-12)
     seen = (size > 2 * SLIVER) & (tri[:, :, 2].max(1) > 1.5 * layer + 1e-6) & (nz < -1e-6)
-    if not seen.any():
-        return []
-    k = np.flatnonzero(seen)[nz[seen].argmin()]
-    x, y, _ = tri[k].mean(0)
-    return [Overhang("slope", float(tri[k, :, 2].min()), _from_vertical(nz[k]),
-                     xy=(float(x), float(y)))]
+    flat = seen & (nz < -FLAT_NZ)
+    found = []
+    if (seen & ~flat).any():
+        sloped = np.flatnonzero(seen & ~flat)
+        k = sloped[nz[sloped].argmin()]
+        x, y, _ = tri[k].mean(0)
+        found.append(Overhang("slope", float(tri[k, :, 2].min()), _from_vertical(nz[k]),
+                              xy=(float(x), float(y))))
+    if flat.any():
+        m = plate.to_manifold(part)
+        shelves = [_shelf(m, z, layer) for z in np.unique(np.round(tri[flat, 0, 2], 4))]
+        found.append(max(shelves, key=lambda o: o.span))
+    return found
+
+
+def _shelf(m, z, layer):
+    """The flat underside of mesh m at height z: a cantilever, its reach from the layer below."""
+    below, here = m.slice(z - layer / 2), m.slice(z + layer / 2)
+    out = here - below
+    x0, y0, x1, y1 = np.ravel(out.bounds()) if out.area() > SLIVER else (0.0,) * 4
+    at = (float(x0 + x1) / 2, float(y0 + y1) / 2)
+    for reach in np.arange(STEP, 20.0 + STEP / 2, STEP):
+        if (out - below.offset(reach, JoinType.Round)).area() < SLIVER:
+            return Overhang("cantilever", float(z), float(reach), xy=at)
+    return Overhang("cantilever", float(z), math.inf, xy=at)
 
 
 def floating(part, layer=DEFAULT_LIMITS.layer):
