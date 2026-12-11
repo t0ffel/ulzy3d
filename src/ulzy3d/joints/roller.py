@@ -22,6 +22,10 @@ class RollerBearing(Joint):
     upper end, its weight below. (Barrels in grooves stand on their lower slope instead, top-heavy:
     printed, they fell over along the ring.) The rollers nearly fill the ring: however they bunch
     up, there are some on every side.
+
+    With flank 0 the rollers are 8s: the waist a flat-sided groove riding on a flat rail, `lip`
+    above and below it. Sloped flanks slide past each other as a roller leans along the ring;
+    flat ones meet, and hold it within a few degrees. The steps overhang flat, so they are short.
     """
     height: float = 8.0
     n_rollers: int = 18
@@ -30,6 +34,8 @@ class RollerBearing(Joint):
     end: float = 1.6                # height of either straight end
     flank: float = 1.2              # height of the slope from end to waist
     gap: float = 0.3                # roller to race, radially
+    lip: float = 0.0                # roller to race, along the axis, where the waist begins: with
+                                    #   flank 0 the waist is a flat-sided groove on a flat rail
     between: float = 0.4            # roller to roller
     wall: float = 2.25              # thinnest wall of either race
     foot: float = 0.3               # the first layers' edges along the gaps are drawn back this
@@ -70,17 +76,19 @@ class RollerBearing(Joint):
 
     # ---------------------------------------------------------- geometry
 
-    def _side(self, gap: float, foot: float) -> list[tuple[float, float]]:
-        """(distance from the roller's axis, z), bed to top."""
-        h, mid = self.height, self.end + self.flank
+    def _side(self, gap: float, foot: float, lip: float = 0.0) -> list[tuple[float, float]]:
+        """(distance from the roller's axis, z), bed to top; lip moves the waist's steps
+        towards its middle."""
+        h, mid, e = self.height, self.end + self.flank, self.end
         return [(r + gap, z) for r, z in [
-            (self.r_end + foot, 0), (self.r_end, self.foot), (self.r_end, self.end),
-            (self.r_mid, mid), (self.r_mid, h - mid), (self.r_end, h - self.end), (self.r_end, h)]]
+            (self.r_end + foot, 0), (self.r_end, self.foot), (self.r_end, e + lip),
+            (self.r_mid, mid + lip), (self.r_mid, h - mid - lip), (self.r_end, h - e - lip),
+            (self.r_end, h)]]
 
     def build(self) -> tuple[Manifold, Manifold, list[Manifold]]:
         """(inner race, outer race, rollers), standing on z = 0 about the z axis."""
         p, h = self.pitch_r, self.height
-        side = self._side(self.gap, self.foot)
+        side = self._side(self.gap, self.foot, self.lip)
         inner = [(self.bore_r, 0), *[(p - d, z) for d, z in side], (self.bore_r, h)]
         outer = [(self.outer_r, h), *[(p + d, z) for d, z in side[::-1]], (self.outer_r, 0)]
         roller = Manifold.revolve(
@@ -95,18 +103,30 @@ class RollerBearing(Joint):
 
     def check_invariants(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
         errs = []
-        across = self.gap * np.cos(np.radians(self.flank_deg))
-        if across < limits.min_gap - 1e-6:
-            errs.append(f"gap {across:.2f} mm across the flanks < min_gap {limits.min_gap:.2f} mm")
+        if self.flank > 0:
+            across = self.gap * np.cos(np.radians(self.flank_deg))
+            if across < limits.min_gap - 1e-6:
+                errs.append(f"gap {across:.2f} mm across the flanks < min_gap "
+                            f"{limits.min_gap:.2f} mm")
+            if self.flank_deg > limits.max_slope_deg:
+                errs.append(f"flanks overhang {self.flank_deg:.0f} deg > "
+                            f"{limits.max_slope_deg:.0f} deg")
+        else:       # flat steps: the waist a groove on a rail, both overhanging flat
+            if self.gap < limits.min_gap - 1e-6:
+                errs.append(f"gap {self.gap:.2f} mm < min_gap {limits.min_gap:.2f} mm")
+            if self.lip < 2 * limits.layer - 1e-6:
+                errs.append(f"lip {self.lip:.2f} mm over the flat steps < two layers: they fuse")
+            step = self.r_end - self.r_mid
+            if step > limits.max_cantilever + 1e-6:
+                errs.append(f"flat steps overhang {step:.2f} mm > max_cantilever "
+                            f"{limits.max_cantilever:.2f} mm")
         if self.between < limits.min_gap - 1e-6:
             errs.append(f"rollers {self.between:.2f} mm apart < min_gap {limits.min_gap:.2f} mm")
         if self.wall < limits.min_xy_wall - 1e-6:
             errs.append(f"race wall {self.wall:.2f} mm < min_xy_wall {limits.min_xy_wall:.2f} mm")
         if self.bore_r <= 0:
             errs.append("no room for the inner race: more or fatter rollers needed")
-        if self.flank_deg > limits.max_slope_deg:
-            errs.append(f"flanks overhang {self.flank_deg:.0f} deg > {limits.max_slope_deg:.0f} deg")
-        if 2 * (self.end + self.flank) >= self.height:
+        if 2 * (self.end + self.flank + self.lip) >= self.height:
             errs.append("ends and flanks leave the rollers no waist")
         if 2 * (self.r_end - self.foot) < limits.min_bed_contact:
             errs.append("rollers' feet too small to stick to the bed")
