@@ -21,6 +21,7 @@ from ..limits import DEFAULT_LIMITS, PrintLimits
 
 OVERLAP = 1e-3      # mm^3, less is a touch, not a collision
 TOL = 0.01          # mm, tessellation allowed on a gap
+LOOK = 0.05         # mm, past the gap: min_gap looks no further, which keeps it quick
 
 
 def slide(m: Manifold, dz: float, rate: float) -> Manifold:
@@ -81,20 +82,27 @@ class ScrewLattice(Joint):
     def check_mechanics(self, inside: Manifold, outside: Manifold,
                         sections: Sequence[CrossSection] = (), steps: int = 12,
                         limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        """inside and outside as closed; sections: the 2D sections both are extruded from."""
+        """inside and outside as closed; sections: the 2D sections both are extruded from.
+        Slid along the screw by `steps` steps either way, they keep the whole gap."""
         errs = []
         both = (inside ^ outside).volume()
         if both > OVERLAP:
             errs.append(f"closed, the two overlap by {both:.3f} mm^3")
-        g = inside.min_gap(outside, self.gap + 1.0)
+        g = inside.min_gap(outside, self.gap + LOOK)
         if g < self.gap - TOL:
             errs.append(f"closed, gap {g:.3f} mm < {self.gap:.2f} mm")
         for dz in np.linspace(0, self.travel, steps + 1)[1:]:
             for way in (1, -1):
-                hit = (inside ^ slide(outside, way * dz, self.rate)).volume()
+                moved = slide(outside, way * dz, self.rate)
+                hit = (inside ^ moved).volume()
                 if hit > OVERLAP:
                     errs.append(f"slid {way * dz:+.1f} mm along the screw, they collide "
                                 f"({hit:.3f} mm^3)")
+                    continue
+                g = inside.min_gap(moved, self.gap + LOOK)     # all the way, never tighter
+                if g < self.gap - TOL:
+                    errs.append(f"slid {way * dz:+.1f} mm along the screw, gap {g:.3f} mm < "
+                                f"{self.gap:.2f} mm")
         apart = inside.min_gap(slide(outside, self.travel, self.rate), 1.0)
         if apart < 1.0:
             errs.append(f"slid {self.travel:.1f} mm, still {apart:.2f} mm from parting")

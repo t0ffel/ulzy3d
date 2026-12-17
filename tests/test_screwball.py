@@ -1,6 +1,7 @@
 """ScrewBall and its ScrewLattice: two parts of a ball, an ornament's strokes and its ground,
 that screw together; and the naslakh, the ornament the first of them shows."""
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -75,6 +76,18 @@ def test_toy_parts_are_one_piece_each_and_fill_the_ball():
 def test_toy_joint_holds():
     (j,) = TOY.joints()
     j.verify()
+
+
+@pytest.mark.slow
+def test_sliding_clearance_catches_a_screw_a_little_off():
+    """Turned 5% too fast as it slides, the ground closes in on the ink well before it hits it:
+    the gap is lost first."""
+    a = TOY.assembled()
+    off = replace(TOY.lattice, rate=1.05 * TOY.rate)
+    errs = off.check_mechanics(a["ink"], a["ground"], steps=12)
+    tight = [e for e in errs if "gap" in e and "slid" in e]
+    assert tight and tight[0].startswith(f"slid +{off.travel / 12:.1f} mm")
+    assert not TOY.lattice.check_mechanics(a["ink"], a["ground"], steps=12)
 
 
 def test_toy_slides_only_along_its_screw():

@@ -58,7 +58,7 @@ A whole ball overhangs more than 45 deg below its middle whichever way it stands
   the steepest helix, taken in the extrusion's own section so the twist cannot thin it.
 - **Joint** (`ulzy3d.joints.ScrewLattice`): invariants: clearance at least the print limit, helix
   no steeper than the overhang limit (the inside prints without supports). Mechanics: closed,
-  parts do not overlap and keep the clearance; slid along the screw they never collide and come
+  parts do not overlap and keep the clearance; slid along the screw they keep it all the way and come
   fully apart; every horizontal section's strips and gaps are at least one wall wide.
 - **Supports** (`Piece.supported_below`, optional): mm above the bed up to which the slicer's
   supports hold the part. `check_piece` leaves out overhangs and mid-air starts lower than that.
