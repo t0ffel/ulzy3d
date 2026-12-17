@@ -1,0 +1,50 @@
+"""The naslakh ball: what is special to it. Its screw, widths and printing are checked in
+checks/ through its joint and `supported_below`."""
+import math
+
+import pytest
+from manifold3d import CrossSection
+
+from figures.naslakh_ball_twist import model as f
+from ulzy3d.naslakh import naslakh
+
+P = f.PIECE
+R = P.radius
+
+
+def test_names_match_the_solids():
+    assert P.part_names() == list(P.solids()) == list(P.assembled()) == ["ink", "ground"]
+
+
+def test_printed_parts_are_those_of_the_closed_ball():
+    for name, m in P.solids().items():
+        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-6), name
+
+
+def test_a_45_mm_ball_on_two_feet():
+    for name, m in P.solids().items():
+        x0, y0, z0, x1, y1, z1 = m.bounding_box()
+        assert z0 == pytest.approx(0, abs=1e-6) and z1 <= 2 * R
+        assert m.slice(0.1).area() > 40, name                  # sticks to the bed, with a brim
+    assert 2 * R == 45.0
+
+
+@pytest.mark.parametrize("r", [2.5, 6.0, 9.5, 13.0, 15.5])
+def test_from_above_the_ink_is_the_naslakh(r):
+    """Out to where the twist is wholly undone (r < R / sqrt 2), the strokes seen on top are the
+    sign's, with its lower stub; the ground is the rest, less the clearance."""
+    drawn = naslakh(joined=True).scale((P.inset * R, P.inset * R))
+    ring = CrossSection.circle(r, 512) - CrossSection.circle(r - 0.3, 512)
+    z = math.sqrt(R * R - r * r) - 0.05
+    ink, ground = (P.assembled()[k].slice(z) ^ ring for k in ("ink", "ground"))
+    wrong = (ink - drawn) + (drawn ^ ring) - ink
+    assert wrong.area() < 0.02 * ring.area()
+    assert (ground ^ drawn).area() < 0.005 * ring.area()
+    assert (ink + ground).area() > 0.8 * ring.area()           # the clearance at seams, no more
+
+
+def test_the_twist_is_gentle_and_the_gap_square_to_it():
+    j = P.lattice
+    assert P.twist == 60.0
+    assert j.helix_deg(j.wall_r) < 30
+    assert j.xy_gap > j.gap

@@ -27,6 +27,12 @@ class Piece(Protocol):
                             printcheck.check_piece judges the meshes, more strictly: every
                             face is a slope there, so no flat bridges.
 
+    Optional, for pieces printed with the slicer's supports:
+
+      supported_below    -- mm above the bed up to which supports hold the parts. Below it,
+                            printcheck.check_piece leaves out overhangs and mid-air starts;
+                            above it, everything must still print without.
+
     Optional, for pieces to be put together by hand:
 
       loose = True       -- parts() lie apart on the bed. On the plate each is an object of its

@@ -1,0 +1,103 @@
+"""ScrewLattice: two solids cut apart by one twisted extrusion, parting by a screw (manifold3d).
+
+Whatever the cross-section, a solid inside a constant-twist extrusion and one outside it slide
+apart along the helix: moved up by dz and turned by dz * rate, each keeps clear of the other.
+That is what lets an ornament of any shape be the seam of a fidget.
+
+Both sides are lattices of strips; the 2D sections they are extruded from carry the strips'
+widths, and every horizontal section is one of them turned (and cut by the outline).
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+from manifold3d import CrossSection, JoinType, Manifold
+
+from .base import Joint
+from ..limits import DEFAULT_LIMITS, PrintLimits
+
+OVERLAP = 1e-3      # mm^3, less is a touch, not a collision
+TOL = 0.01          # mm, tessellation allowed on a gap
+
+
+def slide(m: Manifold, dz: float, rate: float) -> Manifold:
+    """m moved up its screw by dz mm: turned dz * rate deg about z as it rises."""
+    return m.rotate((0, 0, dz * rate)).translate((0, 0, dz))
+
+
+def narrow(cs: CrossSection, wall: float) -> list[str]:
+    """Where cs is narrower than wall: thinned by half a wall from each side, a piece of it
+    vanishes or falls in two."""
+    errs = []
+    for k, piece in enumerate(cs.decompose()):
+        if piece.area() < 1e-6:
+            continue
+        left = [p for p in piece.offset(-wall / 2, JoinType.Round).decompose() if p.area() > 1e-4]
+        if len(left) != 1:
+            x0, y0, x1, y1 = np.ravel(piece.bounds())
+            errs.append(f"piece {k} at x={(x0 + x1) / 2:.1f} y={(y0 + y1) / 2:.1f}: narrower than "
+                        f"{wall:.2f} mm somewhere ({len(left)} left of it, thinned)")
+    return errs
+
+
+@dataclass(frozen=True)
+class ScrewLattice(Joint):
+    """The seam between a constant-twist extrusion and its outside.
+
+    rate   -- twist, deg per mm of height
+    gap    -- clearance square to the helical walls
+    wall_r -- the furthest any wall stands from the axis: there the helix is steepest
+    travel -- how far one side slides along the screw until the two are apart
+    """
+    rate: float = 2.25
+    gap: float = 0.2
+    wall_r: float = 18.5
+    travel: float = 42.0
+
+    def helix_deg(self, r: float) -> float:
+        """Angle of the helix from vertical at radius r."""
+        return math.degrees(math.atan(math.radians(abs(self.rate)) * r))
+
+    @property
+    def xy_gap(self) -> float:
+        """Clearance in a horizontal section that is `gap` square to the walls everywhere."""
+        return self.gap / math.cos(math.radians(self.helix_deg(self.wall_r)))
+
+    def check_invariants(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
+        errs = []
+        if self.gap < limits.min_gap - 1e-6:
+            errs.append(f"gap {self.gap:.2f} mm < min_gap {limits.min_gap:.2f} mm")
+        steep = self.helix_deg(self.wall_r)
+        if steep > limits.max_slope_deg:
+            errs.append(f"helix {steep:.1f} deg from vertical at r={self.wall_r:.1f} mm: the "
+                        f"walls overhang more than {limits.max_slope_deg:.0f} deg")
+        if self.travel <= 0:
+            errs.append("travel must be positive")
+        return errs
+
+    def check_mechanics(self, inside: Manifold, outside: Manifold,
+                        sections: Sequence[CrossSection] = (), steps: int = 12,
+                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
+        """inside and outside as closed; sections: the 2D sections both are extruded from."""
+        errs = []
+        both = (inside ^ outside).volume()
+        if both > OVERLAP:
+            errs.append(f"closed, the two overlap by {both:.3f} mm^3")
+        g = inside.min_gap(outside, self.gap + 1.0)
+        if g < self.gap - TOL:
+            errs.append(f"closed, gap {g:.3f} mm < {self.gap:.2f} mm")
+        for dz in np.linspace(0, self.travel, steps + 1)[1:]:
+            for way in (1, -1):
+                hit = (inside ^ slide(outside, way * dz, self.rate)).volume()
+                if hit > OVERLAP:
+                    errs.append(f"slid {way * dz:+.1f} mm along the screw, they collide "
+                                f"({hit:.3f} mm^3)")
+        apart = inside.min_gap(slide(outside, self.travel, self.rate), 1.0)
+        if apart < 1.0:
+            errs.append(f"slid {self.travel:.1f} mm, still {apart:.2f} mm from parting")
+        for k, cs in enumerate(sections):
+            errs += [f"section {k}: {e}" for e in narrow(cs, limits.min_xy_wall)]
+        return errs

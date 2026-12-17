@@ -1,0 +1,121 @@
+"""ScrewBall and its ScrewLattice: two parts of a ball, an ornament's strokes and its ground,
+that screw together; and the naslakh, the ornament the first of them shows."""
+import math
+
+import numpy as np
+import pytest
+from manifold3d import CrossSection
+
+from ulzy3d.joints import ScrewLattice
+from ulzy3d.joints.lattice import narrow, slide
+from ulzy3d.naslakh import naslakh
+from ulzy3d.screwball import ScrewBall
+
+
+def cross():
+    """A toy ornament: a plus sign, one piece, its ground one piece with the hoop."""
+    arm = CrossSection.square((1.6, 0.3), center=True)
+    return arm + arm.rotate(90)
+
+
+TOY = ScrewBall("toy", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60, segments=96)
+
+
+# ------------------------------------------------------------------ the naslakh
+
+def test_naslakh_is_one_piece_only_with_the_lower_stub():
+    assert len(naslakh(joined=True).decompose()) == 1
+    assert len(naslakh(joined=False).decompose()) == 2       # as drawn
+    lower_stub = naslakh(joined=True) - naslakh(joined=False)
+    assert lower_stub.area() == pytest.approx(0.12 * 0.116, rel=0.01)   # between the bands
+
+
+def test_naslakh_is_symmetric_and_fills_its_disc():
+    n = naslakh()
+    assert (n ^ n.mirror((1, 0))).area() == pytest.approx(n.area(), rel=1e-6)
+    _, _, x1, y1 = np.ravel(n.bounds())
+    assert x1 == pytest.approx(1, abs=1e-3) and y1 == pytest.approx(1, abs=1e-2)
+    assert 0.4 < n.area() / math.pi < 0.6                    # about half ink, half ground
+
+
+# ------------------------------------------------------------------ the lattice
+
+def test_lattice_gap_is_widened_for_the_helix():
+    j = ScrewLattice(rate=2.0, gap=0.2, wall_r=10.0)
+    assert j.helix_deg(10.0) == pytest.approx(math.degrees(math.atan(math.radians(2.0) * 10)))
+    assert j.xy_gap * math.cos(math.radians(j.helix_deg(10.0))) == pytest.approx(0.2)
+    assert ScrewLattice(rate=0.0, gap=0.2).xy_gap == pytest.approx(0.2)
+
+
+def test_lattice_invariants_catch_steep_helix_and_small_gap():
+    assert not ScrewLattice(rate=2.0, gap=0.2, wall_r=10.0).check_invariants()
+    assert any("helix" in e for e in ScrewLattice(rate=6.0, wall_r=10.0).check_invariants())
+    assert any("gap" in e for e in ScrewLattice(gap=0.1).check_invariants())
+
+
+def test_narrow_finds_a_neck():
+    wide = CrossSection.square((10, 4))
+    necked = wide + CrossSection.square((3, 1.0)).translate((10, 1.5)) \
+        + CrossSection.square((10, 4)).translate((13, 0))
+    assert not narrow(wide, 1.2)
+    assert narrow(necked, 1.2)
+    assert not narrow(necked, 0.8)
+
+
+# ------------------------------------------------------------------ the ball
+
+def test_toy_parts_are_one_piece_each_and_fill_the_ball():
+    a = TOY.assembled()
+    assert [len(m.decompose()) for m in a.values()] == [1, 1]
+    gap = TOY.ball.volume() - sum(m.volume() for m in a.values())
+    assert 0 < gap < 0.05 * TOY.ball.volume()
+
+
+@pytest.mark.slow
+def test_toy_joint_holds():
+    (j,) = TOY.joints()
+    j.verify()
+
+
+def test_toy_slides_only_along_its_screw():
+    a = TOY.assembled()
+    assert (a["ink"] ^ slide(a["ground"], 5.0, TOY.rate)).volume() < 1e-3
+    assert (a["ink"] ^ slide(a["ground"], 5.0, -TOY.rate)).volume() > 1.0
+    assert (a["ink"] ^ a["ground"].translate((0, 0, 5.0))).volume() > 1.0
+
+
+def test_top_view_is_the_ornament():
+    """On a ring of the top where the twist is wholly undone, the ink part is the ornament."""
+    ink, R = TOY.assembled()["ink"], TOY.radius
+    drawn = TOY.ink.scale((TOY.inset * R, TOY.inset * R))
+    for r in (3.0, 5.0, 7.0):
+        z = math.sqrt(R * R - r * r) - 0.05
+        ring = CrossSection.circle(r, 256) - CrossSection.circle(r - 0.3, 256)
+        seen = TOY.assembled()["ink"].slice(z) ^ ring
+        assert (seen ^ ring).area() > 0                           # some ink on the ring
+        assert ((seen - drawn) + (drawn ^ ring - seen)).area() < 0.03 * ring.area(), r
+
+
+def test_without_twist_both_ends_show_the_ornament():
+    flat = ScrewBall("flat", cross(), radius=12.0, twist=0.0, foot_r=5.0, segments=96)
+    ink = flat.assembled()["ink"]
+    top, bottom = ink.slice(5.0), ink.slice(-5.0)
+    assert (top - bottom).area() + (bottom - top).area() < 1e-6
+    assert flat.summary().endswith("sliding straight; supports under the lower half")
+
+
+def test_seen_height_is_the_top_until_it_is_steep():
+    R = TOY.radius
+    r_k = R / math.sqrt(2)                                     # steep = 1
+    for r in (0.0, 4.0, r_k):
+        assert TOY.seen(r) == pytest.approx(math.sqrt(R * R - r * r))
+    assert TOY.seen(R) == pytest.approx(math.sqrt(R * R - r_k * r_k) - (R - r_k))
+
+
+def test_parts_stand_apart_on_their_feet():
+    s = TOY.solids()
+    for m in s.values():
+        assert m.bounding_box()[2] == pytest.approx(0, abs=1e-6)
+        assert m.slice(0.1).area() > 10
+    assert s["ink"].min_gap(s["ground"], 10) >= 5.9
+    assert TOY.supported_below == pytest.approx(TOY.low)

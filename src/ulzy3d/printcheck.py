@@ -177,15 +177,17 @@ def overhangs(piece, layer=DEFAULT_LIMITS.layer):
 
 # ------------------------------------------------------------------ meshes
 
-def mesh_overhangs(part, layer=DEFAULT_LIMITS.layer):
+def mesh_overhangs(part, layer=DEFAULT_LIMITS.layer, above=0.0):
     """The worst downward slope of a mesh above its first layer, and the widest shelf: flat
-    undersides, as a cantilever reaching out from the layer below. At most one of each."""
+    undersides, as a cantilever reaching out from the layer below. At most one of each.
+    Faces that reach no higher than `above` are left out: supports hold them."""
     v, t = part
     tri = v[t]                                                       # (m, 3 corners, xyz)
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     size = np.linalg.norm(n, axis=1)                                 # twice the area
     nz = n[:, 2] / np.maximum(size, 1e-12)
-    seen = (size > 2 * SLIVER) & (tri[:, :, 2].max(1) > 1.5 * layer + 1e-6) & (nz < -1e-6)
+    top = tri[:, :, 2].max(1)
+    seen = (size > 2 * SLIVER) & (top > 1.5 * layer + 1e-6) & (top > above + 1e-6) & (nz < -1e-6)
     flat = seen & (nz < -FLAT_NZ)
     found = []
     if (seen & ~flat).any():
@@ -213,13 +215,14 @@ def _shelf(m, z, layer):
     return Overhang("cantilever", float(z), math.inf, xy=at)
 
 
-def floating(part, layer=DEFAULT_LIMITS.layer):
-    """Every island of a mesh's layers that starts in mid-air. The bed is at z = 0."""
+def floating(part, layer=DEFAULT_LIMITS.layer, above=0.0):
+    """Every island of a mesh's layers that starts in mid-air. The bed is at z = 0. Islands
+    starting no higher than `above` are left out: supports hold them."""
     m = plate.to_manifold(part)
     out, below = [], None
     for z in np.arange(layer / 2, m.bounding_box()[5], layer):
         here = m.slice(z)
-        if below is not None:
+        if below is not None and z > above:
             for i in here.decompose():
                 if i.area() > SPECK and (i ^ below).area() < HELD * i.area():
                     x0, y0, x1, y1 = np.ravel(i.bounds())
@@ -241,12 +244,14 @@ def problems(found, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
 
 
 def check_piece(piece, limits: PrintLimits = DEFAULT_LIMITS) -> dict[str, list[str]]:
-    """Problems by part name of any product (piece.Piece). Empty: prints without supports."""
+    """Problems by part name of any product (piece.Piece). Empty: prints without supports, or,
+    for a piece with `supported_below`, without them above that height."""
     parts = piece.parts()
+    above = getattr(piece, "supported_below", 0.0)
     if hasattr(piece, "overhangs"):
-        found = piece.overhangs(limits.layer)
+        found = [[o for o in os if o.z >= above] for os in piece.overhangs(limits.layer)]
     else:
-        found = [mesh_overhangs(p, limits.layer) for p in parts]
-    bad = {name: problems(o + floating(p, limits.layer), limits)
+        found = [mesh_overhangs(p, limits.layer, above) for p in parts]
+    bad = {name: problems(o + floating(p, limits.layer, above), limits)
            for name, p, o in zip(piece.part_names(), parts, found, strict=True)}
     return {name: b for name, b in bad.items() if b}
