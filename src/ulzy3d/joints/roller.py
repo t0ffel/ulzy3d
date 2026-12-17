@@ -74,6 +74,25 @@ class RollerBearing(Joint):
         touching = 2 * np.degrees(np.arcsin(self.r_max / self.pitch_r))
         return float(360 - (self.n_rollers - 1) * touching)
 
+    @property
+    def bunched_gap(self) -> float:
+        """Straight across between two rollers' ends, all the others pushed together, mm."""
+        return float(2 * self.pitch_r * np.sin(np.radians(self.widest_deg) / 2) - 2 * self.r_max)
+
+    @property
+    def shift(self) -> float:
+        """How far the inner race slides sideways into the gap the bunched rollers leave: until
+        it squeezes the rollers at either edge of the gap against the outer race."""
+        return float(2 * self.gap / np.cos(np.radians(self.widest_deg) / 2))
+
+    @property
+    def hold(self) -> float:
+        """How far a roller's ends reach over the two ridges together on the far side from the
+        gap, the inner race shifted: to get out the roller must clear both. With the first
+        printed spinner's hourglasses 0.96 mm, half a millimetre a side up 42 deg flanks: a push
+        along the axis rode them up and out."""
+        return float(2 * (self.r_end - self.r_mid - self.gap) - self.shift)
+
     # ---------------------------------------------------------- geometry
 
     def _side(self, gap: float, foot: float, lip: float = 0.0) -> list[tuple[float, float]]:

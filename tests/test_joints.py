@@ -3,9 +3,10 @@ joints are verified in checks/test_every_figure.py."""
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from build123d import Pos
-from manifold3d import CrossSection, JoinType, Manifold
+from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from ulzy3d.chain import Chain
 from ulzy3d.fidget import TwistFidget
@@ -522,6 +523,79 @@ def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
     fat = [k.scale((1.1, 1.1, 1.0)) for k in rollers]
     assert any("mm <" in e for e in base.check_mechanics(inner, outer, fat))
     assert base.check_mechanics(inner, outer, rollers[1:]) == ["expected 18 rollers, got 17"]
+
+
+# ---------- RollerBearing as it moves: rollers bunch up, the inner race slides into their gap
+
+SLOPES = RollerBearing()        # hourglasses: the first printed spinner, a gap wider than a roller
+RAILS = replace(SLOPES, between=0.23, r_mid=1.885, r_end=2.985, wall=2.165, flank=0.0, lip=0.4)
+MOVING = pytest.mark.parametrize("b", [SLOPES, RAILS], ids=["slopes", "rails"])
+
+
+def _bunched(b: RollerBearing, out: float = 0.0) -> tuple[list[Manifold], float]:
+    """The rollers pushed together round the ring, touching, and `out` mm outwards; and the
+    angle (deg) of the middle of the gap they leave."""
+    roller = b.build()[2][0].translate((out, 0, 0))
+    step = 2 * np.degrees(np.arcsin(b.r_max / b.pitch_r))
+    return ([roller.rotate((0, 0, k * step)) for k in range(b.n_rollers)],
+            ((b.n_rollers - 1) * step + 360) / 2)
+
+
+def _measured_shift(b: RollerBearing) -> float:
+    """How far the inner race slides towards the bunched rollers' gap, the rollers pressed
+    against the outer race, to 0.01 mm."""
+    rollers, deg = _bunched(b, out=b.gap)
+    ring = Manifold.batch_boolean(rollers, OpType.Add)
+    inner = b.build()[0]
+    u = (np.cos(np.radians(deg)), np.sin(np.radians(deg)), 0.0)
+    for d in np.arange(0.01, 2 * b.r_max, 0.01):
+        if (inner.translate(tuple(d * np.array(u))) ^ ring).volume() > 1e-3:
+            return float(d - 0.01)
+    raise AssertionError("the inner race slides right across")
+
+
+def _slips_out(b: RollerBearing, inner: Manifold, outer: Manifold, roller: Manifold) -> bool:
+    """Whether the roller, at angle 0, gets out upwards, dodging sideways as it likes."""
+    xs = np.linspace(-3 * b.gap - 1.0, 3 * b.gap + 1.0, 41)
+    for z in np.arange(0.1, b.height + 0.1, 0.1):
+        moved = [roller.translate((x, 0, z)) for x in xs]
+        if not any((m ^ inner).volume() < 1e-3 and (m ^ outer).volume() < 1e-3 for m in moved):
+            return False
+    return True
+
+
+def _measured_hold(b: RollerBearing, shift: float) -> float:
+    """How much thinner (mm across) the ends of the roller on the far side from the gap must be
+    to slip out, the inner race shifted away from it: bisection on the roller's scale."""
+    inner, outer, rollers = b.build()
+    inner = inner.translate((-shift, 0, 0))
+    roller = rollers[0].translate((-b.pitch_r, 0, 0))
+
+    def slips(f):
+        return _slips_out(b, inner, outer, roller.scale((f, f, 1.0)).translate((b.pitch_r, 0, 0)))
+    lo, hi = 0.5, 1.0           # slips at lo, held at hi
+    assert slips(lo) and not slips(hi)
+    while (hi - lo) * 2 * b.r_end > 0.02:
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if slips(mid) else (lo, mid)
+    return 2 * b.r_end * (1 - hi)
+
+
+@MOVING
+def test_roller_bearing_bunched_gap_is_what_the_rollers_leave(b):
+    rollers, _ = _bunched(b)
+    gap = rollers[-1].min_gap(rollers[0], 20.0)
+    assert gap == pytest.approx(b.bunched_gap, abs=0.05)
+    assert (gap < 2 * b.r_max) == (b is RAILS)      # the slopes left room for another roller
+
+
+@pytest.mark.slow
+@MOVING
+def test_roller_bearing_shift_and_hold_are_what_the_geometry_gives(b):
+    """Measured on the solids, not from the formulas."""
+    shift = _measured_shift(b)
+    assert shift == pytest.approx(b.shift, abs=0.05)
+    assert _measured_hold(b, shift) == pytest.approx(b.hold, abs=0.1)
 
 
 # ======================================= Negative Controls: PlanetaryGears

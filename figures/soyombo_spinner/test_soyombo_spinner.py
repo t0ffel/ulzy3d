@@ -100,3 +100,7 @@ def test_webs_are_strong_enough():
     cut = [c.area() / 0.1 for c in (f.webs().slice(1.0) ^ ring).decompose()]
     assert len(cut) == 2                                  # to the flame and to the moon
     assert min(cut) >= 5 * DEFAULT_LIMITS.min_xy_wall
+
+
+def test_bunched_rollers_leave_no_roller_wide_hole():
+    assert f.BEARING.bunched_gap < 2 * f.BEARING.r_max
