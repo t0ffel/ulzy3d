@@ -129,8 +129,15 @@ src/ulzy3d/             the engine
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's moon and flame from the front, for the flat figures
   naslakh.py            the түмэн наслах, the round longevity sign, as a 2D section
-  screwball.py          ScrewBall: a ball of an ornament's strokes and its ground, screwed together,
-                        a meander round its middle
+  ball/                 a ball of two parts that screw together, in steps:
+    sphere.py             Sphere, and project(): a sign projected onto its top (Top)
+    charts.py             Chart: Orthographic, Stereographic
+    screw.py              Screw: a constant twist along z
+    seam.py               carry(): the sign carried down the screw as a Seam (sections, lattice, parts)
+    features.py           ring ends, band, flat, bevels, groove, dimple, grip: cuts and additions
+    figure.py             Part (body, additions, cuts) and BallFigure, the Piece
+  screwball.py          ScrewBall: the steps of `ball/` composed into one class, for the
+                        straight sketch and the engine's tests
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over);

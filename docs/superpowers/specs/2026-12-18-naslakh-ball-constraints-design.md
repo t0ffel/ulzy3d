@@ -25,7 +25,9 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 1. **Constraints against `ScrewBall`.** Variables, constraints, solver, lock; the figure's
    constraints written directly on a built `ScrewBall`. Ships alone.
 2. **The ball and its twist as steps** (section below): `ScrewBall` split into composable steps;
-   the figure composes them; meshes byte-identical.
+   the figure composes them; meshes byte-identical. **Done.** Acceptance met: the golden mesh
+   hashes unchanged (naslakh ink `67452386babc9f46`, ground `64ba598f56f17a1c`) and
+   `solved.lock` unchanged.
 
 ## Model
 
@@ -77,7 +79,7 @@ never touching and never tighter than the gap.
   Only a constant rate does this: one twist value feeds both the seam and the joint.
 - **M2, by construction, untested.** Cuts never block the motion. The only addition, the pull
   flat, is built as `below ∩ extruded(own section)`. A test of that would be a tautology;
-  enforcing it needs `Part.add()` (phase 2).
+  enforcing it needs `Part.add()` (phase 2, done: see below).
 - **M3, verified on the finished parts** (`ScrewLattice.check_mechanics`, slow test
   `test_joint_mechanics`): closed, overlap ≤ 0.001 mm³ and gap ≥ 0.2 − 0.01; the ground slid by
   dz ∈ (0, 2R + 1], 12 steps, both ways: no overlap, gap kept all the way; at full travel,
@@ -176,8 +178,8 @@ deterministic; the steps keep every boolean operation in today's order.
 | screw | `Screw(rate, start, height, divisions)`: `turned(z)`, `extrude(cs)`, `slide(m, dz)` | `rate`, `turned`, `_extruded`, `slide` |
 | seam | `carry(top, screw, gap, sweep, wall) -> Seam`: `sections` (ink, hole, ground), `lattice`, `extruded(name)` | `_unwarp`, `sections`, `_swept`, `lattice` |
 | features | functions: `ring_ends`, `band_cut`, `flat_band`, `bevels`, `seam_groove`, `dimple_cut`, `grip_cut` | the methods of the same names |
-| parts | `seam.part(name) -> Part(name, body, side)`: `add(m)`, `cut(m)`, `solid()` (adds, then cuts, in call order) | `_assembled` |
-| figure | `BallFigure(name, sphere, top, screw, seam, parts, features)`: the `Piece` | `solids`, `parts`, `joints`, … |
+| parts | `seam.part(name) -> Part(name, body, side)` (replaces `inside()`/`outside()`): `add(m)`, `cut(m)`, `solid()` (adds, then cuts, in call order) | `_assembled` |
+| figure | `BallFigure(name, sphere, top, screw, seam, make)`: the `Piece`. `make()` returns `(parts, features)`, called on first use (built eagerly, `make solve` took 24 s, not 2 s); `members`, `features` are properties | `solids`, `parts`, `joints`, … |
 
 ### Decided (were open)
 
@@ -188,28 +190,41 @@ deterministic; the steps keep every boolean operation in today's order.
 - The safety net is the golden hashes, recorded first (see Acceptance).
 - **M2 enforced:** `Part.add(m)` refuses `m` unless it lies inside the part's own side of the
   seam (`side` = the screw's extrusion of its section; `(m − side).volume() ≤ 1e-6`). Cuts are
-  free.
+  free. Known limit: the ground body sits about 0.004 mm³ outside `extruded("ground")` on a toy
+  ball (the sphere's facets against the circle), so an addition built from the sphere surface
+  could be refused by the 1e-6 threshold.
 
 ### The figure, composed (`design.py`)
 
 ```python
-sphere = Sphere(R, foot_r=11.0)
-top    = project(naslakh(joined=True, ring_out=RING_OUT), Orthographic(steep=1.0), sphere,
-                 scale=inset * R)
-screw  = Screw.through(sphere, twist=twist)
-seam   = carry(top, screw, gap=gap, sweep=sweep, wall=wall)
+def _build(d, env):
+    R, inset = env["R"], env["inset"]
+    sphere = Sphere(R, FOOT_R, SEGMENTS)
+    top    = project(naslakh(joined=True, ring_out=RING_OUT), Orthographic(STEEP), sphere,
+                     inset * R)
+    screw  = Screw.through(sphere, env["twist"], DIVISIONS)
+    seam   = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
-shared = ring_ends(sphere, seam, [(top.seam_r(RING_IN), RING_END), (top.seam_r(RING_OUT), 1.2)])
-flat   = flat_band(sphere, seam, top.seam_r(RING_IN), top.seam_r(RING_OUT), notch=1.2, lip=1.5)
-band   = band_cut(sphere, ORNAMENT1[1:-1], n=6, depth=0.7)
-bev    = bevels(sphere, seam, 0.3)
-
-ink    = seam.part("ink").add(flat["ink"]).cut(shared + flat["cut"]).cut(bev["ink"])
-ground = (seam.part("ground").add(flat["ground"]).cut(shared + flat["cut"])
-          .cut(band).cut(bev["ground"]))
-PIECE  = BallFigure("naslakh_ball_twist", sphere, top, screw, seam, [ink, ground],
-                    features={"band": band, "flat": flat})
+    def make():                     # the parts, made when first asked for
+        ends = ring_ends(sphere, seam, [(c * inset * R, HOOP_END if c == max(RINGS) else RING_END)
+                                        for c in RINGS])
+        band = band_cut(sphere, BAND, BAND_N, BAND_DEPTH, BAND_WALL)
+        bev  = bevels(sphere, seam, BEVEL)
+        h    = flat_depth(sphere, seam, FLATS[0] * inset * R, RING_END)
+        flat = flat_band(sphere, seam, top.seam_r(FLATS[0]), top.seam_r(FLATS[1]), h, NOTCH, LIP)
+        groove = grip = dimple = Manifold()     # empty, and kept: see below
+        shared = groove + ends + flat["cut"]
+        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(grip).cut(bev["ink"])
+        ground = (seam.part("ground").add(flat["ground"])
+                  .cut(shared).cut(band).cut(dimple).cut(bev["ground"]))
+        return [ink, ground], {"ring_ends": ends, "band": band, "flat": flat, "flat_z": h,
+                               "bevels": bev}
+    return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist"]))
 ```
+
+The empty groove, grip and dimple cuts stay in the composition: the booleans' order today
+includes them, and without them the meshes differ in the last bit. The ring ends and the flat's
+depth take their radii as `c * inset * R`; the flat band, `top.seam_r(c)`.
 
 Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,
 `fig.features["band"]`, `fig.top.seam_r(...)`. Variant B becomes `Stereographic(...)` in place

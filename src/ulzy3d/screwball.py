@@ -1,5 +1,8 @@
 """ScrewBall: a ball of two parts, an ornament's strokes and its ground, that screw together.
 
+The steps of `ulzy3d.ball` (sphere, chart, screw, seam, features, figure) composed into one class,
+for the straight sketch and the engine's tests; the naslakh ball composes them itself.
+
 The strokes, drawn in a disc of radius 1, are extruded right through the ball with a constant
 twist (`ScrewLattice`). The ink part is the ball inside that extrusion; the ground part is the
 ball outside it, less a clearance. Seen from straight above, the two colours draw the ornament
