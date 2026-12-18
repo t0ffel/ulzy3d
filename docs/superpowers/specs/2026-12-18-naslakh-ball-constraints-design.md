@@ -65,7 +65,7 @@ each way (room for layer steps; it widens the gap only where a wall faces round)
 **Both parts, within the ring's band** (`flats`, ring_in to ring_out):
 - Pull flat 13.7 mm below the centre, as deep as the ring's inner ledge on top; ink strokes and
   the ground crossing them both, so the flat is whole.
-- Notch: 1.2 deep, 1.5 above the flat, roof at 45°, cut from both.
+- Notch: 1.0 into the ring (a finger's catch), 1.5 above the flat, roof at 45°, cut from both.
 - Bevel at the foot: 0.3, both parts' edges drawn back from each other.
 
 **Between**: the screw joint (`ScrewLattice.check_invariants`): gap ≥ `min_gap`; helix at the
@@ -94,14 +94,37 @@ never touching and never tighter than the gap.
 
 ## Variables
 
-| Key | Kind | Value | Why |
-|---|---|---|---|
-| `twist` | **free** 0–120 step 1, maximise | 76 (solved) | as much twist as the widths allow |
-| `R` | fixed (free in A′) | 22.5 | 45 mm across, the reference ball's size |
-| `inset` | fixed | 0.88 | the sign fills 88% of the ball |
-| `wall` | fixed | 1.6 | strips tall and thin: 1.2 limit plus margin |
-| `gap` | fixed | 0.2 | square to the helical walls |
-| `sweep` | fixed | 0.1 | layer steps rubbed; 0.12 pinches the ground |
+Every number says where it comes from; `explain()` (printed by `make solve`) groups them so,
+and a test refuses one that does not say.
+
+| Source | Meaning | Here |
+|---|---|---|
+| **solved** `free` | the solver's answer | `twist` 76: the most the widths allow |
+| **choice** `choice` | looks and size; nothing computes it, constraints may bound it | `R` 22.5, `inset` 0.88, `ring_out` 0.95, `foot_r` 11, `lip` 1.5, the meander's `band_n` 6, `band_depth` 0.7, `band_wall` 50 |
+| **override** `override`, `pinned` | set by hand where a limit, or the solver, would stand; keeps what it replaces | `wall` 1.6 (of 1.2), `ring_end` 0.8 (of 1.2) |
+| **limit** `limit` | a field of `PrintLimits` (print, material, hand), as it is | `gap` = `min_gap`, `layer`, `hoop_end` = `min_xy_wall`, `notch` = `finger_catch`, `bevel` = `elephant_foot` |
+| **derived** `derived` | computed from those listed before it | `sweep` = `layer / 2` |
+
+Constraints are the rest: what must hold of the built ball, whoever set the numbers. A limit or
+an override is thus also checked, so that changing one without reason fails by name:
+
+| Changed | Fails |
+|---|---|
+| `hoop_end` 1.2 → 0.2 | hoop ledge ≥ `min_xy_wall` |
+| `foot_r` 11 → 3 | stands without a brim (passes from 7.5) |
+| `foot_r` 11 → 20 | flat above the bed (passes to 17.5) |
+| `bevel` 0.3 → 0 | foot edges ≥ `elephant_foot` |
+| `notch` 1.0 → 0.3 / 3 | finger catch ≥ `finger_catch` / ring behind notch ≥ `ring_end` |
+| `sweep` 0.1 → 0 | layer steps: `sweep ≥ layer / 2` (above, from 0.12, the ground widths) |
+
+- **Layer steps.** A layer is level, so its sides are off the screw by up to half a layer along it.
+- **Brim.** No published rule for a foot's size was found; this is the slicer's own
+  (`configBrimWidthByVolumeGroups`, Bambu Studio and OrcaSlicer, `ulzy3d/brim.py`), from height,
+  the first layer's second moments and the profile's top speed. A brim under 5 mm is omitted. It
+  is a heuristic, not a test of adhesion. The ball is printed with a 5 mm brim all the same.
+- **Ring behind the notch.** The ring is 1.98 mm wide: 1.0 for the finger leaves 0.98, under the
+  1.2 limit, hence `ring_end`'s override.
+- **Still from prints alone**, not from a limit: hoop > 3.4 and hoop behind the meander ≥ 2.3.
 
 A **free** variable is solved for its objective, with no margin: "most" (maximise) is the
 highest value on its step grid meeting every constraint, "least" (minimise) the lowest. The
@@ -119,9 +142,9 @@ outward from the pinned value. The naslakh ball no longer pins anything.
 
 | Tier | Cost | Here |
 |---|---|---|
-| algebra | µs | `gap ≥ min_gap`, `ring_out − ring_in = 0.10` |
-| section | ms | ink and ground `narrow` at `wall`; hoop > 3.4; joint invariants |
-| mesh | s | hoop behind the meander ≥ 2.3; ink and ground one piece each; M3; slivers; plate fit |
+| algebra | µs | layer steps |
+| section | ms | ink and ground `narrow` at `wall`; hoop > 3.4; joint invariants; brim; flat above the bed |
+| mesh | s | hoop behind the meander ≥ 2.3; hoop ledge; finger catch; ring behind notch; foot edges; ink and ground one piece each; M3 |
 | slicer | min | `test_sliced_figures` |
 
 The twist only changes the sections, so the search runs on the section tier (0.25 s a check),
@@ -213,21 +236,30 @@ and are what CI checks.
 ### The figure, composed (`design.py`)
 
 ```python
-def _build(d, env):
-    R, inset = env["R"], env["inset"]
-    sphere = Sphere(R, FOOT_R, SEGMENTS)
-    top    = project(naslakh(joined=True, ring_out=RING_OUT), Orthographic(STEEP), sphere,
-                     inset * R)
-    screw  = Screw.through(sphere, env["twist"], DIVISIONS)
-    seam   = carry(top, screw, env["gap"], env["sweep"], env["wall"])
+def _build(d, env) -> BallFigure:
+    R, inset, rings = env["R"], env["inset"], (RING_IN, env["ring_out"])
+    sphere = Sphere(R, env["foot_r"], SEGMENTS)
+    top = project(naslakh(joined=True, ring_out=env["ring_out"]), Orthographic(STEEP), sphere,
+                  inset * R)
+    screw = Screw.through(sphere, env["twist"], DIVISIONS)
+    seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
-    def make():                     # the parts, made when first asked for
-        ends = ring_ends(sphere, seam, [(c * inset * R, HOOP_END if c == max(RINGS) else RING_END)
-                                        for c in RINGS])
-        band = band_cut(sphere, BAND, BAND_N, BAND_DEPTH, BAND_WALL)
-        bev  = bevels(sphere, seam, BEVEL)
-        h    = flat_depth(sphere, seam, FLATS[0] * inset * R, RING_END)
-        flat = flat_band(sphere, seam, top.seam_r(FLATS[0]), top.seam_r(FLATS[1]), h, NOTCH, LIP)
+    # ring ends and flat depth use c * inset * R (byte identity), which is the orthographic seam_r
+    if not isinstance(top.chart, Orthographic):
+        raise NotImplementedError("ring ends and flat depth use c*inset*R; switch them to "
+                                  "top.seam_r(c) for another chart")
+
+    def make():
+        ends = ring_ends(sphere, seam, [
+            (c * inset * R, env["hoop_end"] if c == max(rings) else env["ring_end"])
+            for c in rings])
+        band = band_cut(sphere, BAND, int(env["band_n"]), env["band_depth"], env["band_wall"])
+        bev = bevels(sphere, seam, env["bevel"])
+        h = flat_depth(sphere, seam, rings[0] * inset * R, env["ring_end"])
+        # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
+        notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
+        flat = flat_band(sphere, seam, top.seam_r(rings[0]), top.seam_r(rings[1]), h, notch,
+                         env["lip"])
         shared = ends + flat["cut"]
         ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
         ground = seam.part("ground").add(flat["ground"]).cut(shared).cut(band).cut(bev["ground"])

@@ -10,8 +10,7 @@ import pytest
 from manifold3d import CrossSection, JoinType
 
 from figures.naslakh_ball_twist import model as f
-from figures.naslakh_ball_twist.design import (BAND, BEVEL, DESIGN, FLATS, HOOP_END, LIP, NOTCH,
-                                               design)
+from figures.naslakh_ball_twist.design import BAND, DESIGN, design
 from ulzy3d.design import scan
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.naslakh import RING_IN, naslakh
@@ -38,18 +37,20 @@ def mesh_hashes(piece) -> dict[str, str]:
 @pytest.mark.skipif(bool(os.environ.get("CI")),
                     reason="byte hashes hold only on the machine that recorded them")
 def test_meshes_are_todays():
-    # re-recorded when twist became solved (75 -> 76); at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
+    # re-recorded when the notch became a finger's catch, 1 mm into the ring (it was 1.08); before
+    # that, at twist 76: c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
     # recorded when the empty groove, grip and dimple cuts left the composition; before that,
     # at 62713cf: 67452386.../64ba598f...
-    assert mesh_hashes(P) == {"ink": "c4752764d7e279c4", "ground": "edeacc61aa145d0d"}
+    assert mesh_hashes(P) == {"ink": "84798de42777bf56", "ground": "d3e899b2fd6412de"}
 
 
 def test_shapes_are_todays():
     """Volume and surface area of each part: what the hashes above check, on any machine.
-    Re-recorded when twist became solved (75 -> 76); at 75 (recorded at 45e8f56 before the
+    Re-recorded when the notch became 1 mm into the ring; before that, at twist 76: ink
+    (17793.79626, 19949.763293), ground (23807.142802, 22815.963764); at 75 (recorded at 45e8f56 before the
     split): ink (17794.022842, 19928.897024), ground (23828.237194, 22797.276217)."""
     got = {n: (m.volume(), m.surface_area()) for n, m in P.assembled().items()}
-    want = {"ink": (17793.79626, 19949.763293), "ground": (23807.142802, 22815.963764)}
+    want = {"ink": (17802.349629, 19940.268249), "ground": (23808.150641, 22815.876333)}
     assert got.keys() == want.keys()
     for part, (vol, area) in want.items():
         assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
@@ -125,11 +126,12 @@ def test_the_white_hoop_is_thick_and_ends_in_ledges_three_beads_wide():
     inner = P.top.seam_r(f.RING_OUT) + P.seam.lattice.xy_gap
     assert R - inner > 3.4                                       # at the middle
     out = CrossSection.circle(R + 1, 384) - CrossSection.circle(inner - 0.05, 384)
-    z = math.sqrt(R * R - (inner + HOOP_END) ** 2)
-    assert HOOP_END == 1.2 and 9.5 < z < 10.0
+    end = DESIGN.lock().env["hoop_end"]
+    z = math.sqrt(R * R - (inner + end) ** 2)
+    assert 9.5 < z < 10.0
     for side in (1, -1):
         ledge = P.assembled()["ground"].slice(side * (z - 0.05)) ^ out
-        assert ledge.area() > 0.9 * math.pi * 2 * inner * HOOP_END
+        assert ledge.area() > 0.9 * math.pi * 2 * inner * end
         assert (P.assembled()["ground"].slice(side * (z + 0.05)) ^ out).is_empty()
 
 
@@ -153,7 +155,7 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
     both ways. The top keeps the ball's curve. No dish, no grip notches."""
     a, h, d = P.assembled(), P.features["flat_z"], P.top.scale
     s = f.RING_OUT * d                                          # the ring's outside
-    assert FLATS == (RING_IN, f.RING_OUT) and NOTCH == 1.2
+    lip, notch = (DESIGN.lock().env[k] for k in ("lip", "notch"))
     assert 13 < h < 14.5
     band = CrossSection.circle(s, 512) - CrossSection.circle(RING_IN * d + 0.1, 512)
     flat = (a["ink"].slice(-h + 0.05) + a["ground"].slice(-h + 0.05)) ^ band
@@ -161,16 +163,15 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
     for k in ("ink", "ground"):
         assert (a[k].slice(-h - 0.05) ^ band).is_empty()
     assert a["ink"].bounding_box()[3] <= s + 0.01               # nothing past the ring
-    z = -h + LIP + 0.1                                          # in the notch
+    z = -h + lip + 0.1                                          # in the notch
     ink = a["ink"].slice(z) ^ CrossSection.circle(s + 1, 512)
-    assert (ink - CrossSection.circle(s - NOTCH + 0.3, 512)).is_empty()
-    under = a["ink"].slice(-h + LIP - 0.1)                      # the lip it pulls on
+    assert (ink - CrossSection.circle(s - notch + 0.3, 512)).is_empty()
+    under = a["ink"].slice(-h + lip - 0.1)                      # the lip it pulls on
     assert (under ^ (CrossSection.circle(s, 512) - CrossSection.circle(s - 1, 512))).area() > 50
     top = math.sqrt(R * R - (RING_IN * d + 1) ** 2)             # top: still the ball's curve
     assert P.sphere.solid().slice(top - 0.3).area() == pytest.approx(
         (a["ink"].slice(top - 0.3) + a["ground"].slice(top - 0.3)).offset(0.15, JoinType.Round)
         .area(), rel=0.03)
-    assert BEVEL == 0.3
 
 
 def test_side_walls_swept_for_the_layer_steps():
@@ -268,6 +269,29 @@ def test_the_question_turned_round_lands_on_todays_ball():
     and both parts' widths fail."""
     s = design(search="R").solve()
     assert s.env["R"] == 22.5 and "hoop" in s.binding
+
+
+def test_every_number_says_where_it_comes_from():
+    for which in (DESIGN, design("R")):
+        unsaid = [k for k, v in which.vars.items() if v.source == "fixed" or not v.why]
+        assert not unsaid, unsaid
+    assert DESIGN.vars["wall"].of == DESIGN.vars["ring_end"].of == 1.2
+
+
+@pytest.mark.parametrize("name, value, rule", [
+    ("hoop_end", 0.2, "hoop ledge"),
+    ("foot_r", 3.0, "stands without a brim"),
+    ("foot_r", 20.0, "flat above the bed"),
+    ("bevel", 0.0, "foot edges"),
+    ("notch", 0.3, "finger catch"),
+    ("notch", 3.0, "ring behind notch"),
+    ("sweep", 0.0, "layer steps"),
+])
+def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule):
+    env = {**DESIGN.lock().env, name: value}
+    c, = (c for c in DESIGN.constraints if c.name == rule)
+    assert not c.check(DESIGN.lock().env, P)
+    assert c.check(env, None if c.tier == "algebra" else DESIGN.build(DESIGN, env))
 
 
 @pytest.mark.slow

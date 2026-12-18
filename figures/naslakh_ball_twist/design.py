@@ -7,37 +7,25 @@ that holds.
 from pathlib import Path
 
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
-from ulzy3d.ball.features import RING_END, band_cut, bevels, flat_band, flat_depth, ring_ends
-from ulzy3d.design import Constraint, Design, Measure, fixed, free, maximize, minimize
+from ulzy3d.ball.features import band_cut, bevels, flat_band, flat_depth, ring_ends
+from ulzy3d.ball.measure import brim, ledge_width, notched_ring, stands_back
+from ulzy3d.brim import LEAST
+from ulzy3d.design import (Constraint, Design, Measure, choice, derived, free, limit, maximize,
+                           minimize, override)
 from ulzy3d.joints.lattice import narrow
+from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
 
 NAME = "naslakh_ball_twist"
 
-# Why these values (the ball as printed):
-#   ring_out 0.95: the black ring ends at 0.95 of the disc, 0.10 wide like the bands and stems,
-#     not 0.15; the white hoop gains 1 mm (3.5 at the middle, 2.5 at most before: its strands
-#     peeled off, worst at the lower ledge, which stands on supports).
-#   hoop_end 1.2: ledges of three beads, 9.8 mm above and below the middle; two-bead ledges
-#     peeled off their supports.
-#   foot_r 11: like the reference ball's foot, held on the bed by a brim.
-#   flats + notch 1.2 / lip 1.5: the ball comes apart pushed and pulled, not turned; the ring
-#     levelled flat as deep as the ledge its inner seam is cut to on top, with a 1.2 mm notch
-#     round its side, 1.5 mm above the flat, for a finger to catch; all within the ring, so it
-#     still screws through the white.
-#   bevel 0.3: both parts' edges at the foot, so the first layer's squish does not catch.
-#   band ORNAMENT1[1:-1] x 6 at 0.7 mm: soyombo_ball's square meander on the white hoop, 10 mm
-#     tall, 2.35 mm of hoop behind it.
-#   sweep 0.1: see the variable below.
-RING_OUT = 0.95
-RINGS = (RING_IN, RING_OUT)     # of the sign's disc: its round seams, the outer the hoop's
-HOOP_END = 1.2                  # mm, the hoop's ledges; the ring's are RING_END
-FOOT_R = 11.0
-FLATS = (RING_IN, RING_OUT)     # the band levelled flat underneath
-NOTCH, LIP = 1.2, 1.5
-BEVEL = 0.3
-BAND, BAND_N, BAND_DEPTH, BAND_WALL = tuple(ORNAMENT1[1:-1]), 6, 0.7, 50.0
+LIMITS = DEFAULT_LIMITS
+TOL = 0.02                      # mm, tessellation allowed on what is measured on the built ball
+
+# What is drawn, no number to solve or check:
+RING_OUT = 0.95                 # of the sign's disc; a choice, see `ring_out` below
+BAND = tuple(ORNAMENT1[1:-1])   # soyombo_ball's square meander, on the white hoop
+# How finely it is made, and how the view from above is undone near the rim:
 STEEP, DIVISIONS, SEGMENTS = 1.0, 120, 192
 
 
@@ -53,9 +41,9 @@ def _build(d, env) -> BallFigure:
     was recorded with `top.seam_r(c)`, which is c * (inset * R) and so may differ from those in
     the last bit. The parts are made when first asked for: the sections' checks need only
     the steps."""
-    R, inset = env["R"], env["inset"]
-    sphere = Sphere(R, FOOT_R, SEGMENTS)
-    top = project(naslakh(joined=True, ring_out=RING_OUT), Orthographic(STEEP), sphere,
+    R, inset, rings = env["R"], env["inset"], (RING_IN, env["ring_out"])
+    sphere = Sphere(R, env["foot_r"], SEGMENTS)
+    top = project(naslakh(joined=True, ring_out=env["ring_out"]), Orthographic(STEEP), sphere,
                   inset * R)
     screw = Screw.through(sphere, env["twist"], DIVISIONS)
     seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
@@ -67,11 +55,15 @@ def _build(d, env) -> BallFigure:
 
     def make():
         ends = ring_ends(sphere, seam, [
-            (c * inset * R, HOOP_END if c == max(RINGS) else RING_END) for c in RINGS])
-        band = band_cut(sphere, BAND, BAND_N, BAND_DEPTH, BAND_WALL)
-        bev = bevels(sphere, seam, BEVEL)
-        h = flat_depth(sphere, seam, FLATS[0] * inset * R, RING_END)
-        flat = flat_band(sphere, seam, top.seam_r(FLATS[0]), top.seam_r(FLATS[1]), h, NOTCH, LIP)
+            (c * inset * R, env["hoop_end"] if c == max(rings) else env["ring_end"])
+            for c in rings])
+        band = band_cut(sphere, BAND, int(env["band_n"]), env["band_depth"], env["band_wall"])
+        bev = bevels(sphere, seam, env["bevel"])
+        h = flat_depth(sphere, seam, rings[0] * inset * R, env["ring_end"])
+        # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
+        notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
+        flat = flat_band(sphere, seam, top.seam_r(rings[0]), top.seam_r(rings[1]), h, notch,
+                         env["lip"])
         shared = ends + flat["cut"]
         ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
         ground = seam.part("ground").add(flat["ground"]).cut(shared).cut(band).cut(bev["ground"])
@@ -98,41 +90,89 @@ def _moves(env, b) -> list[str]:
                                           sections=[s["ink"], s["ground"]])
 
 
+def _flat_above_bed(env, b) -> float:
+    return b.sphere.low - flat_depth(b.sphere, b.seam, RING_IN * env["inset"] * env["R"],
+                                     env["ring_end"])
+
+
+def _pulled_ring(env, b) -> tuple[float, float]:
+    return notched_ring(b, b.top.seam_r(RING_IN), env["lip"] - b.features["flat_z"])
+
+
 def design(search: str = "twist") -> Design:
     if search not in ("twist", "R"):
         raise ValueError(f"search is 'twist' or 'R', not {search!r}")
     if search == "twist":
         twist = free(0, 120, step=1.0, unit="deg",
                      why="solved: as much twist as the widths allow")
-        R = fixed(22.5, "mm", "45 mm across, the reference ball's size; on 40 mm the white "
+        R = choice(22.5, "mm", "45 mm across, the reference ball's size; on 40 mm the white "
                              "channels, 2 mm less the clearance, come out under a wall's width "
                              "where the twist is undone near the rim")
         objective, lock = maximize(twist), Path(__file__).with_name("solved.lock")
     else:
         base = design("twist").lock().env["twist"]
-        twist = fixed(base, "deg", "the base design's solved twist (solved.lock): as much as "
+        twist = derived(base, "deg", "the base design's solved twist (solved.lock): as much as "
                                    "the widths allow")
         R = free(18.0, 30.0, step=0.5, unit="mm",
                  why="searched: the smallest ball that holds the hoop")
         objective, lock = minimize(R), None
+    layer = limit(LIMITS, "layer", "mm")
+    sweep = derived(layer / 2, "mm",
+                    "half a layer: a layer is level, so its sides are off by up to that along "
+                    "the screw, and rubbed; the hole is swept along it as far each way")
     v = {
         "twist": twist,
         "R": R,
-        "inset": fixed(0.88, "", "the sign fills 88% of the ball; outside it the white hoop, "
-                                 "3.5 mm at the middle: more sign, a thinner hoop"),
-        "wall": fixed(1.6, "mm", "strips and gaps held to 1.6 mm, not the 1.2 mm print limit: "
-                                 "the ground's strips are tall and thin"),
-        "gap": fixed(0.2, "mm", "square to the helical walls"),
-        "sweep": fixed(0.1, "mm", "the hole swept along the screw each way: the strips' sides "
-                                  "far out slant most, their layers step out and rubbed; from "
-                                  "0.12 the white strips beside the frets pinch under 1.6 mm, "
-                                  "from 0.15 the corners by the ring's cuts sharpen"),
+        "inset": choice(0.88, "", "the sign fills 88% of the ball; outside it the white hoop, "
+                                  "3.5 mm at the middle: more sign, a thinner hoop"),
+        "ring_out": choice(RING_OUT, "", "of the sign's disc: the black ring as wide as the "
+                                         "strokes, 0.10; drawn to 1 the hoop is 1 mm thinner"),
+        "foot_r": choice(11.0, "mm", "like the reference ball's; smaller, more of the ball on "
+                                     "supports, larger, more of it flat"),
+        "lip": choice(1.5, "mm", "of ring under the notch, for the finger to pull on"),
+        "band_n": choice(6, "", "periods of the meander round the hoop: 10 mm tall"),
+        "band_depth": choice(0.7, "mm", "how far the meander stands out"),
+        "band_wall": choice(50.0, "deg", "the meander's walls, from flat: steeper than the 45 "
+                                         "that print"),
+        "wall": override(1.6, LIMITS.min_xy_wall, "mm",
+                         "strips and gaps: the ground's strips are tall and thin"),
+        "ring_end": override(0.8, LIMITS.min_xy_wall, "mm",
+                             "two beads: the ring's ledges, and the ring behind the notch; it "
+                             "is 2 mm wide, a finger's catch and 1.2 do not both fit"),
+        "gap": limit(LIMITS, "min_gap", "mm", "square to the helical walls"),
+        "layer": layer,
+        "hoop_end": limit(LIMITS, "min_xy_wall", "mm", "the hoop's ledges, three beads: two "
+                                                       "peeled off their supports"),
+        "notch": limit(LIMITS, "finger_catch", "mm", "round the ring's side, into the ring: "
+                                                     "the ball is pulled apart, not turned"),
+        "bevel": limit(LIMITS, "elephant_foot", "mm", "both parts' edges at the foot, which "
+                                                      "would catch going together"),
+        "sweep": sweep,
     }
     hoop = Measure("hoop", "section", lambda env, b: b.sphere.radius - (
-        b.top.seam_r(max(RINGS)) + b.seam.lattice.xy_gap)) > 3.4
+        b.top.seam_r(env["ring_out"]) + b.seam.lattice.xy_gap)) > 3.4
     behind = Measure("behind meander", "mesh", lambda env, b: b.features["band"].min_gap(
         b.assembled()["ink"], 3.0) - b.seam.lattice.xy_gap) >= 2.3
+    # each number above that a print, the bed or a hand sets is held to it on the ball itself
+    ledge = Measure("hoop ledge", "mesh", lambda env, b: ledge_width(
+        b, b.top.seam_r(env["ring_out"]))) >= LIMITS.min_xy_wall - TOL
+    catch = Measure("finger catch", "mesh",
+                    lambda env, b: _pulled_ring(env, b)[0]) >= LIMITS.finger_catch - TOL
+    behind_notch = Measure("ring behind notch", "mesh", lambda env, b:
+                           _pulled_ring(env, b)[1] - env["ring_end"]) >= -TOL
+    back = Measure("foot edges", "mesh",
+                   lambda env, b: stands_back(b)) >= LIMITS.elephant_foot - TOL
     cons = [
+        (sweep >= layer / 2).named("layer steps").because(
+            "swept less, the strips' stepped sides rub"),
+        (Measure("stands without a brim", "section", lambda env, b: brim(b)) < LEAST).because(
+            "the slicer's own rule, from height and first layer; what keeps the foot large"),
+        (Measure("flat above the bed", "section", _flat_above_bed) > 0).because(
+            "the ring's flat is below the foot's otherwise; what keeps the foot small"),
+        ledge.because("two-bead ledges peeled off their supports"),
+        catch.because("the notch must catch a finger"),
+        behind_notch.because("two beads of ring at least left to pull by"),
+        back.because("the first layer squashes out that far"),
         _widths("ink", "strokes held to the wall width, at the ball's every section"),
         _widths("ground", "the white strips are tall and thin; this is what stops the twist"),
         Constraint("joint invariants", "section",

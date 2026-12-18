@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from ulzy3d.design import Constraint, Measure, fixed, free, pinned
+from ulzy3d.design import (Constraint, Measure, choice, derived, fixed, free, limit, override,
+                           pinned)
+from ulzy3d.limits import DEFAULT_LIMITS
 
 
 def test_expr_constraint_with_slack():
@@ -169,3 +171,34 @@ def test_explain_shape_for_a_pinned_solution():
 
 def test_scan_lists_errors_per_value():
     assert [bool(e) for _, e in scan(toy(), [5, 7])] == [False, True]
+
+
+# -- where the numbers come from ----------------------------------------------------------
+
+def sourced(**kw):
+    x, layer = free(0, 10, step=1.0), limit(DEFAULT_LIMITS, "layer", "mm")
+    v = {"x": x, "look": choice(3.0), "wall": override(1.6, DEFAULT_LIMITS.min_xy_wall, "mm"),
+         "layer": layer, "half": derived(layer / 2), "twice": derived(x * 2)}
+    return Design("s", v, maximize(x), lambda d, e: None, [(x <= 4).named("cap")], **kw)
+
+
+def test_derived_follows_limits_and_the_searched_value(tmp_path):
+    d = sourced(lock_file=tmp_path / "solved.lock")
+    s = d.solve()
+    assert s.env["half"] == DEFAULT_LIMITS.layer / 2 and s.env["twice"] == 8.0
+    s.write_lock()
+    assert d.lock().env == s.env
+
+
+def test_derived_must_follow_what_it_uses():
+    a = fixed(1.0)
+    with pytest.raises(ValueError, match="b is derived from a"):
+        Design("d", {"b": derived(a * 2), "a": a}, maximize(a), lambda d, e: None)
+
+
+def test_explain_groups_values_by_source():
+    out = sourced().solve().explain()
+    heads = [line.split(":")[0].strip() for line in out.splitlines()
+             if line.startswith(" ") and not line.startswith("  ")]
+    assert heads == ["solved", "choice", "override", "limit", "derived", "constraints"]
+    assert "wall = 1.6 mm  [override of 1.2 mm]" in out

@@ -2,6 +2,7 @@
 that can check it: "algebra" (numbers only), "section" (a slice) or "mesh" (the built piece)."""
 from __future__ import annotations
 
+import math
 import operator
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -10,6 +11,17 @@ from typing import Any, Literal
 Env = Mapping[str, float]
 Tier = Literal["algebra", "section", "mesh"]
 TIERS: tuple[Tier, ...] = ("algebra", "section", "mesh")
+
+# Where a variable's value comes from, in the order `explain` lists them:
+Source = Literal["solved", "choice", "override", "limit", "derived", "fixed"]
+SOURCES: dict[Source, str] = {
+    "solved": "the solver's answer",
+    "choice": "design choices: looks, size",
+    "override": "set by hand over a limit or the solver",
+    "limit": "print, material and hand limits, taken as they are",
+    "derived": "computed from the others",
+    "fixed": "fixed, source not given",
+}
 
 # comparison -> (sign of the slack, strict, symbol of the violation)
 _CMP = {
@@ -101,6 +113,9 @@ class Var(Expr):
     unit: str = ""
     why: str = ""
     name: str = ""          # set by Design
+    source: Source = "fixed"
+    of: float | None = None     # override: what would stand there otherwise
+    expr: Expr | None = None    # derived: what it is computed from
 
     @property
     def searched(self) -> bool:
@@ -114,21 +129,44 @@ class Var(Expr):
 
 
 def fixed(value: float, unit: str = "", why: str = "") -> Var:
-    """A number the search never moves."""
+    """A number the search never moves, its source not said: see choice, override, limit."""
     return Var(value, value, value, None, unit, why)
+
+
+def choice(value: float, unit: str = "", why: str = "") -> Var:
+    """A number the designer picked for looks or size. Nothing computes it; constraints may
+    still bound it."""
+    return Var(value, value, value, None, unit, why, source="choice")
+
+
+def override(value: float, of: float, unit: str = "", why: str = "") -> Var:
+    """A number set by hand where a limit or a computed value, `of`, would stand."""
+    return Var(value, value, value, None, unit, why, source="override", of=of)
+
+
+def limit(limits: Any, name: str, unit: str = "", why: str = "") -> Var:
+    """The field `name` of `limits` (PrintLimits), as it is."""
+    value = getattr(limits, name)
+    return Var(value, value, value, None, unit, f"{name}: {why}" if why else name,
+               source="limit")
+
+
+def derived(expr: Expr | float, unit: str = "", why: str = "") -> Var:
+    """A number computed from variables listed before it, anew for every value searched."""
+    return Var(math.nan, math.nan, None, None, unit, why, source="derived", expr=_expr(expr))
 
 
 def free(lo: float, hi: float, step: float | None = None, unit: str = "", why: str = "") -> Var:
     """A number the search picks in lo..hi."""
-    return Var(lo, hi, None, step, unit, why)
+    return Var(lo, hi, None, step, unit, why, source="solved")
 
 
 def pinned(value: float, lo: float, hi: float, step: float | None = None, unit: str = "",
            why: str = "") -> Var:
-    """A searched number that builds at `value`, which must lie in lo..hi."""
+    """A searched number that builds at `value`, set by hand over the solver; in lo..hi."""
     if not lo <= value <= hi:
         raise ValueError(f"pinned value {value:g} is outside {lo:g}..{hi:g}")
-    return Var(lo, hi, value, step, unit, why)
+    return Var(lo, hi, value, step, unit, why, source="override")
 
 
 @dataclass(frozen=True)

@@ -77,7 +77,8 @@ what sets it apart from its siblings, a bracelet's ornament or how a Soyombo mov
    (`piece.py`), `name` the same as the folder's, and its mechanism a `Joint`. It never imports
    the sketch. Now `make figure` and `make test` know it.
 3. **Design**, `design.py`, optional: a figure may define itself as variables with their
-   reasons, constraints and an objective (`ulzy3d.design`). `model.py` then builds `PIECE` from
+   reasons, constraints and an objective (`ulzy3d.design`). Each variable says where its value comes
+   from: `free` (solved), `choice`, `override` of a limit, `limit` or `derived`. `model.py` then builds `PIECE` from
    `solved.lock`, and `make solve FIG=NAME` rewrites the lock when the design changes (a test
    fails on a stale lock).
 4. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
@@ -108,6 +109,7 @@ src/ulzy3d/             the engine
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
   limits.py             PrintLimits: every print and material limit, in one place
+  brim.py               would the slicer give a part a brim, from its foot and height
   joints/               composable joint primitives + built-in mechanical verification contracts:
     base.py               Joint, BoundJoint, verify_all
     beam.py               cantilever strain (no CAD)
@@ -136,6 +138,7 @@ src/ulzy3d/             the engine
     seam.py               carry(): the sign carried down the screw as a Seam (sections, lattice, parts)
     features.py           ring ends, band, flat, bevels, groove, dimple, grip: cuts and additions
     figure.py             Part (body, additions, cuts) and BallFigure, the Piece
+    measure.py            what a built ball measures, for constraints: ledge, notch, foot, brim
   screwball.py          ScrewBall: the steps of `ball/` composed into one class, for the
                         straight sketch and the engine's tests
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh

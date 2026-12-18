@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ulzy3d.design.core import TIERS, Constraint, Env, Tier, Var
+from ulzy3d.design.core import SOURCES, TIERS, Constraint, Env, Tier, Var
 
 
 class Infeasible(Exception):
@@ -48,7 +48,13 @@ class Design:
         searched = [k for k, v in self.vars.items() if v.searched]
         if len(searched) > 1:
             raise ValueError(f"{self.name}: more than one searched variable: {searched}")
-        known = {id(v) for v in self.vars.values()}
+        known: set[int] = set()
+        for key, v in self.vars.items():
+            for u in v.expr.vars() if v.expr is not None else ():
+                if id(u) not in known:
+                    raise ValueError(f"{self.name}: {key} is derived from {u.name}, "
+                                     "which is not listed before it")
+            known.add(id(v))
         for c in self.constraints:
             for v in set().union(*(e.vars() for e in c.exprs)):
                 if id(v) not in known:
@@ -65,8 +71,16 @@ class Design:
         return v is not None and v.value is not None
 
     def _env(self, **override: float) -> dict[str, float]:
-        env = {k: v.value for k, v in self.vars.items() if v.value is not None}
-        env.update(override)
+        """Every value known, `override` in place of a variable's own; the derived ones
+        computed from those."""
+        env: dict[str, float] = {}
+        for k, v in self.vars.items():
+            if k in override:
+                env[k] = override[k]
+            elif v.value is not None:
+                env[k] = v.value
+            elif v.expr is not None and all(u.name in env for u in v.expr.vars()):
+                env[k] = v.expr.eval(env)
         return env
 
     def _errors(self, env: Env, upto: Tier, built: list | None = None) -> list[tuple[str, str]]:
@@ -180,7 +194,7 @@ class Design:
         env = self._env()
         v = self._searched()
         if v is not None and v.name not in env:
-            env[v.name] = table[v.name]
+            env = self._env(**{v.name: table[v.name]})
         elif v is not None and table.get(v.name) != env[v.name]:
             raise ValueError(f"{path}: stale lock: {v.name} is {env[v.name]:g} in the design "
                              f"but {table.get(v.name)} in the lock; {hint}")
@@ -201,13 +215,19 @@ class Solution:
 
     def explain(self) -> str:
         lines = [f"{self.design.name} ({self.design.variant})"]
-        for k, v in self.design.vars.items():
-            kind = "searched" if v.searched and v.value is None else (
-                "pinned" if v.searched else "fixed")
-            room = "".join(f"  {h}={x:g}" for h, x in self.headroom.items()
-                           if h.rsplit("_", 1)[0] == k)
-            lines.append(f"  {k} = {self.env[k]:g}{(' ' + v.unit) if v.unit else ''}"
-                         f"  [{kind}]{room}" + (f"  {v.why}" if v.why else ""))
+        for source, means in SOURCES.items():
+            of_it = {k: v for k, v in self.design.vars.items() if v.source == source}
+            if of_it:
+                lines.append(f" {source}: {means}")
+            for k, v in of_it.items():
+                kind = "pinned" if v.searched and v.value is not None else source
+                room = "".join(f"  {h}={x:g}" for h, x in self.headroom.items()
+                               if h.rsplit("_", 1)[0] == k)
+                unit = f" {v.unit}" if v.unit else ""
+                over = f" of {v.of:g}{unit}" if v.of is not None else ""
+                lines.append(f"  {k} = {self.env[k]:g}{unit}  [{kind}{over}]{room}"
+                             + (f"  {v.why}" if v.why else ""))
+        lines.append(" constraints: what must hold, whoever set the numbers")
         for c in self.design.constraints:
             s = self.slack.get(c.name)
             edge = next(iter(self.headroom), "the edge")

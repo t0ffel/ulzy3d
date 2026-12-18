@@ -21,6 +21,11 @@ class PrintLimits:
     max_bridge: float = 15.0       # PLA with part cooling bridges this cleanly
     max_cantilever: float = 1.5    # flat overhang held on one side (~4 line widths): no droop
     max_hole_r: float = 3.0        # horizontal holes up to ~6 mm across
+    # on the bed:
+    elephant_foot: float = 0.3     # the first layer squashes out: edges there stand back this far
+    max_speed: float = 300.0       # mm/s, the profile's fastest extrusion (its inner walls)
+    # in the hand:
+    finger_catch: float = 1.0      # least step a fingertip pulls on
 
 
 DEFAULT_LIMITS = PrintLimits()
