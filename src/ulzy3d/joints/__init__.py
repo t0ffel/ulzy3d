@@ -15,6 +15,8 @@ Primitives:
   CantileverSnap  -- in-plane flexing fork prongs with beam-strain & squeeze-sweep contract
   TBarJoint       -- rigid T-bar toggle + lip-roofed pocket with drop-in & capture contract
   ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
+  ScrewLattice    -- a twisted extrusion of any section against its outside (manifold3d), with
+                     clearance, helical slide sweep and strip widths
   RollerBearing   -- flat cageless roller bearing (manifold3d) with spin, capture & lean sweep
   PlanetaryGears  -- flat herringbone planetary gear set (manifold3d) with rolling & capture sweep
   BayonetSocket   -- ring round a loose ball, closed by a bayonet cap (manifold3d), with
@@ -35,6 +37,7 @@ from .bayonet import BayonetSocket
 from .beam import cantilever_strain, max_cantilever_deflection
 from .planetary import PlanetaryGears
 from .roller import RollerBearing
+from .lattice import ScrewLattice
 from .screw import ScrewSlideJoint
 
 if TYPE_CHECKING:
@@ -66,6 +69,7 @@ __all__ = [
     "RampBarb",
     "RevoluteHinge",
     "RollerBearing",
+    "ScrewLattice",
     "ScrewSlideJoint",
     "TBarJoint",
     "box",

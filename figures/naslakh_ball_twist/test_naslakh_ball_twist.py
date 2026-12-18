@@ -1,0 +1,88 @@
+"""The naslakh ball: what is special to it. Its screw, widths and printing are checked in
+checks/ through its joint and `supported_below`."""
+import math
+
+import pytest
+from manifold3d import CrossSection, JoinType, Manifold
+
+from figures.naslakh_ball_twist import model as f
+from ulzy3d.ornaments import ORNAMENT1
+from ulzy3d.naslakh import naslakh
+
+P = f.PIECE
+R = P.radius
+
+
+def test_names_match_the_solids():
+    assert P.part_names() == list(P.solids()) == list(P.assembled()) == ["ink", "ground"]
+
+
+def test_printed_parts_are_those_of_the_closed_ball_with_open_bottoms():
+    """Nothing added to print them: each part's foot is open where the other's columns go."""
+    for name, m in P.solids().items():
+        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-6), name
+        foot = m.slice(0.1)
+        assert len(foot.decompose()) > 1                        # strips, held by a brim
+        assert foot.area() < 0.6 * math.pi * P.foot_r ** 2
+
+
+def test_a_45_mm_ball_on_two_feet():
+    for name, m in P.solids().items():
+        x0, y0, z0, x1, y1, z1 = m.bounding_box()
+        assert z0 == pytest.approx(0, abs=1e-6) and z1 <= 2 * R
+        assert m.slice(0.1).area() > 40, name                  # on the bed, with a brim
+    assert 2 * R == 45.0 and 2 * P.foot_r == 22.0
+
+
+@pytest.mark.parametrize("r", [2.5, 6.0, 9.5, 13.0, 15.5])
+def test_from_above_the_ink_is_the_naslakh(r):
+    """Out to where the twist is wholly undone (r < R / sqrt 2), the strokes seen on top are the
+    sign's, with its lower stub; the ground is the rest, less the clearance."""
+    drawn = naslakh(joined=True).scale((P.inset * R, P.inset * R))
+    ring = CrossSection.circle(r, 512) - CrossSection.circle(r - 0.3, 512)
+    z = math.sqrt(R * R - r * r) - 0.05
+    ink, ground = (P.assembled()[k].slice(z) ^ ring for k in ("ink", "ground"))
+    wrong = (ink - drawn) + (drawn ^ ring) - ink
+    assert wrong.area() < 0.02 * ring.area()
+    assert (ground ^ drawn).area() < 0.005 * ring.area()
+    assert (ink + ground).area() > 0.8 * ring.area()           # the clearance at seams, no more
+
+
+def test_twist_widths_and_gap():
+    j = P.lattice
+    assert P.twist == 75.0 and P.inset == 0.88 and j.wall == 1.6
+    assert j.helix_deg(j.wall_r) < 35
+    assert j.xy_gap > j.gap
+
+
+def test_no_slivers_the_slicer_would_leave_out():
+    """Thinner than a bead (0.4 mm) and bigger than a dab: none in any layer where the ball's
+    side is steeper than 45 deg, so no knife edge where a part meets it at a slant. (Nearer the
+    poles every layer of a dome ends in such a rim, and it prints as top or bottom skin.)"""
+    steep = R / math.sqrt(2)
+    for name, m in P.assembled().items():
+        for z in [k * 0.25 for k in range(-int(4 * steep), int(4 * steep) + 1)]:
+            cs = m.slice(z)
+            thin = cs - cs.offset(-0.2, JoinType.Round).offset(0.25, JoinType.Round)
+            big = [p.area() for p in thin.decompose() if p.area() > 0.1]
+            assert not big, (name, z, big)
+
+
+def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
+    a, cut = P.assembled(), P.band_cut
+    assert P.band == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
+    assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
+    behind = cut.min_gap(a["ink"], 3.0) - P.lattice.xy_gap      # hoop left behind the cut
+    assert behind >= 1.2
+    _, _, z0, _, _, z1 = cut.bounding_box()
+    assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
+
+
+def test_a_thumb_dish_notches_to_turn_by_and_bevelled_feet():
+    a = P.assembled()
+    floor = -P.low + 0.05
+    dish = CrossSection.circle(P.dimple_r - 0.1, 96)
+    assert (a["ground"].slice(floor) ^ dish).area() < 1e-6
+    assert (a["ink"].slice(floor) ^ dish).area() > 30                 # strokes for the thumb
+    assert len(P.grip_cut.decompose()) >= 16
+    assert P.bevel == 0.3

@@ -145,3 +145,35 @@ def test_limits_decide():
     mesh = fidget([(8, 0), (10, 6), (8, 12), (5, 20)])
     assert not check_piece(mesh)
     assert check_piece(mesh, replace(DEFAULT_LIMITS, max_slope_deg=10.0))
+
+
+# ------------------------------------------- with supports
+
+class Supported:
+    """A ball on a small flat foot: its lower half overhangs, its upper half prints."""
+    name = "supported"
+
+    def __init__(self, supported_below=None, ledge=False):
+        ball = Manifold.sphere(10, 96) ^ Manifold.cube((30, 30, 30), True).translate((0, 0, 6.5))
+        if ledge:                            # a flat shelf high up, which supports do not reach
+            ball += Manifold.cube((14, 4, 2)).translate((0, -2, 6))
+        self.ball = ball.translate((0, 0, 8.5))     # foot 8.5 below the centre: ~58 deg there
+        if supported_below is not None:
+            self.supported_below = supported_below
+
+    def part_names(self):
+        return ["ball"]
+
+    def parts(self):
+        return [plate.from_manifold(self.ball)]
+
+
+def test_supports_hold_what_lies_below_their_height():
+    assert check_piece(Supported())                       # the lower dome overhangs
+    assert not check_piece(Supported(supported_below=8.5))   # up to the equator: held
+    assert check_piece(Supported(supported_below=1.0))    # not high enough: over 45 deg to 1.4 mm
+
+
+def test_above_the_supports_everything_is_still_checked():
+    (bad,) = check_piece(Supported(supported_below=8.5, ledge=True)).values()
+    assert any("cantilever" in p for p in bad)

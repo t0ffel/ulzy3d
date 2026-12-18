@@ -24,8 +24,8 @@ The bracelets have exact CAD geometry and so a STEP file; the Soyombo figures ar
 All output goes to `build/`, which git ignores.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each figure is one object, so its
-print-in-place joints keep their clearances; only soyombo_ball, put together by hand, is one
-object per part. No supports.
+print-in-place joints keep their clearances; only soyombo_ball and naslakh_ball_twist, put
+together by hand, are one object per part. No supports, except under naslakh_ball_twist.
 
 - **bracelet_meander**, openwork links of a meander band, prints flat. So do the other bracelets.
 - **bracelet_meander_negative**: the links are that meander's background, its strokes cut away.
@@ -46,6 +46,21 @@ object per part. No supports.
   front, drop the rayed cap in and turn it clockwise until it clicks; the other way opens it. No
   glue. For two colours, give the parts different filaments, or move the body to a plate of its
   own.
+- **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
+  colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
+  sign: the black part is its strokes, the white part its ground, a hoop round the middle
+  holding the ground together. They interlock right through the ball along a 75° twist, so from
+  below the sign comes out swirled. Round its middle, on the white hoop, runs the square
+  meander of soyombo_ball, raised 0.7 mm. Each part prints upright on its foot with **tree supports**
+  under the lower half of the ball, as the vortex ball it is after is printed: support type
+  tree(auto), style tree slim, threshold 42°, not on build plate only, with a 5 mm brim: on
+  its foot each part is separate strips, joined only higher up. Give the parts two filaments, or put each on a plate of its own. Screw the
+  white part down onto the black one, turning it as it goes; to take it apart, lift the white
+  part turning it anticlockwise (seen from above). For a hand: a shallow dish in the white
+  part's foot, where a thumb pushes the black part out by its strokes standing in it; notches
+  round the black ring, top and bottom, to turn it by; and both parts' edges bevelled 0.3 mm at
+  the foot, so the first layer's squish does not catch. The sketch `naslakh_ball_straight`
+  is the same ball sliding straight, the sign exact from both ends.
 
 ## Adding a figure
 
@@ -92,7 +107,8 @@ src/ulzy3d/             the engine
     hinge.py              RevoluteHinge
     snap.py               CantileverSnap, RampBarb, DiamondDetent
     tbar.py               TBarJoint
-    screw.py              ScrewSlideJoint (manifold3d, as the next three; those above use build123d)
+    screw.py              ScrewSlideJoint (manifold3d, as the next four; those above use build123d)
+    lattice.py            ScrewLattice: a twisted extrusion of any section against its outside
     roller.py             RollerBearing
     planetary.py          PlanetaryGears
     bayonet.py            BayonetSocket
@@ -105,6 +121,9 @@ src/ulzy3d/             the engine
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's moon and flame from the front, for the flat figures
+  naslakh.py            the түмэн наслах, the round longevity sign, as a 2D section
+  screwball.py          ScrewBall: a ball of an ornament's strokes and its ground, screwed together,
+                        a meander round its middle
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
@@ -115,7 +134,8 @@ src/ulzy3d/             the engine
   printcheck.py         check_piece: overhangs, bridges and mid-air starts of any piece
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
 checks/                 what figures must pass, run on those named:
-  test_every_figure.py    interface, joint contracts, no supports, fits the plate, STL and STEP
+  test_every_figure.py    interface, joint contracts, no supports (above a figure's
+                          `supported_below`), fits the plate, STL and STEP
   test_every_chain.py     bracelets: sizing, hinges, clasp closure, layer-by-layer walls and gaps
   test_every_clasp.py     bracelets, per clasp type: snap / insertion / fold simulations
   test_sliced_figures.py  the sliced plate; only with `pytest --slicer`
