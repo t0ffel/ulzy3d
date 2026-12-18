@@ -1,0 +1,143 @@
+"""The design package: variables, expressions, tiered constraints."""
+from __future__ import annotations
+
+import pytest
+
+from ulzy3d.design import Constraint, Measure, fixed, free, pinned
+
+
+def test_expr_constraint_with_slack():
+    R, t = fixed(22.5), free(0, 120)
+    R.name, t.name = "R", "twist"
+    c = (t / (2 * R) <= 2.0).named("rate")
+    env = {"R": 22.5, "twist": 45.0}
+    assert c.tier == "algebra" and c.check(env, None) == []
+    assert c.slack(env, None) == pytest.approx(1.0)
+    assert c.check({"R": 22.5, "twist": 99.0}, None)
+
+
+def test_measure_strict_and_tiered():
+    c = (Measure("hoop", "section", lambda env, b: b) > 3.4).because("3.5 nominal")
+    assert (c.name, c.tier, c.why) == ("hoop", "section", "3.5 nominal")
+    assert c.check({}, 3.458) == [] and c.check({}, 3.4)
+    assert c.slack({}, 3.458) == pytest.approx(0.058)
+
+
+def test_kinds_of_var():
+    assert not fixed(1.0).searched and free(0, 1).searched
+    p = pinned(75.0, 0, 120, step=1)
+    assert p.searched and p.value == 75.0
+
+
+def test_expr_vars_and_constraint_exprs():
+    a, b = fixed(1.0), free(0, 2)
+    a.name, b.name = "a", "b"
+    e = (a + 2 * b - 1) / 3
+    assert e.vars() == {a, b}
+    c = a < b
+    assert set().union(*(x.vars() for x in c.exprs)) == {a, b}
+    assert c.check({"a": 1.0, "b": 1.0}, None) == ["1.00 >= 1.00"]
+    assert c.check({"a": 1.0, "b": 2.0}, None) == []
+
+
+def test_no_truthiness_on_vars():
+    x = None
+    assert (x or free(0, 1)).searched
+
+
+def test_error_shows_both_sides():
+    t = free(0, 120)
+    t.name = "t"
+    assert (t <= 2.0).check({"t": 2.2}, None) == ["2.20 > 2.00"]
+
+
+# --- Design, solve, lock ---------------------------------------------------------------
+
+import json  # noqa: E402
+
+from ulzy3d.design import Design, Infeasible, maximize, scan  # noqa: E402
+
+
+def toy(x=None, **kw):
+    x, cap = x or free(0, 10, step=0.5), fixed(6.3)
+    return Design("toy", {"x": x, "cap": cap}, maximize(x), build=lambda d, env: None,
+                  constraints=[(x <= cap).named("cap")], **kw)
+
+
+def test_maximize_floors_and_names_what_binds():
+    s = toy().solve()
+    assert s.env["x"] == 6.0 and s.binding == ["cap"]
+
+
+def test_pinned_builds_at_its_value_and_reports_headroom():
+    s = toy(pinned(5.0, 0, 10, step=0.5)).solve()
+    assert s.env["x"] == 5.0 and s.headroom == {"x_max": 6.0}
+
+
+def test_pinned_headroom_is_searched_from_the_pin_not_from_lo():
+    x = pinned(7.0, 0, 10, step=1.0)
+    hole = Constraint("hole", "algebra", lambda env, b: ["x is 3"] if env["x"] == 3 else [])
+    s = Design("toy", {"x": x}, maximize(x), build=lambda d, env: None,
+               constraints=[hole, (x <= 8.0).named("cap")]).solve()
+    assert s.env["x"] == 7.0 and s.headroom == {"x_max": 8.0}
+
+
+def test_pinned_infeasible_raises():
+    with pytest.raises(Infeasible, match="cap"):
+        toy(pinned(8.0, 0, 10, step=0.5)).solve()
+
+
+def test_nothing_searched_evaluates_or_raises():
+    assert toy(fixed(5.0)).solve().env["x"] == 5.0
+    with pytest.raises(Infeasible, match="cap"):
+        toy(fixed(7.0)).solve()
+
+
+def test_two_searched_or_a_missing_var_are_refused():
+    x, y = free(0, 1), free(0, 1)
+    with pytest.raises(ValueError, match="searched"):
+        Design("t", {"x": x, "y": y}, maximize(x), build=lambda d, e: None)
+    with pytest.raises(ValueError, match="not in vars"):
+        Design("t", {"x": x}, maximize(x), build=lambda d, e: None, constraints=[x <= y])
+
+
+def test_lock_round_trip_keeps_other_variants(tmp_path):
+    f = tmp_path / "solved.lock"
+    toy(lock_file=f).solve().write_lock()
+    toy(lock_file=f, variant="other").solve().write_lock()
+    assert toy(lock_file=f).lock().env["x"] == 6.0
+    assert json.loads(f.read_text()).keys() == {"base", "other"}
+
+
+def test_missing_lock_says_how_to_make_it(tmp_path):
+    with pytest.raises(FileNotFoundError, match="make solve"):
+        toy(lock_file=tmp_path / "none.lock").lock()
+
+
+def test_lock_refuses_a_stale_pin(tmp_path):
+    f = tmp_path / "solved.lock"
+    toy(pinned(5.0, 0, 10, step=0.5), lock_file=f).solve().write_lock()
+    assert toy(pinned(5.0, 0, 10, step=0.5), lock_file=f).lock().env["x"] == 5.0
+    with pytest.raises(ValueError, match=r"stale.*x.*4.*5.*make solve FIG=toy"):
+        toy(pinned(4.0, 0, 10, step=0.5), lock_file=f).lock()
+
+
+def test_missing_lock_names_the_figure(tmp_path):
+    with pytest.raises(FileNotFoundError, match="make solve FIG=toy"):
+        toy(lock_file=tmp_path / "none.lock").lock()
+
+
+def test_pinned_outside_its_range_is_refused():
+    with pytest.raises(ValueError, match="outside"):
+        pinned(11.0, 0, 10)
+
+
+def test_explain_shape_for_a_pinned_solution():
+    out = toy(pinned(5.0, 0, 10, step=0.5, why="tested")).solve().explain()
+    assert "x = 5  [pinned]  x_max=6  tested" in out
+    assert "cap [algebra]" in out and "(binds past x_max)" in out
+    assert "(binding)" in toy().solve().explain()
+
+
+def test_scan_lists_errors_per_value():
+    assert [bool(e) for _, e in scan(toy(), [5, 7])] == [False, True]

@@ -1,0 +1,9 @@
+{
+ "base": {
+  "binding": [
+   "ground widths"
+  ],
+  "twist": 75.0,
+  "twist_max": 76.0
+ }
+}

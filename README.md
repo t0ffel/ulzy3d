@@ -13,6 +13,7 @@ make figure FIG="bracelet_meander soyombo_twist"  # both on one plate
 make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl
 make render FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.png, a picture
 make sketch FIG=NAME                              # run a figure's sketch.py, if it has one
+make solve FIG=NAME                               # rewrite figures/NAME/solved.lock from its design.py
 make test FIG=soyombo_twist                       # test one figure
 make test-engine                                  # test the engine
 make test-all                                     # both, for every figure
@@ -75,7 +76,11 @@ what sets it apart from its siblings, a bracelet's ornament or how a Soyombo mov
 2. **Model**, `model.py`, once the shape is settled: defines `PIECE`, with the methods of `Piece`
    (`piece.py`), `name` the same as the folder's, and its mechanism a `Joint`. It never imports
    the sketch. Now `make figure` and `make test` know it.
-3. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
+3. **Design**, `design.py`, optional: a figure may define itself as variables with their
+   reasons, constraints and an objective (`ulzy3d.design`). `model.py` then builds `PIECE` from
+   `solved.lock`, and `make solve FIG=NAME` rewrites the lock when the design changes (a test
+   fails on a stale lock).
+4. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
    the print limits and its joints' contracts.
 
 For a bracelet, `model.py` is one `Chain` with an ornament grid and a clasp; for a twist fidget, a
@@ -93,8 +98,10 @@ it). What a second figure needs moves into the engine.
 
 ```
 assets/                 reference images of the ornaments
-figures/NAME/           sketch.py, model.py, test_NAME.py
+figures/NAME/           sketch.py, model.py, design.py, solved.lock (the last two optional),
+                        test_NAME.py
 src/ulzy3d/             the engine
+  design/               variables, constraints, one-variable solve, lock
   figures.py            finds the figures by folder, loads those named
   cli.py                `ulzy3d` command (list / plate / export / render)
   piece.py              Piece: the interface every figure has, all the CLI and checks rely on
