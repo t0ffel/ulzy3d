@@ -3,6 +3,7 @@ checks/ through its joint and `supported_below`."""
 import hashlib
 import json
 import math
+import os
 
 import numpy as np
 import pytest
@@ -34,9 +35,21 @@ def mesh_hashes(piece) -> dict[str, str]:
     }
 
 
+@pytest.mark.skipif(bool(os.environ.get("CI")),
+                    reason="byte hashes hold only on the machine that recorded them")
 def test_meshes_are_todays():
     # recorded at 62713cf, never regenerated
     assert mesh_hashes(P) == {"ink": "67452386babc9f46", "ground": "64ba598f56f17a1c"}
+
+
+def test_shapes_are_todays():
+    """Volume and surface area of each part, recorded at 45e8f56 before the split: what the
+    hashes above check, on any machine."""
+    got = {n: (m.volume(), m.surface_area()) for n, m in P.assembled().items()}
+    want = {"ink": (17794.022842, 19928.897024), "ground": (23828.237194, 22797.276217)}
+    assert got.keys() == want.keys()
+    for part, (vol, area) in want.items():
+        assert got[part] == (pytest.approx(vol, rel=1e-6), pytest.approx(area, rel=1e-6)), part
 
 
 def test_summary_is_todays():

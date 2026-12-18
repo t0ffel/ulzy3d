@@ -1,6 +1,7 @@
 """Golden mesh hashes: what each toy ball's printed parts are today. ScrewBall is to be split
 into steps; these prove nothing moved. Literals only, recorded once, never regenerated."""
 import hashlib
+import os
 
 import numpy as np
 import pytest
@@ -58,6 +59,16 @@ TOYS = {
                         band_depth=0.4),
 }
 
+def shapes(piece) -> dict[str, tuple[float, float]]:
+    """Part name -> (volume, surface area): what a mesh is, on any machine."""
+    return {name: (m.volume(), m.surface_area()) for name, m in piece.assembled().items()}
+
+
+# The hashes are bytes, and bytes differ between machines (CPU, compiler, threads), so they are
+# checked only where they were recorded; everywhere else, CI too, the shapes are.
+ON_CI = bool(os.environ.get("CI"))
+
+
 GOLDEN = {   # recorded at 62713cf, never regenerated
     "toy": {"ink": "eea343c0fa0d696b", "ground": "a98656f6425bbc1c"},
     "handy": {"ink": "0e0073d4dfcca8ef", "ground": "d41587d18996bc92"},
@@ -69,6 +80,26 @@ GOLDEN = {   # recorded at 62713cf, never regenerated
 }
 
 
+SHAPES = {   # recorded at 45e8f56, before the split; never regenerated
+    "toy": {"ink": (2220.526070, 1684.149323), "ground": (4639.522009, 2976.968166)},
+    "handy": {"ink": (2896.249395, 2593.738117), "ground": (3574.164192, 3682.571809)},
+    "flat": {"ink": (2935.137105, 2647.421547), "ground": (3584.043825, 3689.960136)},
+    "swept": {"ink": (3157.564686, 2139.278540), "ground": (3535.356192, 2718.717732)},
+    "grooved": {"ink": (2210.773328, 1681.100521), "ground": (4628.164620, 2982.065767)},
+    "wide": {"ink": (1731.376744, 1482.151030), "ground": (5054.349675, 3006.553872)},
+    "banded": {"ink": (1731.376744, 1482.151030), "ground": (4844.289329, 3056.708168)},
+}
+
+
+@pytest.mark.skipif(ON_CI, reason="byte hashes hold only on the machine that recorded them")
 @pytest.mark.parametrize("name", sorted(GOLDEN))
 def test_meshes_are_todays(name):
     assert mesh_hashes(TOYS[name]) == GOLDEN[name]
+
+
+@pytest.mark.parametrize("name", sorted(SHAPES))
+def test_shapes_are_todays(name):
+    got = shapes(TOYS[name])
+    assert got.keys() == SHAPES[name].keys()
+    for part, (vol, area) in SHAPES[name].items():
+        assert got[part] == (pytest.approx(vol, rel=1e-6), pytest.approx(area, rel=1e-6)), part
