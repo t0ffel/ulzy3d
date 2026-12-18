@@ -51,9 +51,9 @@ def summary(R: float, twist: float) -> str:
 
 def _build(d, env) -> BallFigure:
     """The ball composed from its steps. The ring ends and the flat's depth take their radii as
-    c * inset * R, multiplied out in that order, as the meshes were recorded with (`top.seam_r`
-    is c * (inset * R), which may differ in the last bit); the flat band was recorded with
-    `top.seam_r`'s. The parts are made when first asked for: the sections' checks need only
+    c * inset * R, multiplied out in that order, as the meshes were recorded with; the flat band
+    was recorded with `top.seam_r(c)`, which is c * (inset * R) and so may differ from those in
+    the last bit. The parts are made when first asked for: the sections' checks need only
     the steps."""
     R, inset = env["R"], env["inset"]
     sphere = Sphere(R, FOOT_R, SEGMENTS)

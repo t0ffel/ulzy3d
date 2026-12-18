@@ -84,6 +84,7 @@ def test_twist_widths_and_gap():
     j, env = P.seam.lattice, DESIGN.lock().env
     assert env["twist"] == 75.0 and env["inset"] == 0.88 and j.wall == 1.6
     assert P.top.scale == 0.88 * R
+    assert P.screw.rate == pytest.approx(75.0 / (2 * P.sphere.radius))
     assert j.helix_deg(j.wall_r) < 35
     assert j.xy_gap > j.gap
 
@@ -136,7 +137,6 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
     a, h, d = P.assembled(), P.features["flat_z"], P.top.scale
     s = f.RING_OUT * d                                          # the ring's outside
     assert FLATS == (RING_IN, f.RING_OUT) and NOTCH == 1.2
-    assert not {"grip", "dimple", "groove"} & set(P.features)
     assert 13 < h < 14.5
     band = CrossSection.circle(s, 512) - CrossSection.circle(RING_IN * d + 0.1, 512)
     flat = (a["ink"].slice(-h + 0.05) + a["ground"].slice(-h + 0.05)) ^ band

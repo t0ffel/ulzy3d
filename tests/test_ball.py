@@ -81,5 +81,6 @@ def test_figure_makes_its_parts_when_first_asked_for_and_once():
     fig = BallFigure("toy", s.top.sphere, s.top, s.screw, s, make)
     assert fig.seam.sections and not made
     assert fig.part_names() == ["ink", "ground"] and list(fig.features) == ["none"]
-    fig.assembled(), fig.members
+    fig.assembled()
+    fig.members
     assert made == [1]

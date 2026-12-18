@@ -69,8 +69,7 @@ class BallFigure:
 
     @cached_property
     def _made(self) -> tuple[list[Part], dict[str, Any]]:
-        members, features = self.make()
-        return list(members), dict(features)
+        return self.make()
 
     @property
     def members(self) -> list[Part]:
