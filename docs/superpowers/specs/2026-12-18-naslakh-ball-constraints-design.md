@@ -98,7 +98,8 @@ never touching and never tighter than the gap.
 | `sweep` | fixed | 0.1 | layer steps rubbed; 0.12 pinches the ground |
 
 A **pinned** variable builds at its value but is searched over its range: the solve fails if the
-pinned value is infeasible, and reports the furthest feasible value as headroom.
+pinned value is infeasible, and reports the furthest feasible value as headroom, searched
+outward from the pinned value.
 
 ## Constraint tiers
 
@@ -113,8 +114,10 @@ The twist only changes the sections, so the search runs on the section tier (0.2
 no 3D. Mesh tier runs in tests.
 
 **Measured** (section tier): `narrow` passes 0–76°; ground fails from 77°, ink from 79°.
-Feasibility only worsens with twist (10° steps 0–120, plus 72–80), so bisection is valid. A
-slow test keeps that scan.
+A step-1 scan found twist 56 alone infeasible (a ground free end under 1.6 mm), 0–55 and 57–76
+feasible, 77+ infeasible. So a pinned value's headroom is searched from the pin toward the
+objective, where feasibility does only worsen (75–120 scanned); slow tests keep both the 75–120
+scan and the 56 hole.
 
 ## Lock
 
@@ -190,9 +193,13 @@ Open for phase 2, before charts go into `ScrewBall`:
   the widths. A miss is a finding, not a test to loosen.
 - **B, stereographic**: the sign drawn through a stereographic chart, edge kept at 56.7°.
   Predicted infeasible at any twist: the ring narrows ×0.55 in plan (1.98 → ~1.1 mm < 1.6).
-  Phase 1 measures this with a one-off probe (sign warped radially, `narrow` at twist 0) and
-  records the result here. Building B (charts, `--variant`) waits for the user's choice:
-  thinner wall for B, a wider ring, or the chart matched at the ring rather than the edge.
+  **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6): infeasible at
+  both twists tried, 0 and 75. Both ink and ground fail ("narrower than 1.60 mm somewhere"; 5
+  thinned places at 0°, 7 at 75°). The ring is the cause: it maps to 17.62–18.81 mm, 1.19 mm
+  wide (1.98 unwarped), and an opening of the ring band survives only up to 1.15 mm; the rest of
+  the warped ink survives to 2.95 mm. Options for the user: thinner wall for B (about 1.1 mm,
+  at the 1.2 mm limit), a wider ring, the chart matched at the ring rather than the edge, or
+  drop B. Building B (charts, `--variant`) waits for the choice.
 
 ## Report (shape)
 
