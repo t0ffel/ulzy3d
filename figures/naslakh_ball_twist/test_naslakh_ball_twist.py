@@ -120,3 +120,10 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
         (a["ink"].slice(top - 0.3) + a["ground"].slice(top - 0.3)).offset(0.15, JoinType.Round)
         .area(), rel=0.03)
     assert P.bevel == 0.3
+
+
+def test_side_walls_swept_for_the_layer_steps():
+    """The hole swept 0.05 mm along the screw each way: the sides of the ring's cuts, 19 mm out,
+    gain 0.03 mm, the round seams nothing; and the strips keep their 1.6 mm."""
+    assert P.sweep == 0.05
+    assert math.radians(P.rate) * P.sweep * P.inset * R == pytest.approx(0.029, abs=0.002)

@@ -37,6 +37,8 @@ REACH = 1.0         # mm, the extrusion runs on past the ball at both ends
 RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be thinner than this
 GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
 BEVEL_STEPS = 4     # and the bevel at the foot
+SWEEP_STEPS = 16    # turns the swept hole is joined from
+SWEEP_TOL = 0.001   # mm, and the corners it keeps apart at least
 DIMPLE_STEP = 0.4   # mm, upright rim of the dish on top
 
 
@@ -72,6 +74,7 @@ class ScrewBall:
     flat_z: float | None = None  # mm below the centre, that flat; None: where `rings` cut it
     notch: float = 0.0          # mm deep, a groove round the flat band's outside, to pull by
     notch_lip: float = 1.5      # mm, the band left under it
+    sweep: float = 0.0          # mm, the hole swept along the screw each way: room for layer steps
     steep: float = 1.0          # the steepest the top may fall, per mm out, where it is undone
     divisions: int = 120        # sections in the twisted extrusion
     segments: int = 192         # round the ball
@@ -131,8 +134,26 @@ class ScrewBall:
         R = self.radius
         ink = self._unwarp(self.ink.scale((self.inset * R, self.inset * R)))
         hole = ink.offset(self.lattice.xy_gap, JoinType.Miter)
+        if self.sweep > 0:
+            hole = self._swept(hole)
         return {"ink": ink, "hole": hole,
                 "ground": CrossSection.circle(R, self.segments) - hole}
+
+    def _swept(self, cs: CrossSection) -> CrossSection:
+        """cs swept `sweep` mm along the screw each way: turned by up to rate * sweep either way.
+
+        Printed in layers, a wall that slants steps out from its slope by up to half a layer's
+        height times its slant, and once the screw turns, the two parts' steps are out of line
+        and rub. A wall slants as far as it faces round the axis and stands out from it: the
+        sides of strips near the rim most, round seams not at all. Turning the hole widens the
+        gap by just that, r * rate * sweep where a wall faces round, nothing on a round seam.
+
+        The turned copies leave corners microns apart, which an STL's float32 would merge into
+        an open mesh: points nearer than SWEEP_TOL are simplified away."""
+        a = self.rate * self.sweep
+        return CrossSection.batch_boolean(
+            [cs.rotate(t) for t in np.linspace(-a, a, SWEEP_STEPS + 1)], OpType.Add
+        ).simplify(SWEEP_TOL)
 
     def _extruded(self, cs: CrossSection) -> Manifold:
         h = 2 * (self.radius + REACH)

@@ -11,7 +11,7 @@ from ulzy3d.joints import ScrewLattice
 from ulzy3d.joints.lattice import narrow, slide
 import ulzy3d.naslakh as N
 from ulzy3d.naslakh import naslakh
-from ulzy3d.screwball import RING_END, ScrewBall
+from ulzy3d.screwball import RING_END, SWEEP_TOL, ScrewBall
 
 
 def cross():
@@ -280,3 +280,40 @@ def test_notch_within_the_band_and_the_parts_screw_apart_both_ways():
     assert not (a["ink"].slice(z - 0.2) - inside).is_empty()        # the lip under it
     j = FLAT.lattice
     assert j.check_mechanics(a["ink"], a["ground"], steps=6) == []
+
+
+# The layers of a slanted wall step out from it, and two parts' steps, out of line once the
+# screw turns, rub. Sweeping the hole along the screw by `sweep` each way makes room for them.
+# A ring: its round seams get nothing; the two sides of its cut get r * rate * sweep.
+def ringed_cut():
+    ring = CrossSection.circle(1.0, 96) - CrossSection.circle(0.6, 96)
+    return ring - CrossSection.square((0.2, 3), center=True).translate((0, 1.5))
+
+
+SWEPT = ScrewBall("s", ringed_cut(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                  segments=96, inset=0.8, rings=(0.6, 1.0), sweep=0.3)
+
+
+def test_sweep_widens_the_gap_on_side_walls_not_on_round_seams():
+    plain = replace(SWEPT, sweep=0.0)
+    s = SWEPT.inset * SWEPT.radius
+    extra = math.radians(SWEPT.rate) * SWEPT.sweep            # per mm out, tangentially
+    wide, narrow_ = SWEPT.sections["hole"], plain.sections["hole"]
+    assert (narrow_ - wide.offset(0.005, JoinType.Miter)).is_empty()   # but what simplify shaves
+    grown = wide - narrow_
+    r0 = 0.6 * s + plain.lattice.xy_gap + 0.1                 # beside the round seams: none
+    inside = CrossSection.circle(0.6 * s - plain.lattice.xy_gap - 0.1, 96)
+    assert (grown ^ inside).area() < 1e-3
+    side = (grown - CrossSection.circle(r0, 96)) ^ CrossSection.circle(s - 0.1, 96)
+    assert side.area() == pytest.approx(2 * extra * ((s - 0.1) ** 2 - r0 ** 2) / 2, rel=0.05)
+    assert ScrewBall("t", ringed_cut(), radius=12.0).sweep == 0.0
+
+
+def test_swept_parts_keep_their_gap_and_slide_apart():
+    a = SWEPT.assembled()
+    assert [len(m.decompose()) for m in a.values()] == [1, 1]
+    assert a["ink"].min_gap(a["ground"], 1.0) >= SWEPT.gap - 0.01
+    assert not SWEPT.lattice.check_mechanics(a["ink"], a["ground"], steps=6)
+    for poly in SWEPT.sections["hole"].to_polygons():           # nothing float32 would merge
+        p = np.asarray(poly)
+        assert np.linalg.norm(p - np.roll(p, 1, axis=0), axis=1).min() >= 0.9 * SWEEP_TOL
