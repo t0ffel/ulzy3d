@@ -52,11 +52,13 @@ class ScrewLattice(Joint):
     gap    -- clearance square to the helical walls
     wall_r -- the furthest any wall stands from the axis: there the helix is steepest
     travel -- how far one side slides along the screw until the two are apart
+    wall   -- the narrowest a strip or gap between strips may be; None: the print limit
     """
     rate: float = 2.25
     gap: float = 0.2
     wall_r: float = 18.5
     travel: float = 42.0
+    wall: float | None = None
 
     def helix_deg(self, r: float) -> float:
         """Angle of the helix from vertical at radius r."""
@@ -75,6 +77,8 @@ class ScrewLattice(Joint):
         if steep > limits.max_slope_deg:
             errs.append(f"helix {steep:.1f} deg from vertical at r={self.wall_r:.1f} mm: the "
                         f"walls overhang more than {limits.max_slope_deg:.0f} deg")
+        if self.wall is not None and self.wall < limits.min_xy_wall:
+            errs.append(f"wall {self.wall:.2f} mm < min_xy_wall {limits.min_xy_wall:.2f} mm")
         if self.travel <= 0:
             errs.append("travel must be positive")
         return errs
@@ -107,5 +111,5 @@ class ScrewLattice(Joint):
         if apart < 1.0:
             errs.append(f"slid {self.travel:.1f} mm, still {apart:.2f} mm from parting")
         for k, cs in enumerate(sections):
-            errs += [f"section {k}: {e}" for e in narrow(cs, limits.min_xy_wall)]
+            errs += [f"section {k}: {e}" for e in narrow(cs, self.wall or limits.min_xy_wall)]
         return errs

@@ -12,7 +12,7 @@ one part is the sign's black strokes, the other its white ground.
 - Two parts, black and white, each one piece, interlocking right through the ball.
 - From straight above, the two colours draw the sign exactly. From below, the same parts show it
   swirled by the twist.
-- They part by a screw motion: 60 deg of twist over the ball's height.
+- They part by a screw motion: 75 deg of twist over the ball's height.
 - 45 mm across, PLA, 0.2 mm layers, on a Bambu P2S.
 
 ## Non-goals
@@ -71,3 +71,27 @@ A whole ball overhangs more than 45 deg below its middle whichever way it stands
 
 - Foot size: enough bed contact for both parts with a brim.
 - How many slide positions the sweep samples.
+
+## Second round (after review)
+
+- **Sturdier ground**: the sign fills 88% of the ball (hoop ~2.4 mm), and strips and gaps are held
+  to 1.6 mm (`ScrewLattice.wall`), not the 1.2 mm print limit. To pass, the sign's white gaps are
+  wider: slit 0.065, bands (0.18, 0.28), middle band 0.05, bars from 0.42, ring from 0.85, the
+  hooks shorter (they read as small nubs now). Twist 75 deg, up from 60: the most those widths
+  allow (at 80 deg the hooks' pockets pinch off).
+- **Clearance compared with the reference**: lined up, the reference's halves keep 0.20 mm in a
+  horizontal section, ~0.15 mm square to its walls at the rim, at 3 deg/mm of twist. Ours: 0.2 mm
+  square to the walls, 1.67 deg/mm.
+- **Knife edges**: tried first as a V-groove along every seam (`ScrewBall.groove`, kept, off).
+  It cut the slicer's unprinted outlines from 56 to 12, but its sloped sides came out as hundreds of
+  0.2-0.3 mm stair-step misses. The misses that mattered were all outside the round seams, where
+  an upright wall meets the ball at a slant (28 deg at the hoop, 42 at the ring): there a part is
+  cut back where it would be thinner than 0.8 mm (`ScrewBall.rings`). Sliced: no lasting gaps.
+- **Foot and bed tie**: foot 22 mm across, like the reference's. Each part stands on a 0.4 mm
+  plate (`ScrewBall.tie`) tying its strips together on the bed (5 and 6 of them), which also takes
+  the first layer's squish; it is peeled off after printing, as the reference's orange half has
+  a 0.85 mm ring at its fin ends that overlaps the blue half's cap.
+- **Slicer checks**: geometry is checked on the plate sliced without supports (Bambu Studio's
+  support layers fall between the part's and read as gaps). A second slice, with the tree
+  supports, checks that they stay below `supported_below`; the support probe allows support
+  only below it too.

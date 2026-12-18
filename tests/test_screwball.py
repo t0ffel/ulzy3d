@@ -5,12 +5,13 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from manifold3d import CrossSection
+from manifold3d import CrossSection, Manifold
 
 from ulzy3d.joints import ScrewLattice
 from ulzy3d.joints.lattice import narrow, slide
+import ulzy3d.naslakh as N
 from ulzy3d.naslakh import naslakh
-from ulzy3d.screwball import ScrewBall
+from ulzy3d.screwball import RING_END, ScrewBall
 
 
 def cross():
@@ -28,7 +29,8 @@ def test_naslakh_is_one_piece_only_with_the_lower_stub():
     assert len(naslakh(joined=True).decompose()) == 1
     assert len(naslakh(joined=False).decompose()) == 2       # as drawn
     lower_stub = naslakh(joined=True) - naslakh(joined=False)
-    assert lower_stub.area() == pytest.approx(0.12 * 0.116, rel=0.01)   # between the bands
+    between = 2 * N.STUB * (N.BAND[0] - N.BAND_MID)               # between the bands
+    assert lower_stub.area() == pytest.approx(between, rel=0.01)
 
 
 def test_naslakh_is_symmetric_and_fills_its_disc():
@@ -132,3 +134,38 @@ def test_parts_stand_apart_on_their_feet():
         assert m.slice(0.1).area() > 10
     assert s["ink"].min_gap(s["ground"], 10) >= 5.9
     assert TOY.supported_below == pytest.approx(TOY.low)
+
+
+def test_groove_runs_along_the_seams_and_keeps_each_part_whole():
+    grooved = ScrewBall("g", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                        segments=96, groove=0.4, groove_w=0.3)
+    plain, cut = TOY.assembled(), grooved.assembled()
+    for k in ("ink", "ground"):
+        assert len(cut[k].decompose()) == 1
+        assert 0 < plain[k].volume() - cut[k].volume() < 0.02 * plain[k].volume()
+    assert (grooved.seam_groove ^ Manifold.sphere(12.0 - 0.41, 96)).volume() < 1e-3   # shallow
+
+
+def test_round_seams_end_in_a_ledge_not_a_knife_edge():
+    """Outside the hoop's seam, the ground stops where it would be thinner than RING_END."""
+    wide = ScrewBall("w", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                     segments=96, inset=0.8)
+    R, inner = wide.radius, wide.inset * wide.radius + wide.lattice.xy_gap
+    z = math.sqrt(R * R - (inner + RING_END) ** 2)
+    ground = wide.assembled()["ground"]
+    assert len(ground.decompose()) == 1
+    out = CrossSection.circle(R + 1, 96) - CrossSection.circle(inner - 0.01, 96)
+    assert (ground.slice(z + 0.1) ^ out).area() < 1e-6
+    assert (ground.slice(z - 0.1) ^ out).area() > 0.5
+
+
+def test_bed_tie_holds_the_strips_and_comes_off():
+    tied = ScrewBall("t", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                     segments=96, tie=0.4)
+    for k, m in tied.solids().items():
+        assert m.bounding_box()[2] == pytest.approx(0, abs=1e-6)
+        assert len(m.decompose()) == 1
+        assert m.slice(0.2).area() == pytest.approx(math.pi * 25, rel=0.01)   # the whole foot
+        above = m ^ Manifold.cube((99, 99, 99)).translate((-50, -50, 0.4 + 0.05))
+        assert above.volume() == pytest.approx(tied.assembled()[k].volume(), rel=2e-3)
+    assert tied.supported_below == pytest.approx(tied.low + 0.4)

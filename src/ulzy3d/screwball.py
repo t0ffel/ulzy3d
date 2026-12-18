@@ -34,6 +34,9 @@ from .joints.lattice import slide
 SPACE = 6.0         # mm, between the parts on the plate
 STEP = 0.25         # mm, between points of an outline before it is warped
 REACH = 1.0         # mm, the extrusion runs on past the ball at both ends
+TIE_INTO = 0.02     # mm, the bed tie runs this far into the part above it
+RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be thinner than this
+GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
 
 
 @dataclass(frozen=True, eq=False)
@@ -47,6 +50,11 @@ class ScrewBall:
     gap: float = 0.2            # mm, square to the walls
     inset: float = 0.92         # of the radius: the strokes' disc; outside it, the hoop
     foot_r: float = 8.0         # mm, the flat it stands on
+    wall: float | None = None   # mm, narrowest strip or gap; None: the print limit
+    groove: float = 0.0         # mm, depth of the V-groove along every seam on the outside
+    groove_w: float | None = None   # mm, its half width at the surface; None: as deep (90 deg V)
+    tie: float = 0.0            # mm, plate on the bed tying each part's strips, peeled off after
+    rings: tuple[float, ...] = (1.0,)   # radii of the ornament's round seams; 1: the hoop's
     steep: float = 1.0          # the steepest the top may fall, per mm out, where it is undone
     divisions: int = 120        # sections in the twisted extrusion
     segments: int = 192         # round the ball
@@ -68,7 +76,7 @@ class ScrewBall:
     @property
     def lattice(self) -> ScrewLattice:
         return ScrewLattice(rate=self.rate, gap=self.gap, wall_r=self.inset * self.radius + 0.5,
-                            travel=2 * self.radius + 1.0)
+                            travel=2 * self.radius + 1.0, wall=self.wall)
 
     def turned(self, z):
         """deg the extrusion has turned at height z (it starts REACH below the ball)."""
@@ -124,9 +132,48 @@ class ScrewBall:
         return Manifold.sphere(R, self.segments) ^ floor
 
     @cached_property
+    def ring_ends(self) -> Manifold:
+        """Where a part, outside one of the ornament's round seams (`rings`), is thinner than
+        RING_END. A round seam's wall is upright and meets the ball at a slant: outside it, above
+        and below the middle, the part would thin to a knife edge (28 deg at the hoop, 42 at the
+        naslakh's ring) the slicer leaves unprinted. Cut off there, it ends in a small flat
+        ledge instead."""
+        R, g = self.radius, self.lattice.xy_gap
+        out = Manifold()
+        for c in self.rings:
+            inner = c * self.inset * R
+            if inner + g + RING_END >= R:
+                continue
+            z = math.sqrt(R * R - (inner + g + RING_END) ** 2)
+            ring = (CrossSection.circle(R + 1, self.segments)
+                    - CrossSection.circle(inner - 0.01, self.segments)).extrude(R)
+            out += ring.translate((0, 0, z)) + ring.translate((0, 0, -z - R))
+        return out
+
+    @cached_property
+    def seam_groove(self) -> Manifold:
+        """A V-groove, `groove` deep and 2 `groove_w` wide, along every seam where it meets the ball's
+        surface, in GROOVE_STEPS steps. Where a strip's wall meets the ball at a slant, the strip
+        would end in a knife edge, too thin to print and sharp in the hand; the groove cuts it
+        back to a flat. It also draws the seams as lines."""
+        if self.groove <= 0:
+            return Manifold()
+        R, ink, g = self.radius, self.sections["ink"], self.lattice.xy_gap
+        out = Manifold()
+        for k in range(1, GROOVE_STEPS + 1):
+            depth = self.groove * k / GROOVE_STEPS
+            half = (self.groove_w or self.groove) * (GROOVE_STEPS - k + 1) / GROOVE_STEPS
+            band = ink.offset(g + half, JoinType.Miter) - ink.offset(-half, JoinType.Miter)
+            shell = Manifold.sphere(R + 1, self.segments) - Manifold.sphere(R - depth, self.segments)
+            out += shell ^ self._extruded(band)
+        return out
+
+    @cached_property
     def _assembled(self) -> dict[str, Manifold]:
-        return {"ink": self.ball ^ self._extruded(self.sections["ink"]),
-                "ground": self.ball - self._extruded(self.sections["hole"])}
+        cut = self.seam_groove
+        cut = cut + self.ring_ends
+        return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) - cut,
+                "ground": (self.ball - self._extruded(self.sections["hole"])) - cut}
 
     def assembled(self) -> dict[str, Manifold]:
         """The closed ball about its centre, by part name."""
@@ -138,14 +185,27 @@ class ScrewBall:
         return {"ink": a["ink"], "ground": slide(a["ground"], dz, self.rate)}
 
     @cached_property
+    def bed_tie(self) -> Manifold:
+        """The plate each part stands on as printed, `tie` thick, the size of its foot. On the
+        foot the part is many strips, which join one another only higher up: the plate holds them
+        on the bed meanwhile, and takes the first layer's squish (elephant's foot) instead of the
+        part. Peeled off after printing; it would stop the parts closing. It runs TIE_INTO into
+        the part, to be one solid with it."""
+        if self.tie <= 0:
+            return Manifold()
+        return CrossSection.circle(self.foot_r, self.segments).extrude(self.tie + TIE_INTO)
+
+    @cached_property
     def _solids(self) -> dict[str, Manifold]:
-        up = (0, 0, self.low)
+        up = (0, 0, self.low + self.tie)
         a = self._assembled
-        return {"ink": a["ink"].translate(up),
-                "ground": a["ground"].translate(up).translate((2 * self.radius + SPACE, 0, 0))}
+        return {"ink": a["ink"].translate(up) + self.bed_tie,
+                "ground": (a["ground"].translate(up) + self.bed_tie)
+                .translate((2 * self.radius + SPACE, 0, 0))}
 
     def solids(self) -> dict[str, Manifold]:
-        """The parts by name, as printed: upright on their feet, side by side."""
+        """The parts by name, as printed: upright on their feet, on their bed ties, side by
+        side."""
         return dict(self._solids)
 
     # ------------------------------------------------------------------ Piece
@@ -153,7 +213,7 @@ class ScrewBall:
     @property
     def supported_below(self) -> float:
         """mm above the bed up to which the slicer's supports hold the parts: the equator."""
-        return self.low
+        return self.low + self.tie
 
     def part_names(self) -> list[str]:
         return list(self._solids)

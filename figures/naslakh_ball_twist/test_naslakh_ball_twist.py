@@ -3,7 +3,7 @@ checks/ through its joint and `supported_below`."""
 import math
 
 import pytest
-from manifold3d import CrossSection
+from manifold3d import CrossSection, JoinType, Manifold
 
 from figures.naslakh_ball_twist import model as f
 from ulzy3d.naslakh import naslakh
@@ -16,17 +16,19 @@ def test_names_match_the_solids():
     assert P.part_names() == list(P.solids()) == list(P.assembled()) == ["ink", "ground"]
 
 
-def test_printed_parts_are_those_of_the_closed_ball():
+def test_printed_parts_are_those_of_the_closed_ball_on_their_bed_ties():
     for name, m in P.solids().items():
-        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-6), name
+        above = m ^ Manifold.cube((999, 999, 99)).translate((-500, -500, P.tie + 0.05))
+        assert above.volume() == pytest.approx(P.assembled()[name].volume(), rel=2e-3), name
+        assert len(m.slice(P.tie + 0.1).decompose()) > 1        # strips, tied only by the plate
 
 
 def test_a_45_mm_ball_on_two_feet():
     for name, m in P.solids().items():
         x0, y0, z0, x1, y1, z1 = m.bounding_box()
         assert z0 == pytest.approx(0, abs=1e-6) and z1 <= 2 * R
-        assert m.slice(0.1).area() > 40, name                  # sticks to the bed, with a brim
-    assert 2 * R == 45.0
+        assert m.slice(0.1).area() == pytest.approx(math.pi * P.foot_r ** 2, rel=0.01), name
+    assert 2 * R == 45.0 and 2 * P.foot_r == 22.0
 
 
 @pytest.mark.parametrize("r", [2.5, 6.0, 9.5, 13.0, 15.5])
@@ -43,8 +45,21 @@ def test_from_above_the_ink_is_the_naslakh(r):
     assert (ink + ground).area() > 0.8 * ring.area()           # the clearance at seams, no more
 
 
-def test_the_twist_is_gentle_and_the_gap_square_to_it():
+def test_twist_widths_and_gap():
     j = P.lattice
-    assert P.twist == 60.0
-    assert j.helix_deg(j.wall_r) < 30
+    assert P.twist == 75.0 and P.inset == 0.88 and j.wall == 1.6
+    assert j.helix_deg(j.wall_r) < 35
     assert j.xy_gap > j.gap
+
+
+def test_no_slivers_the_slicer_would_leave_out():
+    """Thinner than a bead (0.4 mm) and bigger than a dab: none in any layer where the ball's
+    side is steeper than 45 deg, so no knife edge where a part meets it at a slant. (Nearer the
+    poles every layer of a dome ends in such a rim, and it prints as top or bottom skin.)"""
+    steep = R / math.sqrt(2) - P.tie
+    for name, m in P.assembled().items():
+        for z in [k * 0.25 for k in range(-int(4 * steep), int(4 * steep) + 1)]:
+            cs = m.slice(z)
+            thin = cs - cs.offset(-0.2, JoinType.Round).offset(0.25, JoinType.Round)
+            big = [p.area() for p in thin.decompose() if p.area() > 0.1]
+            assert not big, (name, z, big)

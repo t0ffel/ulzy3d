@@ -10,15 +10,16 @@ from manifold3d import CrossSection
 
 SEGMENTS = 256
 
-RING_IN = 0.84          # of the radius; the ring runs out to 1
-SLIT = 0.05             # half width of the slit down the middle, through ring and frets
+RING_IN = 0.85          # of the radius; the ring runs out to 1
+SLIT = 0.065            # half width of the slit down the middle, through ring and frets
 STEM = 0.16             # a fret's stem, from the slit out to here
-BAR = (0.41, 0.53)      # a fret's bar, from the bands outward (y)
-BAR_END = 0.50          # x: clear of the ring, for the ground between
-HOOK = ((0.47, 0.47), (0.39, 0.58), 0.11)  # the hook back up and in: from, to, width
-BAND_MID = 0.058        # half height of the middle band
-BAND = (0.174, 0.29)    # the outer bands (y); the ring is open beside the bands between them
+BAR = (0.42, 0.53)      # a fret's bar, from the bands outward (y)
+BAR_END = 0.48          # x: clear of the ring, for the ground between
+HOOK = ((0.45, 0.475), (0.40, 0.56), 0.11)  # the hook back up and in: from, to, width
+BAND_MID = 0.05         # half height of the middle band
+BAND = (0.18, 0.28)     # the outer bands (y); the ring is open beside the bands between them
 STUB = 0.06             # half width of a stub between bands
+RINGS = (RING_IN, 1.0)  # radii of the round seams: inside the ring, and round it
 
 
 def rect(x0, y0, x1, y1) -> CrossSection:
