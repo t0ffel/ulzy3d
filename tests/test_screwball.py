@@ -65,6 +65,23 @@ def test_narrow_finds_a_neck():
     assert not narrow(necked, 0.8)
 
 
+def test_narrow_finds_a_free_end_but_not_a_corner():
+    """A strip that ends, narrower than a wall, does not fall in two when thinned: it only gets
+    shorter. Opened, it is lost whole; a corner loses a cusp, which is passed down to 40 deg."""
+    block = CrossSection.square((10, 4))
+    def stub(w, h):
+        return block + CrossSection.square((w, h)).translate((5 - w / 2, 4))
+    def tip(deg):
+        return CrossSection([[(0, 0), (10, 0), (5, 5 / math.tan(math.radians(deg) / 2))]])
+    assert not narrow(block, 1.6) and not narrow(stub(2.0, 5), 1.6)
+    assert not narrow(tip(50), 1.6) and not narrow(tip(60), 1.6)
+    for cs in (stub(0.6, 5), stub(1.5, 6), tip(30)):
+        errs = narrow(cs, 1.6)
+        assert errs and "free end" in errs[0], errs
+    assert not narrow(stub(0.6, 5), 0.5)
+    assert not narrow(tip(30), 1.6, corner=25)
+
+
 # ------------------------------------------------------------------ the ball
 
 def test_toy_parts_are_one_piece_each_and_fill_the_ball():
