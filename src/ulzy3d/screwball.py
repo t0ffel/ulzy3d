@@ -55,9 +55,10 @@ class ScrewBall:
     groove_w: float | None = None   # mm, its half width at the surface; None: as deep (90 deg V)
     tie: float = 0.0            # mm, plate on the bed tying each part's strips, peeled off after
     rings: tuple[float, ...] = (1.0,)   # radii of the ornament's round seams; 1: the hoop's
-    band: CrossSection | None = field(default=None, repr=False)  # motif round the middle, mm
-    band_n: int = 8             # times round
-    band_depth: float = 0.5     # mm, sunk into the hoop
+    band: tuple[str, ...] | None = None  # grid ('.' = ground) of a band round the middle
+    band_n: int = 6             # periods round
+    band_depth: float = 0.7     # mm, how deep its ground lies
+    band_wall: float = 50.0     # deg from flat at least, walls that face down: no overhang
     steep: float = 1.0          # the steepest the top may fall, per mm out, where it is undone
     divisions: int = 120        # sections in the twisted extrusion
     segments: int = 192         # round the ball
@@ -155,21 +156,35 @@ class ScrewBall:
 
     @cached_property
     def band_cut(self) -> Manifold:
-        """The `band` motif, `band_n` times round the ball's middle, sunk `band_depth` into the
-        hoop. Drawn flat, x along the equator and y up, in mm, centred; laid on the ball by arc
-        length both ways."""
-        if self.band is None:
-            return Manifold()
-        R, d = self.radius, self.band_depth
-        slab = self.band.extrude(d + 1.0).refine_to_length(0.3)
+        """What to cut from the ground to leave the `band` grid raised round the ball's middle,
+        `band_n` periods round. Laid out in square cells, Mercator fashion, so that it keeps its
+        right angles (as soyombo_ball's meander).
 
-        def onto(v):
-            lon, lat, rad = v[:, 0] / R, v[:, 1] / R, R - d + v[:, 2]
-            return np.column_stack([rad * np.cos(lat) * np.cos(lon),
-                                    rad * np.cos(lat) * np.sin(lon), rad * np.sin(lat)])
-        one = slab.warp_batch(onto)
-        return Manifold.batch_boolean([one.rotate((0, 0, 360 * k / self.band_n))
-                                       for k in range(self.band_n)], OpType.Add)
+        Cut square to the ball, walls would overhang below the middle; cut at a slant, the lips
+        below them would be thin as a knife. What both cuts have in common has neither fault."""
+        if not self.band:
+            return Manifold()
+        rows, cols, R = len(self.band), len(self.band[0]), self.radius
+        cell = 2 * math.pi / (self.band_n * cols)
+        cells = [CrossSection.square((1, 1)).translate((c, rows - 1 - r))
+                 for r, row in enumerate(self.band) for c, ch in enumerate(row) if ch == "."]
+        plan = CrossSection.batch_boolean(cells, OpType.Add)
+
+        def wrapped(section, steepest):
+            def wrap(q):
+                a = q[:, 0] * cell
+                lat = np.arctan(np.sinh((q[:, 1] - rows / 2) * cell))
+                n = np.c_[np.cos(lat) * np.cos(a), np.cos(lat) * np.sin(a), np.sin(lat)]
+                up = np.maximum(np.arcsin(np.clip(n[:, 2], -1, 1)), steepest)
+                flat = n[:, :2] / np.maximum(np.hypot(n[:, 0], n[:, 1]), 1e-9)[:, None]
+                way = np.c_[flat * np.cos(up)[:, None], np.sin(up)]
+                return R * n + (-1.2 + 1.8 * q[:, 2:]) * way
+            return section.extrude(1).refine_to_length(0.25).warp_batch(wrap)
+        wide = plan.offset(0.02, JoinType.Miter)
+        one = wrapped(wide, -math.pi / 2) ^ wrapped(plan, math.radians(self.band_wall))
+        whole = Manifold.batch_boolean([one.rotate((0, 0, 360 * k / self.band_n))
+                                        for k in range(self.band_n)], OpType.Add)
+        return whole - Manifold.sphere(R - self.band_depth, self.segments)
 
     @cached_property
     def seam_groove(self) -> Manifold:

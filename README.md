@@ -50,8 +50,8 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
   sign: the black part is its strokes, the white part its ground, a hoop round the middle
   holding the ground together. They interlock right through the ball along a 75° twist, so from
-  below the sign comes out swirled. Round its middle, sunk into the white hoop, run eight
-  өлзий (ölzii), endless knots. Each part prints upright on its foot with **tree supports**
+  below the sign comes out swirled. Round its middle, on the white hoop, runs the square
+  meander of soyombo_ball, raised 0.7 mm. Each part prints upright on its foot with **tree supports**
   under the lower half of the ball, as the vortex ball it is after is printed: support type
   tree(auto), style tree slim, threshold 42°, not on build plate only. Each stands on a 0.4 mm
   plate that ties its strips together on the bed: **peel it off** after printing, or the parts
@@ -119,9 +119,8 @@ src/ulzy3d/             the engine
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's moon and flame from the front, for the flat figures
   naslakh.py            the түмэн наслах, the round longevity sign, as a 2D section
-  olzii.py              the өлзий, the endless knot, as a 2D section
   screwball.py          ScrewBall: a ball of an ornament's strokes and its ground, screwed together,
-                        a motif round its middle
+                        a meander round its middle
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)

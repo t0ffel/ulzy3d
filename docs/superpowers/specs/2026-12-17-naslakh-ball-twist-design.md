@@ -96,11 +96,11 @@ A whole ball overhangs more than 45 deg below its middle whichever way it stands
   supports, checks that they stay below `supported_below`; the support probe allows support
   only below it too.
 
-## Knots round the middle
+## Meander round the middle
 
-- Eight өлзий (endless knots, after assets/ornament2.jpg, simplified: two strands each way and
-  a square loop at each corner) run round the equator, sunk 0.5 mm into the white hoop
-  (`ScrewBall.band`). As a relief on one part, the holes the knot encloses are no trouble; as
-  the top-view ornament they would have been loose pieces of ground.
-- 11 mm tall: that leaves 1.3 mm of hoop behind a knot (12 mm would leave 1.19). Laid on the
-  ball by arc length, x along the equator and y up.
+- soyombo_ball's square meander (ORNAMENT1 without its edge bars) runs round the equator on the
+  white hoop, made the same way (`ScrewBall.band`): square Mercator cells, ground 0.7 mm deep,
+  walls the intersection of a cut square to the ball and one laid back 50 deg, so none
+  overhangs. Six periods round: 1.96 mm cells, a band ~10 mm tall, leaving 1.36 mm of hoop
+  behind its ground (1.2 needed).
+- Tried first: eight endless knots sunk in the hoop; dropped for the meander.

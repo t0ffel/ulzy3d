@@ -173,26 +173,35 @@ def test_bed_tie_holds_the_strips_and_comes_off():
 
 # ------------------------------------------------------------------ a band round the middle
 
-def test_olzii_is_one_band_round_five_holes():
-    from ulzy3d.olzii import olzii
-    k = olzii(10.0)
-    assert len(k.decompose()) == 1
-    assert len(k.to_polygons()) == 6                         # its outline and five holes
-    x0, y0, x1, y1 = (round(float(v), 6) for v in np.ravel(k.bounds()))
-    assert (y1 - y0) == pytest.approx(10.0) and (x1 - x0) == pytest.approx(10.0)
-
-
-def test_band_is_sunk_round_the_middle_of_the_ground_only():
-    motif = CrossSection.square((2.0, 2.0), center=True)
+def test_band_raises_its_grid_round_the_middle_of_the_ground_only():
+    grid = ("....", ".##.", "....")                   # a raised square in each period
     banded = ScrewBall("b", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
-                       segments=96, inset=0.8, band=motif, band_n=6, band_depth=0.4)
+                       segments=96, inset=0.8, band=grid, band_n=6, band_depth=0.4)
     a, cut = banded.assembled(), banded.band_cut
-    assert len(cut.decompose()) == 6
-    assert cut.volume() == pytest.approx(6 * 4.0 * 1.4, rel=0.1)   # extruded 0.4 deep + 1 out
+    assert len(a["ground"].decompose()) == 1
+    assert len(cut.decompose()) == 1                   # its ground runs on from period to period
     assert (cut ^ a["ink"]).volume() < 1e-6
+    cell = 2 * math.pi * 12.0 / 24                    # mm of equator per cell
     plain = ScrewBall("p", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
                       segments=96, inset=0.8).assembled()
-    assert plain["ground"].volume() - a["ground"].volume() == pytest.approx(6 * 4.0 * 0.4, rel=0.1)
+    taken = plain["ground"].volume() - a["ground"].volume()
+    assert taken == pytest.approx(6 * 10 * cell ** 2 * 0.4, rel=0.15)   # 10 ground cells each
     _, _, z0, _, _, z1 = cut.bounding_box()
-    top = 13.0 * math.sin(1.0 / 12.0)                  # 1 mm of arc up, at its outer face
-    assert z0 == pytest.approx(-top, abs=0.02) and z1 == pytest.approx(top, abs=0.02)
+    assert 1.2 * cell < -z0 < z1 < 1.6 * cell         # lower walls laid back
+
+
+def test_band_walls_do_not_overhang():
+    """In the band, no face looks down steeper than its walls are laid back: band_wall from
+    flat."""
+    grid = ("....", ".##.", "....")
+    banded = ScrewBall("b", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                       segments=96, inset=0.8, band=grid, band_n=6, band_depth=0.6)
+    _, _, z0, _, _, z1 = banded.band_cut.bounding_box()
+    mesh = banded.assembled()["ground"].to_mesh()
+    v, t = np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts)
+    tri = v[t]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    size = np.linalg.norm(n, axis=1)
+    keep = (size > 1e-6) & (tri[:, :, 2].min(1) > z0 - 0.01) & (tri[:, :, 2].max(1) < z1 + 0.01)
+    nz = n[keep, 2] / size[keep]
+    assert nz.min() >= -math.cos(math.radians(banded.band_wall)) - 0.02

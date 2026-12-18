@@ -6,6 +6,7 @@ import pytest
 from manifold3d import CrossSection, JoinType, Manifold
 
 from figures.naslakh_ball_twist import model as f
+from ulzy3d.ornaments import ORNAMENT1
 from ulzy3d.naslakh import naslakh
 
 P = f.PIECE
@@ -65,11 +66,11 @@ def test_no_slivers_the_slicer_would_leave_out():
             assert not big, (name, z, big)
 
 
-def test_eight_knots_round_the_middle_leave_the_hoop_a_wall():
+def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
     a, cut = P.assembled(), P.band_cut
-    assert P.band_n == 8 and len(cut.decompose()) == 8
+    assert P.band == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
     assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
-    behind = cut.min_gap(a["ink"], 3.0) - P.lattice.xy_gap      # hoop left behind a knot
+    behind = cut.min_gap(a["ink"], 3.0) - P.lattice.xy_gap      # hoop left behind the cut
     assert behind >= 1.2
     _, _, z0, _, _, z1 = cut.bounding_box()
-    assert -6.5 < z0 < -5 and 5 < z1 < 6.5                      # ~11 mm, on the middle
+    assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
