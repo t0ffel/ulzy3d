@@ -5,9 +5,11 @@ its top through a chart, a screw through it, and the seam the sign is carried do
     top = project(sign, Orthographic(), sphere, scale)
     screw = Screw.through(sphere, twist)
     seam = carry(top, screw, gap)
-    ink = seam.part("ink").add(...).cut(...)        # what is added and cut: ball.features
-    ground = seam.part("ground").add(...).cut(...)
-    figure = BallFigure(name, sphere, top, screw, seam, [ink, ground])
+    def make():                                     # the parts, made when first asked for
+        ink = seam.part("ink").add(...).cut(...)    # what is added and cut: ball.features
+        ground = seam.part("ground").add(...).cut(...)
+        return [ink, ground], {"band": ...}         # and the features, by name
+    figure = BallFigure(name, sphere, top, screw, seam, make)
 """
 from . import features
 from .charts import Chart, Orthographic, Stereographic

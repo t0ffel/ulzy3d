@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 from manifold3d import CrossSection, Manifold
 
-from ulzy3d.ball import REACH, Orthographic, Part, Screw, Sphere, Stereographic, carry, project
+from ulzy3d.ball import (REACH, BallFigure, Orthographic, Part, Screw, Sphere, Stereographic,
+                         carry, project)
 
 
 def cross():
@@ -38,8 +39,8 @@ def test_seam_parts_lie_each_on_its_side_and_fill_the_ball_but_the_gap():
 
 def test_part_refuses_an_addition_outside_its_side():
     side = Manifold.cube((2, 2, 2))
-    p = Part("p", side, side)
-    with pytest.raises(ValueError, match="p"):
+    p = Part("probe", side, side)
+    with pytest.raises(ValueError, match="'probe'"):
         p.add(Manifold.cube((3, 3, 3)))
 
 
@@ -69,3 +70,16 @@ def test_screw_through_turns_by_the_twist_over_the_sphere():
     assert (s.start, s.height) == (-12.0 - REACH, 2 * (12.0 + REACH))
     assert s.turned(-12.0) == pytest.approx(s.rate * REACH)
     assert s.turned(12.0) - s.turned(-12.0) == pytest.approx(60.0)
+
+
+def test_figure_makes_its_parts_when_first_asked_for_and_once():
+    s, made = toy_seam(), []
+
+    def make():
+        made.append(1)
+        return [s.part("ink"), s.part("ground")], {"none": Manifold()}
+    fig = BallFigure("toy", s.top.sphere, s.top, s.screw, s, make)
+    assert fig.seam.sections and not made
+    assert fig.part_names() == ["ink", "ground"] and list(fig.features) == ["none"]
+    fig.assembled(), fig.members
+    assert made == [1]

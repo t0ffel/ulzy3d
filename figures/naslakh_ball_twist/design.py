@@ -3,15 +3,19 @@
 `search="twist"` (the ball as printed): twist is pinned at 75, searched 0-120 for its headroom.
 `search="R"` (the question turned round): twist fixed at 75, the smallest ball that holds.
 """
-from dataclasses import replace
 from pathlib import Path
 
+from manifold3d import Manifold
+
+from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
+from ulzy3d.ball.features import RING_END, band_cut, bevels, flat_band, flat_depth, ring_ends
 from ulzy3d.design import (Constraint, Design, Measure, fixed, free, maximize, minimize,
                            pinned)
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
-from ulzy3d.screwball import ScrewBall
+
+NAME = "naslakh_ball_twist"
 
 # Why these values (the ball as printed):
 #   ring_out 0.95: the black ring ends at 0.95 of the disc, 0.10 wide like the bands and stems,
@@ -29,21 +33,57 @@ from ulzy3d.screwball import ScrewBall
 #     tall, 2.35 mm of hoop behind it.
 #   sweep 0.1: see the variable below.
 RING_OUT = 0.95
-BASE = ScrewBall("naslakh_ball_twist", naslakh(joined=True, ring_out=RING_OUT), radius=22.5,
-                 twist=75.0, inset=0.88, wall=1.6, rings=(RING_IN, RING_OUT), hoop_end=1.2,
-                 foot_r=11.0,
-                 band=tuple(ORNAMENT1[1:-1]), band_n=6, band_depth=0.7,
-                 flats=(RING_IN, RING_OUT), notch=1.2, bevel=0.3, sweep=0.1)
+RINGS = (RING_IN, RING_OUT)     # of the sign's disc: its round seams, the outer the hoop's
+HOOP_END = 1.2                  # mm, the hoop's ledges; the ring's are RING_END
+FOOT_R = 11.0
+FLATS = (RING_IN, RING_OUT)     # the band levelled flat underneath
+NOTCH, LIP = 1.2, 1.5
+BEVEL = 0.3
+BAND, BAND_N, BAND_DEPTH, BAND_WALL = tuple(ORNAMENT1[1:-1]), 6, 0.7, 50.0
+STEEP, DIVISIONS, SEGMENTS = 1.0, 120, 192
 
 
-def _build(d, env):
-    return replace(BASE, twist=env["twist"], radius=env["R"], inset=env["inset"],
-                   wall=env["wall"], gap=env["gap"], sweep=env["sweep"])
+def summary(R: float, twist: float) -> str:
+    how = f"{twist:.0f} deg of twist" if twist else "sliding straight"
+    return (f"{NAME}: {2 * R:.0f} mm ball of 2 parts, ornament and ground, that screw "
+            f"together, {how}; supports under the lower half")
+
+
+def _build(d, env) -> BallFigure:
+    """The ball composed from its steps. The ring ends and the flat's depth take their radii as
+    c * inset * R, multiplied out in that order, as the meshes were recorded with (`top.seam_r`
+    is c * (inset * R), which may differ in the last bit); the flat band was recorded with
+    `top.seam_r`'s. The parts are made when first asked for: the sections' checks need only
+    the steps."""
+    R, inset = env["R"], env["inset"]
+    sphere = Sphere(R, FOOT_R, SEGMENTS)
+    top = project(naslakh(joined=True, ring_out=RING_OUT), Orthographic(STEEP), sphere,
+                  inset * R)
+    screw = Screw.through(sphere, env["twist"], DIVISIONS)
+    seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
+
+    def make():                     # the parts, in the order the meshes were recorded with
+        ends = ring_ends(sphere, seam, [
+            (c * inset * R, HOOP_END if c == max(RINGS) else RING_END) for c in RINGS])
+        band = band_cut(sphere, BAND, BAND_N, BAND_DEPTH, BAND_WALL)
+        bev = bevels(sphere, seam, BEVEL)
+        h = flat_depth(sphere, seam, FLATS[0] * inset * R, RING_END)
+        flat = flat_band(sphere, seam, top.seam_r(FLATS[0]), top.seam_r(FLATS[1]), h, NOTCH, LIP)
+        # No seam groove, grip or dimple: each an empty cut, kept where it stood when the meshes
+        # were recorded, as without them the booleans come out different in the last bit.
+        groove = grip = dimple = Manifold()
+        shared = groove + ends + flat["cut"]
+        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(grip).cut(bev["ink"])
+        ground = (seam.part("ground").add(flat["ground"])
+                  .cut(shared).cut(band).cut(dimple).cut(bev["ground"]))
+        return [ink, ground], {"ring_ends": ends, "band": band, "flat": flat, "flat_z": h,
+                               "bevels": bev}
+    return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist"]))
 
 
 def _widths(k: str, why: str) -> Constraint:
     return Constraint(f"{k} widths", "section",
-                      lambda env, b: narrow(b.sections[k], b.wall), why)
+                      lambda env, b: narrow(b.seam.sections[k], b.seam.wall), why)
 
 
 def _one_piece(k: str) -> Constraint:
@@ -54,8 +94,9 @@ def _one_piece(k: str) -> Constraint:
 
 
 def _moves(env, b) -> list[str]:
-    a, s = b.assembled(), b.sections
-    return b.lattice.check_mechanics(a["ink"], a["ground"], sections=[s["ink"], s["ground"]])
+    a, s = b.assembled(), b.seam.sections
+    return b.seam.lattice.check_mechanics(a["ink"], a["ground"],
+                                          sections=[s["ink"], s["ground"]])
 
 
 def design(search: str = "twist") -> Design:
@@ -86,15 +127,15 @@ def design(search: str = "twist") -> Design:
                                   "0.12 the white strips beside the frets pinch under 1.6 mm, "
                                   "from 0.15 the corners by the ring's cuts sharpen"),
     }
-    hoop = Measure("hoop", "section", lambda env, b: b.radius - (
-        max(b.rings) * b.inset * b.radius + b.lattice.xy_gap)) > 3.4
-    behind = Measure("behind meander", "mesh", lambda env, b: b.band_cut.min_gap(
-        b.assembled()["ink"], 3.0) - b.lattice.xy_gap) >= 2.3
+    hoop = Measure("hoop", "section", lambda env, b: b.sphere.radius - (
+        b.top.seam_r(max(RINGS)) + b.seam.lattice.xy_gap)) > 3.4
+    behind = Measure("behind meander", "mesh", lambda env, b: b.features["band"].min_gap(
+        b.assembled()["ink"], 3.0) - b.seam.lattice.xy_gap) >= 2.3
     cons = [
         _widths("ink", "strokes held to the wall width, at the ball's every section"),
         _widths("ground", "the white strips are tall and thin; this is what stops the twist"),
         Constraint("joint invariants", "section",
-                   lambda env, b: b.lattice.check_invariants(),
+                   lambda env, b: b.seam.lattice.check_invariants(),
                    "gap, wall and the helix's slope within the print limits (45 deg)"),
         hoop.because("3.5 nominal; 2.5 mm strands peeled off"),
         behind.because("the meander is cut 0.7 deep into the hoop: 2.35 mm behind it"),
@@ -103,7 +144,7 @@ def design(search: str = "twist") -> Design:
         Constraint("moves", "mesh", _moves,
                    "the parts keep the whole gap, slid along the screw either way"),
     ]
-    return Design("naslakh_ball_twist", v, objective, _build, cons, lock_file=lock,
+    return Design(NAME, v, objective, _build, cons, lock_file=lock,
                   variant="base" if search == "twist" else "R")
 
 

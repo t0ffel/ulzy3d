@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 from manifold3d import Manifold
@@ -54,22 +54,35 @@ class Part:
 
 @dataclass(frozen=True, eq=False)
 class BallFigure:
-    """A ball of parts that screw together: the steps it was built from, its parts, and its
-    features by name (for constraints to read)."""
+    """A ball of parts that screw together: the steps it was built from, and `make`, which
+    returns its parts and its features by name (for constraints to read). The parts are made
+    when first asked for: a check of the sections alone needs only the steps."""
     name: str
     sphere: Sphere
     top: Top
     screw: Screw
     seam: Seam
-    parts_: list[Part] = field(repr=False)
-    features: dict[str, Any] = field(default_factory=dict, repr=False)
+    make: Callable[[], tuple[list[Part], dict[str, Any]]] = field(repr=False)
     summary_text: str = ""
 
     loose = True
 
     @cached_property
+    def _made(self) -> tuple[list[Part], dict[str, Any]]:
+        members, features = self.make()
+        return list(members), dict(features)
+
+    @property
+    def members(self) -> list[Part]:
+        return list(self._made[0])
+
+    @property
+    def features(self) -> dict[str, Any]:
+        return dict(self._made[1])
+
+    @cached_property
     def _assembled(self) -> dict[str, Manifold]:
-        return {p.name: p.solid() for p in self.parts_}
+        return {p.name: p.solid() for p in self.members}
 
     def assembled(self) -> dict[str, Manifold]:
         """The closed ball about its centre, by part name."""

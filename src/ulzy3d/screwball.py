@@ -196,22 +196,22 @@ class ScrewBall:
     @cached_property
     def _figure(self) -> BallFigure:
         """The parts, in today's order: the ink, the ball inside the seam, gains the flat's
-        strokes, then loses the shared cut (groove, ring ends, the flat's), the grip and its
-        bevel; the ground, outside it, gains the flat's ground, then loses the shared cut, the
-        band, the dimple and its bevel."""
-        cut = self.seam_groove
-        cut = cut + self.ring_ends
-        bev, flat = self.bevels, self.flat_band
-        cut = cut + flat["cut"]
-        ink = (self._seam.part("ink").add(flat["ink"])
-               .cut(cut).cut(self.grip_cut).cut(bev["ink"]))
-        ground = (self._seam.part("ground").add(flat["ground"])
-                  .cut(cut).cut(self.band_cut).cut(self.dimple_cut).cut(bev["ground"]))
-        return BallFigure(self.name, self._sphere, self._top, self._screw, self._seam,
-                          [ink, ground],
-                          {"ring_ends": self.ring_ends, "band": self.band_cut,
-                           "groove": self.seam_groove, "dimple": self.dimple_cut,
-                           "grip": self.grip_cut, "flat": flat, "bevels": bev},
+        strokes, then loses the shared cut (groove, ring ends, the flat's), the grip, then the
+        ink's bevel; the ground, outside it, gains the flat's ground, then loses the shared cut,
+        the band, the dimple and its bevel."""
+        def make():
+            cut = self.seam_groove
+            cut = cut + self.ring_ends
+            bev, flat = self.bevels, self.flat_band
+            cut = cut + flat["cut"]
+            ink = (self._seam.part("ink").add(flat["ink"])
+                   .cut(cut).cut(self.grip_cut).cut(bev["ink"]))
+            ground = (self._seam.part("ground").add(flat["ground"])
+                      .cut(cut).cut(self.band_cut).cut(self.dimple_cut).cut(bev["ground"]))
+            return [ink, ground], {"ring_ends": self.ring_ends, "band": self.band_cut,
+                                   "groove": self.seam_groove, "dimple": self.dimple_cut,
+                                   "grip": self.grip_cut, "flat": flat, "bevels": bev}
+        return BallFigure(self.name, self._sphere, self._top, self._screw, self._seam, make,
                           self._summary())
 
     def _summary(self) -> str:
