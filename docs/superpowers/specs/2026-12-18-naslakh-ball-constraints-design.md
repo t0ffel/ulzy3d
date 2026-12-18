@@ -55,8 +55,28 @@ each way (room for layer steps; it widens the gap only where a wall faces round)
 - Bevel at the foot: 0.3, both parts' edges drawn back from each other.
 
 **Between**: the screw joint (`ScrewLattice`): gap ≥ `min_gap`; helix ≤ 35° at the outermost
-wall (30.6° today); every horizontal section's strips and gaps ≥ `wall` = 1.6 (`narrow`); parts
-don't touch closed, keep the gap along the slide, come fully apart over 2R + 1.
+wall (30.6° today); every horizontal section's strips and gaps ≥ `wall` = 1.6 (`narrow`).
+
+## Moves: the ink screws through the ground
+
+The figure's point. Required: the ink moves inside the ground along the screw, both ways, from
+closed to apart, never touching and never tighter than the gap.
+
+- **M1, by construction.** Both bodies are one seam carried by the same screw that moves them,
+  so each slides along itself. Only a constant rate does this: the rate is one variable, shared
+  by `seam` and `joint`, never two kept equal.
+- **M2, features keep it.** A cut never blocks the motion. An addition must lie inside its own
+  part's side of the seam, carried by the screw: the pull flat is `below ∩ extruded(section)`,
+  so it passes. `Part.add()` refuses anything outside its side; `Part.cut()` is free. The
+  meander, ledges, notch and bevels are cuts.
+- **M3, verified on the finished parts** (`ScrewLattice.check_mechanics`, mesh tier, slow
+  test `test_joint_mechanics`): closed, overlap ≤ 0.001 mm³ and gap ≥ 0.2 − 0.01; the ground
+  slid by dz ∈ (0, 2R + 1], 12 steps, both ways: no overlap, gap ≥ 0.2 − 0.01 all the way;
+  at full travel, ≥ 1 mm apart.
+- **M4, as printed.** Layers step out on slanted walls and rub once turned: the hole is swept
+  0.1 mm along the screw (`sweep`). Play grows by 2 · rate · sweep (0.33° today), only where
+  walls face round.
+- Not required: a click or stop at closed (friction holds it), or limits on rattle.
 
 Off in this figure: seam groove, dimple, grip notches.
 
@@ -119,8 +139,13 @@ ground.require(
     ground.behind(ground.cuts, at_least=2.3),
 )
 joint = Joint(ink, ground, screw, along=seam, gap=gap, travel=2 * R + 1)
-#   gap >= L.min_gap; helix at the outermost wall <= 35 deg; closed: no touch;
-#   slid: keeps the gap; at travel: apart
+joint.require(
+    gap >= L.min_gap,
+    joint.helix(at=ground.outermost_wall) <= 35.0,          # the inside prints unsupported
+    joint.moves(both_ways=True, steps=12,                   # M3: on the finished parts
+                keeps=gap, tol=0.01, apart_by=1.0),
+)
+# M2: ink.add / ground.add refuse anything outside their side of `seam`; cuts are free
 
 DESIGN = Design(
     name="naslakh_ball_twist",
@@ -148,6 +173,8 @@ Proposed, not in the baseline (each would move the answer off 75°):
 | twist 75, from walls | `twist=75.0`, hand-set; `narrow` passes at 1.6 | ✓ value; solver not there yet |
 | widths ≥ 1.6 | `ScrewLattice.wall`, `narrow` on horizontal sections | ✓ horizontal, not square to seam |
 | helix ≤ 35° | test `twist_widths_and_gap` | ✓ 30.6° |
+| ink moves through ground, both ways, gap kept, apart | `check_mechanics` via `checks/test_every_figure.py::test_joint_mechanics` | ✓ 12 steps on finished parts |
+| additions inside their side (M2) | pull flat built as `below ∩ extruded(section)` | ✓ by how it's built; not enforced |
 | hoop ≥ 3.5, ledge 1.2 at 9.8 mm | `ring_ends`, `hoop_end`; test (> 3.4, 9.5 < z < 10) | ✓ |
 | ink ledge at ring_in | `RING_END` 0.8 | ✓ 0.8, two beads |
 | ring as wide as strokes | `RING_OUT − RING_IN == 0.10` tested | ✓ ring; strokes vary 0.095–0.12 |
