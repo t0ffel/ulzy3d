@@ -37,7 +37,7 @@ REACH = 1.0         # mm, the extrusion runs on past the ball at both ends
 RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be thinner than this
 GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
 BEVEL_STEPS = 4     # and the bevel at the foot
-DIMPLE_STEP = 0.4   # mm, upright rim of the dish in the foot
+DIMPLE_STEP = 0.4   # mm, upright rim of the dish on top
 
 
 @dataclass(frozen=True, eq=False)
@@ -55,12 +55,13 @@ class ScrewBall:
     groove: float = 0.0         # mm, depth of the V-groove along every seam on the outside
     groove_w: float | None = None   # mm, its half width at the surface; None: as deep (90 deg V)
     rings: tuple[float, ...] = (1.0,)   # radii of the ornament's round seams; 1: the hoop's
+    hoop_end: float = RING_END  # mm, the ground outside the outermost seam ends this thick
     band: tuple[str, ...] | None = None  # grid ('.' = ground) of a band round the middle
     band_n: int = 6             # periods round
     band_depth: float = 0.7     # mm, how deep its ground lies
     band_wall: float = 50.0     # deg from flat at least, walls that face down: no overhang
-    dimple: float = 0.0         # mm deep, a dish in the ground's foot: a thumb pushes the ink out
-    dimple_r: float = 7.0       # mm, its radius on the foot
+    dimple: float = 0.0         # mm deep, a dish in the ground's top: a thumb pushes the ink out
+    dimple_r: float = 7.0       # mm, its radius on the ball
     grip: tuple[float, float] | None = None  # radii (of the strokes' disc) between which to notch
     grip_n: int = 24            # notches round, top and bottom, in the ink
     grip_w: float = 1.0         # mm wide
@@ -148,14 +149,16 @@ class ScrewBall:
         RING_END. A round seam's wall is upright and meets the ball at a slant: outside it, above
         and below the middle, the part would thin to a knife edge (28 deg at the hoop, 42 at the
         naslakh's ring) the slicer leaves unprinted. Cut off there, it ends in a small flat
-        ledge instead."""
+        ledge instead. The hoop, outside the outermost seam, ends `hoop_end` thick: its lower
+        ledge stands on supports, and a ledge two beads wide peels off them."""
         R, g = self.radius, self.lattice.xy_gap
         out = Manifold()
         for c in self.rings:
             inner = c * self.inset * R
-            if inner + g + RING_END >= R:
+            end = self.hoop_end if c == max(self.rings) else RING_END
+            if inner + g + end >= R:
                 continue
-            z = math.sqrt(R * R - (inner + g + RING_END) ** 2)
+            z = math.sqrt(R * R - (inner + g + end) ** 2)
             ring = (CrossSection.circle(R + 1, self.segments)
                     - CrossSection.circle(inner - 0.01, self.segments)).extrude(R)
             out += ring.translate((0, 0, z)) + ring.translate((0, 0, -z - R))
@@ -211,19 +214,29 @@ class ScrewBall:
             out += shell ^ self._extruded(band)
         return out
 
+    @property
+    def dimple_rim(self) -> float:
+        """Height of the dish's rim, where its upright step meets its floor."""
+        return math.sqrt(self.radius ** 2 - self.dimple_r ** 2) - DIMPLE_STEP
+
     @cached_property
     def dimple_cut(self) -> Manifold:
-        """A shallow dish in the middle of the foot, `dimple` deep and `dimple_r` round, cut from
-        the ground only: a thumb pressed into it meets the ink's strokes standing in it, and
-        pushes the ink out while the fingers hold the hoop."""
+        """A shallow dish round the top pole, `dimple` deep below its rim and `dimple_r` round,
+        cut from the ground only: a thumb pressed into it meets the ink's strokes standing in
+        it, and pushes the ink out at the foot while the fingers hold the hoop.
+
+        On top it faces up and prints as top skin. In the foot it was a ceiling over the bed:
+        the slicer filled it with support that could not be got out."""
         if self.dimple <= 0:
             return Manifold()
-        d, a = self.dimple, self.dimple_r
+        d, a, R = self.dimple, self.dimple_r, self.radius
         rs = (a * a + d * d) / (2 * d)                      # the dish's sphere
-        dish = Manifold.sphere(rs, self.segments).translate((0, 0, -self.low - rs + d))
-        step = Manifold.cylinder(DIMPLE_STEP + 1, a, a, self.segments).translate(
-            (0, 0, -self.low - 1))                          # its rim upright: no knife edge
-        return dish + step
+        z = self.dimple_rim
+        dish = Manifold.sphere(rs, self.segments).translate((0, 0, z - d + rs))
+        above = Manifold.cube((2 * a + 2, 2 * a + 2, R + 1 - z), center=False).translate(
+            (-a - 1, -a - 1, z))                            # its rim upright: no knife edge
+        return Manifold.cylinder(2 * R + 2, a, a, self.segments).translate(
+            (0, 0, -R - 1)) ^ (dish + above)
 
     @cached_property
     def grip_cut(self) -> Manifold:

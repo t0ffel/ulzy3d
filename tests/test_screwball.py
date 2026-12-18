@@ -209,16 +209,23 @@ HANDY = ScrewBall("h", ringed(), radius=12.0, twist=60.0, foot_r=6.0, divisions=
                   grip_n=12, grip_w=1.2, grip_d=0.8, bevel=0.3)
 
 
-def test_dimple_takes_ground_only_and_leaves_the_strokes_standing_in_it():
+def test_dimple_on_top_takes_ground_only_and_leaves_the_strokes_standing_in_it():
     a = HANDY.assembled()
     assert len(a["ground"].decompose()) == 1
     assert (HANDY.dimple_cut ^ a["ground"]).volume() < 1e-6
-    floor = -HANDY.low + 0.05
+    _, _, z0, _, _, z1 = HANDY.dimple_cut.bounding_box()
+    assert z0 > 0                                                    # on top: no overhang
+    floor = HANDY.dimple_rim - 0.02
     inside = CrossSection.circle(HANDY.dimple_r - 0.1, 96)
     assert (a["ground"].slice(floor) ^ inside).area() < 1e-6
     assert (a["ink"].slice(floor) ^ inside).area() > 1.0             # what the thumb pushes
+    assert (a["ground"].slice(HANDY.dimple_rim - HANDY.dimple - 0.05) ^ inside).area() > 0.5
     rim = CrossSection.circle(HANDY.dimple_r - 0.05, 96)            # upright, no knife edge
-    assert (a["ground"].slice(-HANDY.low + 0.35) ^ rim).area() < 1e-6
+    assert (a["ground"].slice(HANDY.dimple_rim + 0.35) ^ rim).area() < 1e-6
+    out = CrossSection.circle(HANDY.dimple_r + 0.4, 96) - CrossSection.circle(HANDY.dimple_r + 0.05, 96)
+    whole = HANDY.ball.slice(HANDY.dimple_rim + 0.2) ^ out
+    cut = (HANDY.ball - HANDY.dimple_cut).slice(HANDY.dimple_rim + 0.2) ^ out
+    assert cut.area() == pytest.approx(whole.area(), rel=1e-3)      # nothing cut outside it
 
 
 def test_grip_notches_the_ink_ring_but_not_by_a_crossing():

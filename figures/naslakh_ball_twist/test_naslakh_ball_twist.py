@@ -7,7 +7,7 @@ from manifold3d import CrossSection, JoinType, Manifold
 
 from figures.naslakh_ball_twist import model as f
 from ulzy3d.ornaments import ORNAMENT1
-from ulzy3d.naslakh import naslakh
+from ulzy3d.naslakh import RING_IN, naslakh
 
 P = f.PIECE
 R = P.radius
@@ -37,13 +37,18 @@ def test_a_45_mm_ball_on_two_feet():
 @pytest.mark.parametrize("r", [2.5, 6.0, 9.5, 13.0, 15.5])
 def test_from_above_the_ink_is_the_naslakh(r):
     """Out to where the twist is wholly undone (r < R / sqrt 2), the strokes seen on top are the
-    sign's, with its lower stub; the ground is the rest, less the clearance."""
-    drawn = naslakh(joined=True).scale((P.inset * R, P.inset * R))
+    sign's, with its lower stub; the ground is the rest, less the clearance. Inside the thumb
+    dish the ground lies lower, on the dish's floor, where the twist has turned it a little: only
+    the strokes are checked there."""
+    drawn = naslakh(joined=True, ring_out=f.RING_OUT).scale((P.inset * R, P.inset * R))
     ring = CrossSection.circle(r, 512) - CrossSection.circle(r - 0.3, 512)
     z = math.sqrt(R * R - r * r) - 0.05
     ink, ground = (P.assembled()[k].slice(z) ^ ring for k in ("ink", "ground"))
     wrong = (ink - drawn) + (drawn ^ ring) - ink
     assert wrong.area() < 0.02 * ring.area()
+    if r - 0.3 < P.dimple_r:
+        assert ground.is_empty()                                # in the dish, below
+        return
     assert (ground ^ drawn).area() < 0.005 * ring.area()
     assert (ink + ground).area() > 0.8 * ring.area()           # the clearance at seams, no more
 
@@ -68,20 +73,39 @@ def test_no_slivers_the_slicer_would_leave_out():
             assert not big, (name, z, big)
 
 
+def test_the_white_hoop_is_thick_and_ends_in_ledges_three_beads_wide():
+    """2.5 mm at most and 0.8 at its ledges, its strands peeled off, worst at the lower ledge
+    over the supports."""
+    inner = f.RING_OUT * P.inset * R + P.lattice.xy_gap
+    assert R - inner > 3.4                                       # at the middle
+    out = CrossSection.circle(R + 1, 384) - CrossSection.circle(inner - 0.05, 384)
+    z = math.sqrt(R * R - (inner + P.hoop_end) ** 2)
+    assert P.hoop_end == 1.2 and 9.5 < z < 10.0
+    for side in (1, -1):
+        ledge = P.assembled()["ground"].slice(side * (z - 0.05)) ^ out
+        assert ledge.area() > 0.9 * math.pi * 2 * inner * P.hoop_end
+        assert (P.assembled()["ground"].slice(side * (z + 0.05)) ^ out).is_empty()
+
+
+def test_the_black_ring_is_as_wide_as_the_strokes_across():
+    assert f.RING_OUT - RING_IN == pytest.approx(0.10)
+
+
 def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
     a, cut = P.assembled(), P.band_cut
     assert P.band == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
     assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
     behind = cut.min_gap(a["ink"], 3.0) - P.lattice.xy_gap      # hoop left behind the cut
-    assert behind >= 1.2
+    assert behind >= 2.3
     _, _, z0, _, _, z1 = cut.bounding_box()
     assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
 
 
 def test_a_thumb_dish_notches_to_turn_by_and_bevelled_feet():
     a = P.assembled()
-    floor = -P.low + 0.05
+    floor = P.dimple_rim - 0.02                                        # the dish is on top
     dish = CrossSection.circle(P.dimple_r - 0.1, 96)
+    assert P.dimple_cut.bounding_box()[2] > P.radius / 2               # faces up: no support
     assert (a["ground"].slice(floor) ^ dish).area() < 1e-6
     assert (a["ink"].slice(floor) ^ dish).area() > 30                 # strokes for the thumb
     assert len(P.grip_cut.decompose()) >= 16

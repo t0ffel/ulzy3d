@@ -48,16 +48,16 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   own.
 - **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
-  sign: the black part is its strokes, the white part its ground, a hoop round the middle
-  holding the ground together. They interlock right through the ball along a 75° twist, so from
+  sign: the black part is its strokes, the white part its ground, a hoop round the middle,
+  3.5 mm thick, holding the ground together. They interlock right through the ball along a 75° twist, so from
   below the sign comes out swirled. Round its middle, on the white hoop, runs the square
   meander of soyombo_ball, raised 0.7 mm. Each part prints upright on its foot with **tree supports**
   under the lower half of the ball, as the vortex ball it is after is printed: support type
   tree(auto), style tree slim, threshold 42°, not on build plate only, with a 5 mm brim: on
   its foot each part is separate strips, joined only higher up. Give the parts two filaments, or put each on a plate of its own. Screw the
   white part down onto the black one, turning it as it goes; to take it apart, lift the white
-  part turning it anticlockwise (seen from above). For a hand: a shallow dish in the white
-  part's foot, where a thumb pushes the black part out by its strokes standing in it; notches
+  part turning it anticlockwise (seen from above). For a hand: a shallow dish round the white
+  part's top, where a thumb pushes the black part out at the foot by its strokes standing in it; notches
   round the black ring, top and bottom, to turn it by; and both parts' edges bevelled 0.3 mm at
   the foot, so the first layer's squish does not catch. The sketch `naslakh_ball_straight`
   is the same ball sliding straight, the sign exact from both ends.
