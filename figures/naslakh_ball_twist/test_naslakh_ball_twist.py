@@ -49,7 +49,7 @@ def test_shapes_are_todays():
     want = {"ink": (17794.022842, 19928.897024), "ground": (23828.237194, 22797.276217)}
     assert got.keys() == want.keys()
     for part, (vol, area) in want.items():
-        assert got[part] == (pytest.approx(vol, rel=1e-6), pytest.approx(area, rel=1e-6)), part
+        assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
 
 
 def test_summary_is_todays():
@@ -65,7 +65,7 @@ def test_names_match_the_solids():
 def test_printed_parts_are_those_of_the_closed_ball_with_open_bottoms():
     """Nothing added to print them: each part's foot is open where the other's columns go."""
     for name, m in P.solids().items():
-        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-6), name
+        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-5), name
         foot = m.slice(0.1)
         assert len(foot.decompose()) > 1                        # strips, held by a brim
         assert foot.area() < 0.6 * math.pi * P.sphere.foot_r ** 2

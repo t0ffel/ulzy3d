@@ -65,7 +65,8 @@ def shapes(piece) -> dict[str, tuple[float, float]]:
 
 
 # The hashes are bytes, and bytes differ between machines (CPU, compiler, threads), so they are
-# checked only where they were recorded; everywhere else, CI too, the shapes are.
+# checked only where they were recorded; everywhere else, CI too, the shapes are, to 1e-5:
+# the swept ball's unions drift ~1.4e-6 between machines; any real change is far above that.
 ON_CI = bool(os.environ.get("CI"))
 
 
@@ -102,4 +103,4 @@ def test_shapes_are_todays(name):
     got = shapes(TOYS[name])
     assert got.keys() == SHAPES[name].keys()
     for part, (vol, area) in SHAPES[name].items():
-        assert got[part] == (pytest.approx(vol, rel=1e-6), pytest.approx(area, rel=1e-6)), part
+        assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
