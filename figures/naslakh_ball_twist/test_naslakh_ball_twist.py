@@ -1,11 +1,13 @@
 """The naslakh ball: what is special to it. Its screw, widths and printing are checked in
 checks/ through its joint and `supported_below`."""
 import math
+from dataclasses import replace
 
 import pytest
 from manifold3d import CrossSection, JoinType, Manifold
 
 from figures.naslakh_ball_twist import model as f
+from ulzy3d.joints.lattice import narrow
 from ulzy3d.ornaments import ORNAMENT1
 from ulzy3d.naslakh import RING_IN, naslakh
 
@@ -123,7 +125,12 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
 
 
 def test_side_walls_swept_for_the_layer_steps():
-    """The hole swept 0.05 mm along the screw each way: the sides of the ring's cuts, 19 mm out,
-    gain 0.03 mm, the round seams nothing; and the strips keep their 1.6 mm."""
-    assert P.sweep == 0.05
-    assert math.radians(P.rate) * P.sweep * P.inset * R == pytest.approx(0.029, abs=0.002)
+    """The hole swept 0.1 mm along the screw each way: the sides of the ring's cuts, 19 mm out,
+    gain 0.055 mm, the round seams nothing; and the strips keep their 1.6 mm, which from 0.12 on
+    the white strips beside the frets would not."""
+    assert P.sweep == 0.1
+    ring_cut = f.RING_OUT * P.inset * R
+    assert math.radians(P.rate) * P.sweep * ring_cut == pytest.approx(0.055, abs=0.002)
+    for k in ("ink", "ground"):
+        assert not narrow(P.sections[k], P.wall), k
+    assert narrow(replace(P, sweep=0.12).sections["ground"], P.wall)

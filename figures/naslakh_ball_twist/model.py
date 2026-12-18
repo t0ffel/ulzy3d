@@ -24,12 +24,13 @@ from ulzy3d.screwball import ScrewBall
 # cylinder with a 1.2 mm notch round its side, 1.5 mm above the flat, for a finger to catch and
 # pull by; all within the ring, so it still screws through the white. The top keeps the ball's
 # curve. Both parts' edges bevelled 0.3 mm at the foot, where the first layer squashes out.
-# The hole swept 0.05 mm along the screw each way: the sides of the strips far out slant most
-# (25 deg in the ring's cuts), their layers step out the most and rubbed; they gain up to 0.03 mm,
-# the round seams and the middle nothing. More would thin the strips beside the frets under 1.6 mm.
+# The hole swept 0.1 mm along the screw each way: the sides of the strips far out slant most
+# (25 deg in the ring's cuts), their layers step out the most and rubbed; the ring's cuts gain
+# 0.055 mm, the frets' outer ends ~0.04, the round seams and the middle nothing. From 0.12 the
+# white strips beside the frets, ~10 mm out, come out under 1.6 mm.
 RING_OUT = 0.95
 PIECE = ScrewBall("naslakh_ball_twist", naslakh(joined=True, ring_out=RING_OUT), radius=22.5,
                   twist=75.0, inset=0.88, wall=1.6, rings=(RING_IN, RING_OUT), hoop_end=1.2,
                   foot_r=11.0,
                   band=tuple(ORNAMENT1[1:-1]), band_n=6, band_depth=0.7,
-                  flats=(RING_IN, RING_OUT), notch=1.2, bevel=0.3, sweep=0.05)
+                  flats=(RING_IN, RING_OUT), notch=1.2, bevel=0.3, sweep=0.1)
