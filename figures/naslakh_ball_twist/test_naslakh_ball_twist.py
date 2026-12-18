@@ -180,3 +180,49 @@ def test_side_walls_swept_for_the_layer_steps():
     for k in ("ink", "ground"):
         assert thickest(new_loss(P.sweep, k)) < widening + 0.01, k
     assert thickest(new_loss(0.15, "ground")) > 0.3          # there it takes more
+
+
+# -- the figure as a design ---------------------------------------------------------------
+
+import json
+from dataclasses import fields
+
+from figures.naslakh_ball_twist.design import BASE, DESIGN, design
+from ulzy3d.design import scan
+
+
+def test_piece_is_todays_ball():
+    for fl in fields(BASE):
+        if fl.name != "ink":
+            assert getattr(P, fl.name) == getattr(BASE, fl.name), fl.name
+    assert P.ink.area() == pytest.approx(BASE.ink.area(), rel=1e-12)
+
+
+def test_lock_is_fresh():
+    got, pinned = DESIGN.solve().as_lock(), json.loads(DESIGN.lock_file.read_text())["base"]
+    assert got == pinned, "re-solved differs from solved.lock: run `make solve FIG=naslakh_ball_twist`"
+
+
+def test_twist_pinned_at_75_with_headroom_to_76_set_by_the_ground():
+    s = DESIGN.solve()
+    assert s.env["twist"] == 75.0 and s.headroom == {"twist_max": 76.0}
+    assert s.binding == ["ground widths"]
+
+
+@pytest.mark.slow
+def test_feasibility_only_worsens_with_twist():
+    ok = [not e for _, e in scan(DESIGN, range(0, 121, 4))]
+    assert ok == sorted(ok, reverse=True)          # all True, then all False
+
+
+@pytest.mark.slow
+def test_the_question_turned_round_lands_on_todays_ball():
+    """A': twist fixed at 75, the smallest ball; the hoop binds (22.0 gives 3.376 mm)."""
+    s = design(search="R").solve()
+    assert s.env["R"] == 22.5 and "hoop" in s.binding
+
+
+@pytest.mark.slow
+def test_mesh_tier_holds():
+    errs = DESIGN.feasible(DESIGN.lock().env, upto="mesh")
+    assert not errs, errs

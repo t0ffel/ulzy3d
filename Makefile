@@ -11,7 +11,7 @@ FIG ?=
 named = $(if $(strip $(FIG)),,$(error FIG=... is missing, one or more of: $(1)))$(if \
 	$(filter-out $(1),$(FIG)),$(error no $(filter-out $(1),$(FIG)), choose from: $(1)))
 
-.PHONY: help list figure export render sketch test test-engine test-all test-fast test-slicer clean
+.PHONY: help list figure export render sketch solve test test-engine test-all test-fast test-slicer clean
 
 ## This list
 help:
@@ -37,6 +37,10 @@ render:
 ## FIG=...: run the sketch, figures/FIG/sketch.py; output in build/FIG/
 sketch:
 	$(call named,$(SKETCHES))$(foreach f,$(FIG),uv run python figures/$(f)/sketch.py &&) true
+
+## FIG=...: solve the figure's design, print why, write its solved.lock
+solve:
+	$(call named,$(MODELS))$(foreach f,$(FIG),uv run python -c "from figures.$(f).design import DESIGN as D; s = D.solve(); print(s.explain()); s.write_lock()" &&) true
 
 ## FIG=...: the figure's own tests and the checks every figure must pass
 test:
