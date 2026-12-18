@@ -16,8 +16,8 @@ from ulzy3d.screwball import ScrewBall
 # seams, the ring's and the hoop's, a part would end in a knife edge: cut back to a ledge. The
 # foot, 11 mm across like the reference's, held on the bed by a brim. Round the middle, on the
 # white hoop, soyombo_ball's square meander, raised 0.7 mm: 10 mm tall, 1.36 mm of hoop behind.
-# To get it apart: a 2 mm dish in the white foot, for a thumb to push the black part out by its
-# strokes standing in it; notches round the black ring (24, less those by a white crossing), top and bottom, to turn it by; and
+# To get it apart: a 2 mm dish round the white top, for a thumb to push the black part out at the
+# foot by its strokes standing in it (in the foot it was a ceiling the slicer filled with support); notches round the black ring (24, less those by a white crossing), top and bottom, to turn it by; and
 # both parts' edges bevelled 0.3 mm at the foot, where the first layer squashes out.
 PIECE = ScrewBall("naslakh_ball_twist", naslakh(joined=True), radius=22.5, twist=75.0,
                   inset=0.88, wall=1.6, rings=RINGS, foot_r=11.0,

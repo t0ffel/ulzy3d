@@ -125,3 +125,13 @@ The first print was very tight and had nothing to push or turn by.
 - **Bevel at the foot** (`ScrewBall.bevel`): both parts' edges drawn back 0.3 mm at the
   foot, narrowing to nothing 0.3 mm up, in four steps, against the first layer's squish.
 - Not done: a wider gap (0.3 mm), proposed with a test coupon; next if it is still tight.
+
+## Thumb dish moved to the top
+
+- Printed, the dish in the white foot was a near-flat ceiling over the bed: the tree supports
+  (not build plate only) filled it, z 0.2-1.4 mm, and could not be got out of it. No dish left.
+- Now round the top pole: 8 mm round, 2 mm deep below a 0.4 mm upright rim, cut from the
+  white only. A top surface, so nothing under it. The thumb presses the black strokes standing
+  up to 3.9 mm proud in it and pushes the black part out at the foot. The white foot is flat.
+- From above, the black strokes are still exact; the white between them inside the dish is
+  seen on its floor, up to 3.9 mm lower, turned by the twist there (~0.35 mm at r = 6 mm).
