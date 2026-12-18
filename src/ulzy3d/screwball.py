@@ -67,6 +67,11 @@ class ScrewBall:
     grip_w: float = 1.0         # mm wide
     grip_d: float = 0.6         # mm deep
     bevel: float = 0.0          # mm, both parts' edges drawn back at the foot, where they meet
+    flats: tuple[float, float] | None = None  # radii (of the strokes' disc) of a round band
+                                # whose bottom is flat, not the ball's curve
+    flat_z: float | None = None  # mm below the centre, that flat; None: where `rings` cut it
+    notch: float = 0.0          # mm deep, a groove round the flat band's outside, to pull by
+    notch_lip: float = 1.5      # mm, the band left under it
     steep: float = 1.0          # the steepest the top may fall, per mm out, where it is undone
     divisions: int = 120        # sections in the twisted extrusion
     segments: int = 192         # round the ball
@@ -265,6 +270,41 @@ class ScrewBall:
         all_round = Manifold.batch_boolean(kept, OpType.Add)
         return all_round - shell
 
+    @property
+    def flat_h(self) -> float:
+        """Depth of the band's flat below the centre: by default the height `ring_ends` cuts
+        the band to above its inner seam, as deep below."""
+        if self.flat_z is not None:
+            return self.flat_z
+        r = self.flats[0] * self.inset * self.radius + self.lattice.xy_gap + RING_END
+        return math.sqrt(self.radius ** 2 - r * r)
+
+    @cached_property
+    def flat_band(self) -> dict[str, Manifold]:
+        """The `flats` band's underside levelled at `flat_h` below the centre, a short cylinder
+        to pull the ink out by: what each part gains above that flat where the ball curves away
+        ("ink", "ground": the band's strokes and the ground crossing it, both, so the flat is
+        whole), and what is cut ("cut"): below the flat, and a `notch` round the band's outside,
+        `notch_lip` above the flat, for a finger to catch. The notch's floor is level, the
+        finger pulls on it; its roof slopes up 45 deg out to the band's edge, no overhang.
+        All within the band, through the same twisted extrusion: the parts still screw apart
+        either way. The top keeps the ball's curve."""
+        none = Manifold()
+        if not self.flats:
+            return {"ink": none, "ground": none, "cut": none}
+        R, g, s, h = self.radius, self.lattice.xy_gap, self.inset * self.radius, self.flat_h
+        r_a, r_b = self.flats[0] * s - g / 2, self.flats[1] * s + g / 2
+        ring = CrossSection.circle(r_b, self.segments) - CrossSection.circle(r_a, self.segments)
+        below = ring.extrude(h).translate((0, 0, -h))
+        cut = ring.extrude(R).translate((0, 0, -h - R))
+        if self.notch > 0:
+            d, z = self.notch, -h + self.notch_lip
+            out = r_b + 1.0
+            profile = CrossSection([[(r_b - d, z), (out, z), (out, z + out - (r_b - d))]])
+            cut = cut + Manifold.revolve(profile, self.segments)
+        return {"ink": below ^ self._extruded(self.sections["ink"]),
+                "ground": below ^ self._extruded(self.sections["ground"]), "cut": cut}
+
     @cached_property
     def bevels(self) -> dict[str, Manifold]:
         """What to cut from each part so that at the foot their edges stand back from each
@@ -287,11 +327,12 @@ class ScrewBall:
     def _assembled(self) -> dict[str, Manifold]:
         cut = self.seam_groove
         cut = cut + self.ring_ends
-        bev = self.bevels
-        return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) - cut - self.grip_cut
-                - bev["ink"],
-                "ground": (self.ball - self._extruded(self.sections["hole"])) - cut - self.band_cut
-                - self.dimple_cut - bev["ground"]}
+        bev, flat = self.bevels, self.flat_band
+        cut = cut + flat["cut"]
+        return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) + flat["ink"] - cut
+                - self.grip_cut - bev["ink"],
+                "ground": ((self.ball - self._extruded(self.sections["hole"])) + flat["ground"])
+                - cut - self.band_cut - self.dimple_cut - bev["ground"]}
 
     def assembled(self) -> dict[str, Manifold]:
         """The closed ball about its centre, by part name."""
