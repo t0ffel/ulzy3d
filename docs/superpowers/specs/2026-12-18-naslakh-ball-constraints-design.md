@@ -24,8 +24,8 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 
 1. **Constraints against `ScrewBall`.** Variables, constraints, solver, lock; the figure's
    constraints written directly on a built `ScrewBall`. Ships alone.
-2. **The ball interface** (Interface, target) and **charts** (projection as a choice) once a
-   second figure or variant B needs them. Not planned yet.
+2. **The ball and its twist as steps** (section below): `ScrewBall` split into composable steps;
+   the figure composes them; meshes byte-identical.
 
 ## Model
 
@@ -154,36 +154,66 @@ DESIGN = Design("naslakh_ball_twist", vars={"twist": twist, "R": R, ...},
                 build=lambda d, env: replace(BASE, twist=env["twist"], radius=env["R"], ...))
 ```
 
-## Interface, target (phase 2)
+## Phase 2: the ball and its twist as steps
 
-The same figure on a ball interface: the projection a choice, parts explicit, the seam shared.
+`ScrewBall` does every step of the model, fused in one class of ~40 fields. Phase 2 splits it
+into steps a figure composes, so the figure reads as the model does: a ball; the sign projected
+on it; the screw carrying that through the ball; two parts on either side of the seam; their
+features. `ScrewBall` stays, rebuilt as one composition of these steps, for the engine tests and
+the straight sketch.
+
+**Acceptance: byte-identical meshes.** Golden hashes of today's parts (the naslakh ball and the
+engine's toy balls) are recorded before any code moves, and must hold after. Builds are
+deterministic; the steps keep every boolean operation in today's order.
+
+### Steps (`src/ulzy3d/ball/`, geometry; `ulzy3d.design` stays geometry-free)
+
+| Step | Object | Today in `ScrewBall` |
+|---|---|---|
+| ball | `Sphere(radius, foot_r, segments)`: `solid()`, `low`, `supported_below` | `ball`, `low` |
+| view | `Orthographic(steep)`, `Stereographic(steep)`: `radial(r, edge, R)` sign mm → section mm, `seen(r, R)` | `seen()`; identity radial |
+| sign on the ball | `project(sign, chart, sphere, scale) -> Top`: `seam_r(c)`, `edge` | `ink.scale(inset·R)`, `c·inset·R` |
+| screw | `Screw(rate, start, height, divisions)`: `turned(z)`, `extrude(cs)`, `slide(m, dz)` | `rate`, `turned`, `_extruded`, `slide` |
+| seam | `carry(top, screw, gap, sweep, wall) -> Seam`: `sections` (ink, hole, ground), `lattice`, `extruded(name)` | `_unwarp`, `sections`, `_swept`, `lattice` |
+| features | functions: `ring_ends`, `band_cut`, `flat_band`, `bevels`, `seam_groove`, `dimple_cut`, `grip_cut` | the methods of the same names |
+| parts | `seam.part(name) -> Part(name, body, side)`: `add(m)`, `cut(m)`, `solid()` (adds, then cuts, in call order) | `_assembled` |
+| figure | `BallFigure(name, sphere, top, screw, seam, parts, features)`: the `Piece` | `solids`, `parts`, `joints`, … |
+
+### Decided (were open)
+
+- `wall_r` = `chart.radial(edge) + 0.5`, where `edge` = `scale` (the disc's rim, as
+  `inset · R` today). Orthographic: unchanged.
+- `seen()` takes the radius after the chart: where the point lies in the section.
+- `radial(r) / r` at r = 0 is the chart's own limit, supplied by the chart.
+- The safety net is the golden hashes, recorded first (see Acceptance).
+- **M2 enforced:** `Part.add(m)` refuses `m` unless it lies inside the part's own side of the
+  seam (`side` = the screw's extrusion of its section; `(m − side).volume() ≤ 1e-6`). Cuts are
+  free.
+
+### The figure, composed (`design.py`)
 
 ```python
-ball  = Sphere(R).flat(pole=-1, radius=foot_r)
-sign  = Naslakh(joined=True, ring_out=RING_IN + 0.10)
-top   = project(sign, Orthographic(+1), onto=ball, scale=inset, exact=soft(steep=1.0))
-screw = Screw(axis=ball.axis, twist=twist)
-seam  = carry(top.boundary("ink"), screw, through=ball)
+sphere = Sphere(R, foot_r=11.0)
+top    = project(naslakh(joined=True, ring_out=RING_OUT), Orthographic(steep=1.0), sphere,
+                 scale=inset * R)
+screw  = Screw.through(sphere, twist=twist)
+seam   = carry(top, screw, gap=gap, sweep=sweep, wall=wall)
 
-ink    = Part("ink", body=seam.inside(), color="black", stands_on=ball.foot)
-ground = Part("ground", body=seam.outside(gap=gap, sweep=sweep), color="white",
-              stands_on=ball.foot)
-ink.end_at(top.seam(RING_IN), ledge=0.8)
-ground.end_at(top.seam(sign.ring_out), ledge=1.2)
-ground.cut(project(Band(ORNAMENT1[1:-1], periods=6), Mercator(), onto=ball).ground(depth=0.7))
-for p in (ink, ground):
-    p.level(top.band(RING_IN, sign.ring_out))
-    p.notch(top.band(RING_IN, sign.ring_out), depth=1.2, above=1.5)
-    p.bevel(at=ball.foot, size=0.3)
-joint = Joint(ink, ground, screw, along=seam, gap=gap, travel=2 * R + 1)
+shared = ring_ends(sphere, seam, [(top.seam_r(RING_IN), RING_END), (top.seam_r(RING_OUT), 1.2)])
+flat   = flat_band(sphere, seam, top.seam_r(RING_IN), top.seam_r(RING_OUT), notch=1.2, lip=1.5)
+band   = band_cut(sphere, ORNAMENT1[1:-1], n=6, depth=0.7)
+bev    = bevels(sphere, seam, 0.3)
+
+ink    = seam.part("ink").add(flat["ink"]).cut(shared + flat["cut"]).cut(bev["ink"])
+ground = (seam.part("ground").add(flat["ground"]).cut(shared + flat["cut"])
+          .cut(band).cut(bev["ground"]))
+PIECE  = BallFigure("naslakh_ball_twist", sphere, top, screw, seam, [ink, ground],
+                    features={"band": band, "flat": flat})
 ```
 
-Open for phase 2, before charts go into `ScrewBall`:
-- `wall_r = inset · R + 0.5` has no seam factor: map it at the chart's edge, not `seam_r(1.0)`.
-- `seen()` takes the radius *after* the chart (where the point lies in the section).
-- The radial scale `radial(r) / r` needs its limit at r = 0.
-- A safety test must compare against volumes and `xy_gap` recorded *before* the change.
-- `Part.add()` refusing additions outside its side (M2 enforced).
+Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,
+`fig.features["band"]`, `fig.top.seam_r(...)`. Variant B becomes `Stereographic(...)` in place
+of `Orthographic(...)`; building it still waits for the user's choice.
 
 ## Variants
 
