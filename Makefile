@@ -5,6 +5,7 @@ JOBS ?= 6
 PYTEST = uv run pytest -n $(JOBS) $(if $(FAST),-m "not slow")
 
 MODELS := $(patsubst figures/%/model.py,%,$(wildcard figures/*/model.py))
+DESIGNS := $(patsubst figures/%/design.py,%,$(wildcard figures/*/design.py))
 SKETCHES := $(patsubst figures/%/sketch.py,%,$(wildcard figures/*/sketch.py))
 FIG ?=
 # $(call named,LIST): stops unless FIG names one or more of LIST
@@ -40,7 +41,7 @@ sketch:
 
 ## FIG=...: solve the figure's design, print why, write its solved.lock
 solve:
-	$(call named,$(MODELS))$(foreach f,$(FIG),uv run python -c "from figures.$(f).design import DESIGN as D; s = D.solve(); print(s.explain()); s.write_lock()" &&) true
+	$(call named,$(DESIGNS))$(foreach f,$(FIG),uv run python -c "from figures.$(f).design import DESIGN as D; s = D.solve(); print(s.explain()); s.write_lock()" &&) true
 
 ## FIG=...: the figure's own tests and the checks every figure must pass
 test:

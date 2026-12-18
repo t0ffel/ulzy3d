@@ -13,6 +13,21 @@ from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
 from ulzy3d.screwball import ScrewBall
 
+# Why these values (the ball as printed):
+#   ring_out 0.95: the black ring ends at 0.95 of the disc, 0.10 wide like the bands and stems,
+#     not 0.15; the white hoop gains 1 mm (3.5 at the middle, 2.5 at most before: its strands
+#     peeled off, worst at the lower ledge, which stands on supports).
+#   hoop_end 1.2: ledges of three beads, 9.8 mm above and below the middle; two-bead ledges
+#     peeled off their supports.
+#   foot_r 11: like the reference ball's foot, held on the bed by a brim.
+#   flats + notch 1.2 / lip 1.5: the ball comes apart pushed and pulled, not turned; the ring
+#     levelled flat as deep as the ledge its inner seam is cut to on top, with a 1.2 mm notch
+#     round its side, 1.5 mm above the flat, for a finger to catch; all within the ring, so it
+#     still screws through the white.
+#   bevel 0.3: both parts' edges at the foot, so the first layer's squish does not catch.
+#   band ORNAMENT1[1:-1] x 6 at 0.7 mm: soyombo_ball's square meander on the white hoop, 10 mm
+#     tall, 2.35 mm of hoop behind it.
+#   sweep 0.1: see the variable below.
 RING_OUT = 0.95
 BASE = ScrewBall("naslakh_ball_twist", naslakh(joined=True, ring_out=RING_OUT), radius=22.5,
                  twist=75.0, inset=0.88, wall=1.6, rings=(RING_IN, RING_OUT), hoop_end=1.2,
@@ -61,7 +76,8 @@ def design(search: str = "twist") -> Design:
     v = {
         "twist": twist,
         "R": R,
-        "inset": fixed(0.88, "", "the sign fills 88% of the ball"),
+        "inset": fixed(0.88, "", "the sign fills 88% of the ball; outside it the white hoop, "
+                                 "3.5 mm at the middle: more sign, a thinner hoop"),
         "wall": fixed(1.6, "mm", "strips and gaps held to 1.6 mm, not the 1.2 mm print limit: "
                                  "the ground's strips are tall and thin"),
         "gap": fixed(0.2, "mm", "square to the helical walls"),

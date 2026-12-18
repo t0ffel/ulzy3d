@@ -114,5 +114,30 @@ def test_missing_lock_says_how_to_make_it(tmp_path):
         toy(lock_file=tmp_path / "none.lock").lock()
 
 
+def test_lock_refuses_a_stale_pin(tmp_path):
+    f = tmp_path / "solved.lock"
+    toy(pinned(5.0, 0, 10, step=0.5), lock_file=f).solve().write_lock()
+    assert toy(pinned(5.0, 0, 10, step=0.5), lock_file=f).lock().env["x"] == 5.0
+    with pytest.raises(ValueError, match=r"stale.*x.*4.*5.*make solve FIG=toy"):
+        toy(pinned(4.0, 0, 10, step=0.5), lock_file=f).lock()
+
+
+def test_missing_lock_names_the_figure(tmp_path):
+    with pytest.raises(FileNotFoundError, match="make solve FIG=toy"):
+        toy(lock_file=tmp_path / "none.lock").lock()
+
+
+def test_pinned_outside_its_range_is_refused():
+    with pytest.raises(ValueError, match="outside"):
+        pinned(11.0, 0, 10)
+
+
+def test_explain_shape_for_a_pinned_solution():
+    out = toy(pinned(5.0, 0, 10, step=0.5, why="tested")).solve().explain()
+    assert "x = 5  [pinned]  x_max=6  tested" in out
+    assert "cap [algebra]" in out and "(binds past x_max)" in out
+    assert "(binding)" in toy().solve().explain()
+
+
 def test_scan_lists_errors_per_value():
     assert [bool(e) for _, e in scan(toy(), [5, 7])] == [False, True]

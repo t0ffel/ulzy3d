@@ -192,7 +192,7 @@ Open for phase 2, before charts go into `ScrewBall`:
   minimise. Expect 22.5: the hoop binds there (`R · 0.164 − 0.232 > 3.4` needs R > 22.15), not
   the widths. A miss is a finding, not a test to loosen.
 - **B, stereographic**: the sign drawn through a stereographic chart, edge kept at 56.7°.
-  Predicted infeasible at any twist: the ring narrows ×0.55 in plan (1.98 → 1.19 mm measured < 1.6).
+  Predicted infeasible at any twist: the ring narrows ×0.60 in plan (1.98 → 1.19 mm measured < 1.6).
   **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6; only twists 0 and 75
   probed): infeasible at both. Ink and ground both fail ("narrower than 1.60 mm somewhere"; 5
   thinned places at 0°, 7 at 75°); the messages are identical, and the ground's ring cut follows
@@ -200,7 +200,7 @@ Open for phase 2, before charts go into `ScrewBall`:
   17.62–18.81 mm, 1.19 mm wide (1.98 unwarped). A separate opening test on the ring band (not
   `narrow`) has it survive only up to 1.15 mm; the warped ink's widest feature is 2.95 mm.
   Options for the user: a thinner wall for B, but it is capped at the 1.2 mm print limit, and
-  even there the 1.19 mm ring fails by about 0.01 mm, so this option needs a wider ring too; a
+  even there the ring fails by about 0.05 mm (the ring band survives opening only to 1.15 mm, against 1.2 mm), so this option needs a wider ring too; a
   wider ring; the chart matched at the ring rather than the edge; or drop B. Building B
   (charts, `--variant`) waits for the choice.
 

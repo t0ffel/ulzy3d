@@ -125,7 +125,9 @@ def free(lo: float, hi: float, step: float | None = None, unit: str = "", why: s
 
 def pinned(value: float, lo: float, hi: float, step: float | None = None, unit: str = "",
            why: str = "") -> Var:
-    """A searched number that builds at `value`."""
+    """A searched number that builds at `value`, which must lie in lo..hi."""
+    if not lo <= value <= hi:
+        raise ValueError(f"pinned value {value:g} is outside {lo:g}..{hi:g}")
     return Var(lo, hi, value, step, unit, why)
 
 

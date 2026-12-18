@@ -56,6 +56,10 @@ class Design:
     def _searched(self) -> Var | None:
         return next((v for v in self.vars.values() if v.searched), None)
 
+    def _pinned(self) -> bool:
+        v = self._searched()
+        return v is not None and v.value is not None
+
     def _env(self, **override: float) -> dict[str, float]:
         env = {k: v.value for k, v in self.vars.items() if v.value is not None}
         env.update(override)
@@ -149,7 +153,7 @@ class Design:
 
     def lock(self) -> Solution:
         path = self.lock_file
-        hint = f"run `make solve FIG=<figure>`"
+        hint = f"run `make solve FIG={self.name}`"
         if path is None:
             raise FileNotFoundError(f"{self.name}: no lock_file; {hint}")
         if not Path(path).exists():
@@ -161,6 +165,9 @@ class Design:
         v = self._searched()
         if v is not None and v.name not in env:
             env[v.name] = table[v.name]
+        elif v is not None and table.get(v.name) != env[v.name]:
+            raise ValueError(f"{path}: stale lock: {v.name} is {env[v.name]:g} in the design "
+                             f"but {table.get(v.name)} in the lock; {hint}")
         headroom = {k: x for k, x in table.items() if k.endswith(("_max", "_min"))}
         return Solution(self, env, headroom, list(table.get("binding", [])), {})
 
@@ -187,7 +194,9 @@ class Solution:
                          f"  [{kind}]{room}" + (f"  {v.why}" if v.why else ""))
         for c in self.design.constraints:
             s = self.slack.get(c.name)
-            bind = "  (binding)" if c.name in self.binding else ""
+            edge = next(iter(self.headroom), "the edge")
+            bind = (f"  (binds past {edge})" if self.design._pinned() else "  (binding)"
+                    ) if c.name in self.binding else ""
             lines.append(f"  {c.name} [{c.tier}]" + (f"  slack {s:.3g}" if s is not None else "")
                          + bind + (f"  {c.why}" if c.why else ""))
         return "\n".join(lines)
