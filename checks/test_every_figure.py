@@ -79,12 +79,9 @@ def test_part_spacing_survives_turning_but_catches_a_moved_part():
 # ------------------------------------------------------------------ files
 
 @pytest.mark.slow
-def test_export_writes_closed_stl_and_step_if_it_has_one(figure, tmp_path, capsys):
+def test_export_writes_a_closed_stl(figure, tmp_path):
     cli.main(["export", figure.name, "--dir", str(tmp_path)])
-    exact = hasattr(figure, "export_step")
-    assert {p.name for p in tmp_path.iterdir()} == {
-        f"{figure.name}.{e}" for e in (("stl", "step") if exact else ("stl",))}
-    assert ("STEP skipped" in capsys.readouterr().out) != exact
+    assert {p.name for p in tmp_path.iterdir()} == {f"{figure.name}.stl"}
     assert all(p.stat().st_size for p in tmp_path.iterdir())
     stl = read_stl(tmp_path / f"{figure.name}.stl")
     plate.check_closed(stl)

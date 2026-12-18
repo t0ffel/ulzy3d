@@ -3,12 +3,13 @@
 check_piece(piece) is the whole check, for any figure: the problems of each
 part as it stands on the bed, against PrintLimits. It puts together three finders:
 
-  overhangs(shape)      -- B-rep shapes, for pieces that have an overhangs() method
-  mesh_overhangs(part)  -- meshes, for all other pieces: the worst slope and widest shelf
-  floating(part)        -- meshes, for every piece: layer islands that start in mid-air
+  overhangs(part)       -- for pieces that have an overhangs() method: every face told apart
+  mesh_overhangs(part)  -- for all other pieces: the worst slope and widest shelf
+  floating(part)        -- for every piece: layer islands that start in mid-air
 
-In a B-rep shape every face that looks down (outward normal below horizontal) and reaches above
-the first layer is classified:
+All three work on meshes. overhangs() finds the faces again in the triangles (planes, and
+cylinders fitted to neighbouring facets); every face that looks down (outward normal below
+horizontal) and reaches above the first layer is classified:
 
   bridge     -- horizontal face held by walls on opposite sides; span = wall to wall
   cantilever -- horizontal face held on one side only; span = reach from the wall
@@ -17,22 +18,23 @@ the first layer is classified:
   hole       -- concave horizontal cylinder (roof of a horizontal hole); span = radius
   slope      -- face sloping down (flat, or a cylinder rising from the bed);
                 span = steepest angle from vertical in degrees
-  other      -- anything else looking down (spline, sphere, ...): always suspect
 
-A mesh has slopes and shelves: a flat underside is a cantilever reaching from the layer
-below, to STEP (a bridge it cannot tell from one). In its layers it also has
+Anything else round, a sphere say, comes out as many slopes, one per facet direction.
+
+mesh_overhangs() is blunter: the worst slope, and the widest shelf, a flat underside taken
+as a cantilever reaching from the layer below, to STEP (a bridge it cannot tell from one).
+In a part's layers floating() finds
 
   floating   -- island with nothing of the layer below under it: always a problem;
                 span = its area in mm^2
 
-A B-rep face is held at a point of its outline where the neighbouring face goes on
-downward from there, i.e. a wall the printer has already built under it.
+A flat face is held at a point of its outline where the layer below reaches, i.e. a wall
+the printer has already built under it.
 """
 import math
 from dataclasses import dataclass
 
 import numpy as np
-from build123d import GeomType, Vector
 from manifold3d import JoinType
 
 from . import plate
@@ -51,7 +53,6 @@ class Overhang:
     kind: str
     z: float          # mm, lowest point of the face
     span: float       # mm (degrees for slope, mm^2 for floating)
-    face: object = None                    # the B-rep face, if found on one
     xy: tuple[float, float] | None = None  # mm, where, if found on a mesh
 
     def __str__(self):
@@ -60,46 +61,162 @@ class Overhang:
         return f"{self.kind} at {at}z={self.z:.2f}: {self.span:.2f} {unit}"
 
 
-def _neighbours(piece, face):
-    """(edge, neighbouring face) for every edge of face."""
-    others = [g for g in piece.faces() if not g.is_same(face)]
-    for e in face.edges():
-        for g in others:
-            if any(e.is_same(x) for x in g.edges()):
-                yield e, g
+# ------------------------------------------------------------------ faces of a mesh
+
+def _normals(tri):
+    """(unit normals, twice the areas) of triangles (m, 3 corners, xyz)."""
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    size = np.linalg.norm(n, axis=1)
+    return n / np.maximum(size, 1e-12)[:, None], size
+
+
+def _edge_pairs(t):
+    """(triangle, triangle, a, b) for every edge a-b two triangles share."""
+    a = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]).astype(np.int64)
+    b = np.concatenate([t[:, 1], t[:, 2], t[:, 0]]).astype(np.int64)
+    owner = np.tile(np.arange(len(t)), 3)
+    key = np.minimum(a, b) * (int(t.max()) + 1) + np.maximum(a, b)
+    o = np.argsort(key, kind="stable")
+    key, a, b, owner = key[o], a[o], b[o], owner[o]
+    same = np.flatnonzero(key[1:] == key[:-1])
+    return owner[same], owner[same + 1], a[same], b[same]
+
+
+@dataclass(frozen=True)
+class _Cylinder:
+    point: np.ndarray       # a point of the axis
+    axis: np.ndarray        # unit direction
+    r: float
+    convex: bool
+
+
+def _cylinders(v, t, normal, seen):
+    """The round faces of a mesh among triangles `seen`, as (cylinder, its triangles). Each
+    found from two neighbouring facets of a cylinder: they share a line along its axis and
+    the third corner of either lies on the same circle."""
+    t1, t2, a, b = _edge_pairs(t)
+    ok = seen[t1] & seen[t2]
+    t1, t2, a, b = t1[ok], t2[ok], a[ok], b[ok]
+    e = v[b] - v[a]
+    e /= np.maximum(np.linalg.norm(e, axis=1), 1e-12)[:, None]
+    n1, n2 = normal[t1], normal[t2]
+    cos = np.einsum("ij,ij->i", n1, n2)
+    along = (np.abs(np.einsum("ij,ij->i", n1, e)) < 1e-3) & (np.abs(np.einsum("ij,ij->i", n2, e)) < 1e-3)
+    ok = along & (cos > math.cos(math.radians(30))) & (cos < math.cos(math.radians(0.5)))
+    t1, a, e, n1, n2 = t1[ok], a[ok], e[ok], n1[ok], n2[ok]
+    found = {}
+    for k in range(len(t1)):
+        third = [i for i in t[t1[k]] if i != a[k] and not np.allclose(
+            np.cross(v[i] - v[a[k]], e[k]), 0, atol=1e-6)]
+        if not third:
+            continue
+        p, q = v[a[k]], v[third[0]]
+        m = n1[k] + n2[k]
+        m -= e[k] * (m @ e[k])
+        m /= np.linalg.norm(m)
+        d = (p - q) - e[k] * ((p - q) @ e[k])           # in the plane across the axis
+        if abs(m @ d) < 1e-9:
+            continue
+        s = (d @ d) / (2 * (m @ d))                     # centre p - s m is as far from q as p
+        if abs(s) < 0.05:
+            continue
+        axis = e[k] if (e[k][np.argmax(np.abs(e[k]))] > 0) else -e[k]
+        centre = p - s * m
+        foot = centre - axis * (centre @ axis)          # the axis' point nearest the origin
+        key = (*np.round(axis, 3), *np.round(foot, 2), round(abs(s), 2), s > 0)
+        found.setdefault(key, _Cylinder(foot, axis, abs(s), s > 0))
+    out, done = [], set()
+    for c in found.values():
+        for tol in (0.02, 2e-3):                        # loosely round the seed, then on the fit
+            mine = _on(v[t], normal, c, tol) & seen
+            if mine.sum() < 3:
                 break
+            c = _fit(v[t][mine].reshape(-1, 3), c)
+        else:
+            key = (*np.round(c.axis, 3), *np.round(c.point, 2), round(c.r, 2), c.convex)
+            mine = np.flatnonzero(mine)
+            if key not in done and len(np.unique(np.round(normal[mine], 3), axis=0)) >= 3:
+                done.add(key)                           # round, not two facets
+                out.append((c, mine))
+    return out
 
 
-def _points(edge):
-    n = max(2, int(edge.length / (STEP / 2)) + 1)
-    return [(p.X, p.Y) for p in edge.positions(np.linspace(0, 1, n))]
+def _on(tri, normal, c, tol):
+    """Triangles (m, 3 corners, xyz) lying on cylinder c, to tol, and facing as it does."""
+    rel = tri - c.point
+    radial = rel - (rel @ c.axis)[..., None] * c.axis
+    dist = np.linalg.norm(radial, axis=2)
+    out = radial.mean(1) / np.maximum(np.linalg.norm(radial.mean(1), axis=1), 1e-12)[:, None]
+    facing = np.einsum("ij,ij->i", normal, out) * (1 if c.convex else -1)
+    return (np.abs(dist - c.r) < tol).all(1) & (np.abs(normal @ c.axis) < 1e-3) & (facing > 0.9)
 
 
-def _continues_below(face, p, z, dz=0.05):
-    """True if face goes on downward from point (x, y) at height z: a wall (or a
-    slope no flatter than 45 deg) that has already been printed under the edge."""
-    return face.distance_to(Vector(p[0], p[1], z - dz)) < 0.8 * dz
+def _fit(pts, c):
+    """Cylinder c moved to the circle that fits points `pts` best (least squares), its axis kept."""
+    u = np.cross(c.axis, [1.0, 0, 0] if abs(c.axis[0]) < 0.9 else [0, 1.0, 0])
+    u /= np.linalg.norm(u)
+    w = np.cross(c.axis, u)
+    rel = pts - c.point
+    x, y = rel @ u, rel @ w
+    a = np.column_stack([2 * x, 2 * y, np.ones_like(x)])
+    (cx, cy, k), *_ = np.linalg.lstsq(a, x * x + y * y, rcond=None)
+    return _Cylinder(c.point + cx * u + cy * w, c.axis, float(np.sqrt(k + cx * cx + cy * cy)),
+                     c.convex)
 
 
-def _flat_span(piece, face, z):
-    """Classify a horizontal downward face: ('bridge', wall-to-wall span) or
-    ('cantilever', reach from the wall). Worst point = farthest from any wall."""
+def _inside(polys, pts):
+    """For points (k, 2): inside the polygons (even-odd)."""
+    x, y = pts[:, 0][:, None], pts[:, 1][:, None]
+    odd = np.zeros(len(pts), bool)
+    for p in polys:
+        (ax, ay), (bx, by) = p.T, np.roll(p, -1, axis=0).T
+        cross = (ay > y) != (by > y)
+        xs = ax + (y - ay) * (bx - ax) / np.where(by == ay, 1e-12, by - ay)
+        odd ^= ((x < xs) & cross).sum(1) % 2 == 1
+    return odd
+
+
+def _outline_points(polys):
+    """Points every STEP/2 along each polygon, in order: one array per polygon."""
+    out = []
+    for p in polys:
+        pts = []
+        for a, b in zip(p, np.roll(p, -1, axis=0)):
+            n = max(1, int(np.linalg.norm(b - a) / (STEP / 2)))
+            pts += [a + (b - a) * f for f in np.arange(n) / n]
+        out.append(np.array(pts))
+    return out
+
+
+def _flat_span(region, below):
+    """Classify a flat underside, `region` of a layer over the layer `below` (CrossSections):
+    ('bridge', wall-to-wall span) or ('cantilever', reach from the wall). Worst point =
+    farthest from any wall. A wall is a run of the region's outline that `below` holds."""
+    holds = below.offset(0.05, JoinType.Miter).to_polygons()
     walls = []
-    for e, g in _neighbours(piece, face):
-        held = [p for p in _points(e) if _continues_below(g, p, z)]
-        if held:
-            walls.append(held)
+    for pts in _outline_points(region.to_polygons()):
+        held = _inside(holds, pts)
+        if held.all():
+            walls.append(pts)
+            continue
+        if not held.any():
+            continue
+        start = np.argmin(held)                          # a free point: runs do not wrap there
+        pts, held = np.roll(pts, -start, axis=0), np.roll(held, -start)
+        edges = np.flatnonzero(np.diff(held.astype(int)))
+        for i, j in zip(edges[::2] + 1, edges[1::2] + 1):
+            walls.append(pts[i:j])
+        if len(edges) % 2:
+            walls.append(pts[edges[-1] + 1:])
     if not walls:
-        return "cantilever", math.inf  # floating: nothing below holds it
-    bb = face.bounding_box()
-    xs = np.arange(bb.min.X + STEP / 2, bb.max.X, STEP)
-    ys = np.arange(bb.min.Y + STEP / 2, bb.max.Y, STEP)
-    inner = [(x, y) for x in xs for y in ys if face.is_inside(Vector(x, y, z))]
-    pts = np.array(inner + [p for e in face.edges() for p in _points(e)])  # outline: tips, corners
-    # distance from every sample point to the nearest point of each wall edge
-    nearest = []  # per wall: (distance array, nearest wall point array)
+        return "cantilever", math.inf                    # floating: nothing below holds it
+    x0, y0, x1, y1 = np.ravel(region.bounds())
+    grid = np.array([(x, y) for x in np.arange(x0 + STEP / 2, x1, STEP)
+                     for y in np.arange(y0 + STEP / 2, y1, STEP)]).reshape(-1, 2)
+    pts = np.vstack([grid[_inside(region.to_polygons(), grid)]]
+                    + _outline_points(region.to_polygons()))   # outline: tips, corners
+    nearest = []                                         # per wall: (distances, nearest points)
     for w in walls:
-        w = np.array(w)
         d = np.linalg.norm(pts[:, None, :] - w[None, :, :], axis=2)
         i = d.argmin(axis=1)
         nearest.append((d[np.arange(len(pts)), i], w[i]))
@@ -111,18 +228,8 @@ def _flat_span(piece, face, z):
     for i, (d1, u1) in enumerate(held):
         for d2, u2 in held[i + 1:]:
             if u1 @ u2 < -0.5:
-                return "bridge", d1 + d2
-    return "cantilever", reach
-
-
-def _cylinder(face):
-    """(axis, is_convex) of a cylindrical face; axis.position lies on the axis."""
-    axis = face.axis_of_rotation
-    p = face.position_at(0.5, 0.5)
-    n = face.normal_at(p)
-    radial = p - axis.position
-    radial -= axis.direction * radial.dot(axis.direction)
-    return axis, n.dot(radial) > 0
+                return "bridge", float(d1 + d2)
+    return "cantilever", float(reach)
 
 
 def _from_vertical(nz):
@@ -130,48 +237,61 @@ def _from_vertical(nz):
     return math.degrees(math.asin(min(1.0, -nz)))
 
 
-def _min_nz(face):
-    """Lowest normal.Z over a grid of points on the face."""
-    return min(face.normal_at(face.position_at(u, v)).Z
-               for u in np.linspace(0.05, 0.95, 7) for v in np.linspace(0.05, 0.95, 7))
+def overhangs(part, layer=DEFAULT_LIMITS.layer):
+    """All downward-looking faces of a mesh part above its first layer (sliced at layer
+    centres, so faces below 1.5 x layer never print as overhangs), each told what it is.
 
-
-def overhangs(piece, layer=DEFAULT_LIMITS.layer):
-    """All downward-looking faces of a flat-printed piece above its first layer
-    (sliced at layer centres, so faces below 1.5 x layer never print as overhangs)."""
-    found = []
-    z2 = 1.5 * layer  # slicers cut at layer centres: below z2 everything is first layer
-    for f in piece.faces():
-        bb = f.bounding_box()
-        if bb.max.Z <= z2 + 1e-6:
-            continue  # printed as part of the first layer, on the bed
-        kind = f.geom_type
-        if kind == GeomType.PLANE:
-            nz = f.normal_at().Z
-            if nz >= -1e-6:
-                continue
-            if nz < -FLAT_NZ:
-                what, span = _flat_span(piece, f, bb.min.Z)
-                found.append(Overhang(what, bb.min.Z, span, f))
-            else:
-                found.append(Overhang("slope", bb.min.Z, _from_vertical(nz), f))
-        elif kind == GeomType.CYLINDER:
-            axis, convex = _cylinder(f)
-            if abs(axis.direction.Z) > 1 - 1e-6:
-                continue  # vertical walls
-            if convex:
-                if axis.position.Z - f.radius > layer + 1e-6:  # whole underside in the air
-                    found.append(Overhang("pin", bb.min.Z, max(bb.size.X, bb.size.Y), f))
-                    continue
-                # trimmed by the bed (knuckle): grows up from it, steepest at its lowest
-                # point that is sliced above the first layer
-                nz = (max(bb.min.Z, z2) - axis.position.Z) / f.radius
-                if nz < 0:
-                    found.append(Overhang("slope", bb.min.Z, _from_vertical(nz), f))
-            else:
-                found.append(Overhang("hole", bb.min.Z, f.radius, f))
-        elif _min_nz(f) < -0.1:
-            found.append(Overhang("other", bb.min.Z, math.nan, f))
+    The faces are found again in the triangles: rounds by fitting cylinders to neighbouring
+    facets, flat undersides by slicing the part just below and above them, and what is left
+    are slopes, one per direction they face."""
+    v, t = part
+    tri = v[t]
+    normal, size = _normals(tri)
+    nz = normal[:, 2]
+    z2 = 1.5 * layer
+    seen = (size > 2 * SLIVER) & (tri[:, :, 2].max(1) > z2 + 1e-6) & (nz < -1e-6)
+    found, rest = [], seen.copy()
+    for c, mine in _cylinders(v, t, normal, seen):
+        rest[mine] = False
+        zs = tri[mine][:, :, 2]
+        lo = float(zs.min())
+        if abs(c.axis[2]) > 1 - 1e-6:
+            continue                                     # vertical walls
+        if not c.convex:
+            found.append(Overhang("hole", lo, c.r))
+            continue
+        axis_z = c.point[2]                              # horizontal: the axis' height
+        if axis_z - c.r > layer + 1e-6:                  # whole underside in the air
+            ext = tri[mine].reshape(-1, 3)
+            span = np.ptp(ext[:, :2], axis=0).max()
+            found.append(Overhang("pin", lo, float(span)))
+            continue
+        # trimmed by the bed (knuckle): grows up from it, steepest at its lowest point
+        # that is sliced above the first layer
+        nz_low = (max(lo, z2) - axis_z) / c.r
+        if nz_low < 0:
+            found.append(Overhang("slope", lo, _from_vertical(nz_low)))
+    flat = rest & (nz < -FLAT_NZ)
+    if flat.any():
+        m = plate.to_manifold(part)
+        centres = tri[flat].mean(1)
+        for z in np.unique(np.round(centres[:, 2], 4)):
+            mine = centres[np.abs(centres[:, 2] - z) < 1e-3][:, :2]
+            below, here = m.slice(z - layer / 2), m.slice(z + layer / 2)
+            for region in (here - below).decompose():
+                if region.area() > SLIVER and _inside(region.to_polygons(), mine).any():
+                    what, span = _flat_span(region, below)
+                    x0, y0, x1, y1 = np.ravel(region.bounds())
+                    found.append(Overhang(what, float(z), span,
+                                          xy=(float(x0 + x1) / 2, float(y0 + y1) / 2)))
+    sloped = rest & ~flat
+    if sloped.any():
+        idx = np.flatnonzero(sloped)
+        _, group = np.unique(np.round(normal[idx], 3), axis=0, return_inverse=True)
+        for g in range(group.max() + 1):
+            k = idx[group.reshape(-1) == g]
+            found.append(Overhang("slope", float(tri[k][:, :, 2].min()),
+                                  _from_vertical(nz[k].min())))
     return found
 
 
@@ -240,7 +360,7 @@ def problems(found, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
                "cantilever": limits.max_cantilever, "hole": limits.max_hole_r,
                "slope": limits.max_slope_deg + SLOPE_TOL}
     return [str(o) for o in found
-            if not o.span <= allowed.get(o.kind, -1)]  # 'other' and 'floating' always fail
+            if not o.span <= allowed.get(o.kind, -1)]  # 'floating' always fails
 
 
 def check_piece(piece, limits: PrintLimits = DEFAULT_LIMITS) -> dict[str, list[str]]:

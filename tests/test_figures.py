@@ -130,8 +130,8 @@ def test_plate_takes_several_in_the_order_named(toys):
 def test_export_goes_to_each_figures_own_folder(toys, capsys):
     cli.main(["export", "bead", "band"])
     assert {str(p) for p in Path("build").glob("*/*")} == {
-        "build/bead/bead.stl", "build/band/band.stl", "build/band/band.step"}
-    assert capsys.readouterr().out.count("STEP skipped") == 1
+        "build/bead/bead.stl", "build/band/band.stl"}
+    assert capsys.readouterr().out.count(".stl") == 2
     stl = read_stl(Path("build/bead/bead.stl"))
     plate.check_closed(stl)
     assert bodies(stl) == 6
@@ -198,8 +198,9 @@ def test_import_check_catches_a_stranger(tmp_path):
     assert strangers(f, own="a") == ["figures.b", "figures.c.model"]
 
 
-def test_mesh_figures_need_no_build123d():
-    """It takes seconds to import."""
-    code = "import sys, ulzy3d.cli, ulzy3d.fidget, ulzy3d.relief; print('build123d' in sys.modules)"
+def test_no_figure_needs_build123d():
+    """Every figure is built on manifold3d alone: build123d and OCP are not dependencies."""
+    code = ("import sys, ulzy3d.cli, ulzy3d.chain, ulzy3d.fidget, ulzy3d.relief; "
+            "print(bool({'build123d', 'OCP'} & set(sys.modules)))")
     res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert res.stdout.strip() == "False"

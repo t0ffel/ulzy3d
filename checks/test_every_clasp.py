@@ -5,11 +5,13 @@ test_every_chain.py; here: printability of the clasp's own features and a rigid-
 simulation of closing and opening it.
 """
 import pytest
-from build123d import Pos, Rot
+import numpy as np
 
 from ulzy3d.chain import Chain
+from ulzy3d import plate
 from ulzy3d.clasps import BoxClasp
 from ulzy3d.joints import CantileverSnap, cantilever_strain as prong_strain
+from ulzy3d.joints.solids import bounds, moved, overlap, turned_y
 from printing import LOAD_Z_WALL, MIN_GAP, MIN_XY_WALL, PLA_MAX_STRAIN
 
 SQUEEZE_STEP = 0.1     # mm, resolution of prong deflection search
@@ -56,12 +58,14 @@ def test_box_roof_carries_ornament_relief(box_chain, box_pieces):
         RELIEF = 0.0
     blank = Chain(box_chain.SECTION, links=box_chain.LINKS, clasp=BlankBox).build()[0]
     box_ = box_pieces[0]
-    assert blank.volume - box_.volume > 20.0, "no ornament relief cut into box roof"
+    assert blank.volume() - box_.volume() > 20.0, "no ornament relief cut into box roof"
     z_floor = box_chain.T - box_chain.clasp.RELIEF
-    floors = [f for f in box_.faces() if f.geom_type.name == "PLANE"
-              and f.normal_at().Z > 0.99
-              and abs(f.bounding_box().min.Z - z_floor) < 1e-3]
-    assert floors, f"expected upward relief floor at z={z_floor:.2f}"
+    v, t = plate.from_manifold(box_)
+    tri = v[t]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    up = n[:, 2] > 0.99 * np.linalg.norm(n, axis=1)
+    floors = up & (np.abs(tri[:, :, 2] - z_floor) < 1e-3).all(1)
+    assert floors.any(), f"expected upward relief floor at z={z_floor:.2f}"
 
 
 def test_box_barbs_must_flex_to_enter(box_chain):
@@ -69,7 +73,7 @@ def test_box_barbs_must_flex_to_enter(box_chain):
     box_, tongue = box_chain.closed_clasp()
     # box pulled back (+x) until its mouth walls sit over the middle of the barbs
     half_in = k.BARB_X + k.BARB_LEN / 2
-    assert ((Pos(half_in, 0, 0) * box_) & tongue).volume > 0, "no snap: barbs never touch"
+    assert overlap(moved(box_, half_in, 0, 0), tongue) > 0, "no snap: barbs never touch"
 
 
 def test_box_tongue_slides_in_when_prongs_flex(box_chain):
@@ -78,7 +82,7 @@ def test_box_tongue_slides_in_when_prongs_flex(box_chain):
     bare = k.end(b.LINKS * b.PITCH, barbs=False)
     # dx = how far the box is still pulled back (+x) from fully closed
     for dx in (k.TONGUE_L - 1, k.TONGUE_L / 2, 2.0, 0.5, 0.0):
-        assert ((Pos(dx, 0, 0) * box_) & bare).volume < 1e-6, f"tongue jams at {dx:.1f}"
+        assert overlap(moved(box_, dx, 0, 0), bare) < 1e-6, f"tongue jams at {dx:.1f}"
 
 
 @pytest.fixture(scope="module")
@@ -124,10 +128,10 @@ def test_box_barbs_reach_box_outline(box_chain, box_pieces):
     """Closed tongue's barbs reach the box's outer faces, so fingers can press them."""
     b, k = box_chain, box_chain.clasp
     x0 = b.LINKS * b.PITCH + k.NECK
-    barbs = box_pieces[-1] & b.box(x0 + k.BARB_X, x0 + k.BARB_X + k.BARB_LEN, -1, b.W + 1, *k.BARB_Z)
-    bb = barbs.bounding_box()
-    assert bb.min.Y <= RELEASE_RECESS and bb.max.Y >= b.W - RELEASE_RECESS, \
-        f"barbs span y {bb.min.Y:.2f}..{bb.max.Y:.2f}, box is 0..{b.W:.2f}"
+    barbs = box_pieces[-1] ^ b.box(x0 + k.BARB_X, x0 + k.BARB_X + k.BARB_LEN, -1, b.W + 1, *k.BARB_Z)
+    _, y0, _, _, y1, _ = bounds(barbs)
+    assert y0 <= RELEASE_RECESS and y1 >= b.W - RELEASE_RECESS, \
+        f"barbs span y {y0:.2f}..{y1:.2f}, box is 0..{b.W:.2f}"
 
 
 def test_box_releases_when_barbs_pressed(box_chain):
@@ -135,7 +139,7 @@ def test_box_releases_when_barbs_pressed(box_chain):
     box_, _ = box_chain.closed_clasp()
     pressed = k.end(b.LINKS * b.PITCH, squeeze=k.BARB_H)
     for dx in (0.0, 0.3, 1.0, k.BARB_X, k.TONGUE_L / 2, k.TONGUE_L):
-        assert ((Pos(dx, 0, 0) * box_) & pressed).volume < 1e-6, f"cannot release at {dx:.1f}"
+        assert overlap(moved(box_, dx, 0, 0), pressed) < 1e-6, f"cannot release at {dx:.1f}"
 
 
 # =============================================================== toggle clasp
@@ -178,12 +182,12 @@ def test_toggle_goes_in_from_below_without_flex(toggle_chain, toggle_closed):
     ring, toggle = toggle_closed
     steps = [i * 0.25 for i in range(int(toggle_chain.T / 0.25) + 2)]
     for dz in steps:  # ring raised = toggle lowered
-        assert ((Pos(0, 0, dz) * ring) & toggle).volume < 1e-6, f"toggle jams {dz:.2f} mm down"
+        assert overlap(moved(ring, 0, 0, dz), toggle) < 1e-6, f"toggle jams {dz:.2f} mm down"
 
 
 def test_toggle_cannot_leave_through_top(toggle_chain, toggle_closed):
     ring, toggle = toggle_closed
-    assert ((Pos(0, 0, -0.4) * ring) & toggle).volume > 0.05, "bar escapes through the roof"
+    assert overlap(moved(ring, 0, 0, -0.4), toggle) > 0.05, "bar escapes through the roof"
 
 
 def test_toggle_window_shows_bar(toggle_chain, toggle_closed):
@@ -192,7 +196,7 @@ def test_toggle_window_shows_bar(toggle_chain, toggle_closed):
     ring, _ = toggle_closed
     x = b.LINKS * b.PITCH + k.NECK + k.BAR_X
     column = b.box(x + 0.2, x + k.BAR_W - 0.2, *k.WIN_Y, 0, b.T + 1)
-    assert (ring & column).volume < 1e-6
+    assert overlap(ring, column) < 1e-6
 
 
 # =============================================================== fold-over latch
@@ -207,8 +211,7 @@ def latch_closed(latch_chain):
 
 def fold(chain, piece, deg):
     """Lever turned about its hinge (last link fixed); negative = tip raised."""
-    hx, zc = chain.hinge_axes()[-1], chain.ZC
-    return Pos(hx, 0, zc) * Rot(0, deg, 0) * Pos(-hx, 0, -zc) * piece
+    return turned_y(piece, chain.hinge_axes()[-1], chain.ZC, deg)
 
 
 def test_latch_printable(latch_chain):
@@ -230,7 +233,7 @@ def test_latch_teeth_engage(latch_chain):
 def test_latch_held_vertically(latch_chain, latch_closed):
     catch, lever = latch_closed
     for dz in (-0.4, 0.4):
-        assert ((Pos(0, 0, dz) * catch) & lever).volume > 0.05, f"lever slides out {-dz:+} mm"
+        assert overlap(moved(catch, 0, 0, dz), lever) > 0.05, f"lever slides out {-dz:+} mm"
 
 
 @pytest.fixture(scope="module")
@@ -275,4 +278,4 @@ def test_latch_lifts_open(latch_chain, latch_closed):
     catch, _ = latch_closed
     squeezed = k.end(b.LINKS * b.PITCH, squeeze=k.TOOTH)
     for deg in (0, -2, -5, -10, -20, -30):
-        assert (catch & fold(b, squeezed, deg)).volume < 1e-6, f"lever stuck at {deg} deg"
+        assert overlap(catch, fold(b, squeezed, deg)) < 1e-6, f"lever stuck at {deg} deg"

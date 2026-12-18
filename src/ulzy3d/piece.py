@@ -1,7 +1,7 @@
 """What every product offers, whichever CAD kernel builds it.
 
-chain.Chain (build123d) and fidget.TwistFidget (manifold3d) both satisfy `Piece`; neither
-inherits from it. Meshes (plate.py's parts) are the common ground between the kernels.
+chain.Chain and fidget.TwistFidget both satisfy `Piece`; neither inherits from it. Meshes
+(plate.py's parts) are what every piece hands on, whatever builds them.
 """
 from __future__ import annotations
 
@@ -19,13 +19,12 @@ class Piece(Protocol):
 
     part_names() and parts() go through the parts in the same order.
 
-    Optional, for pieces with exact B-rep geometry:
+    Optional, for pieces of planes and horizontal cylinders, which bridge and pin:
 
-      export_step(path)  -- without it (mesh-only pieces) there is no STEP file.
       overhangs(layer)   -- a list of printcheck.Overhang per part, from printcheck.overhangs,
                             which knows bridges, pins and holes. Without it
-                            printcheck.check_piece judges the meshes, more strictly: every
-                            face is a slope there, so no flat bridges.
+                            printcheck.check_piece judges the meshes more bluntly, with
+                            printcheck.mesh_overhangs: no flat bridges, no round pins.
 
     Optional, for pieces printed with the slicer's supports:
 

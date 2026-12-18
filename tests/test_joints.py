@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from build123d import Pos
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from ulzy3d.chain import Chain
@@ -27,6 +26,7 @@ from ulzy3d.joints import (
     squeezes,
     verify_all,
 )
+from ulzy3d.joints.solids import moved
 from ulzy3d.ornaments import ORNAMENT1_SECTION
 
 
@@ -107,7 +107,7 @@ class HingedSnapCuff:
         b = box(0, self.BOX_L, 0, self.W, 0, self.T)
         b -= box(-1, self.cav_l, self.SIDE_WALL, self.W - self.SIDE_WALL, -1, self.CAV_TOP)
         b -= box(self.win_x[0], self.win_x[1], -1, self.W + 1, *self.WIN_Z)
-        return (b + self.hinge.outer_knuckles(self.BOX_L, self.W)).clean()
+        return b + self.hinge.outer_knuckles(self.BOX_L, self.W)
 
     def tongue_piece(self, squeeze: float = 0.0):
         x0 = self.tongue_x0
@@ -120,12 +120,12 @@ class HingedSnapCuff:
             tooth_fn=lambda side, edge: self.barb.barb(m + self.barb_x, edge, side),
             squeeze=squeeze,
         )
-        return (t + self.hinge.middle_knuckle(x0, self.W)).clean()
+        return t + self.hinge.middle_knuckle(x0, self.W)
 
     def joints(self):
         catch = self.catch_piece()
         tongue_0 = self.tongue_piece(0.0)
-        catch_closed = Pos(self.tongue_x0 + self.NECK, 0, 0) * catch
+        catch_closed = moved(catch, self.tongue_x0 + self.NECK)
         return [
             self.hinge.bind(catch, tongue_0, axis_x=self.hx, max_angle=45.0, name="cuff/hinge"),
             self.snap.bind(
@@ -208,17 +208,17 @@ def test_chain_hinges_are_checked_for_the_recess_wall():
 def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():
     h = RevoluteHinge()
     w = 12.0
-    left = (box(0, 8, 0, w, 0, h.thickness) + h.outer_knuckles(8, w)).clean()
+    left = box(0, 8, 0, w, 0, h.thickness) + h.outer_knuckles(8, w)
     x_right = 8 + 2 * h.d
-    right = (box(x_right, x_right + 8, 0, w, 0, h.thickness) + h.middle_knuckle(x_right, w)).clean()
+    right = box(x_right, x_right + 8, 0, w, 0, h.thickness) + h.middle_knuckle(x_right, w)
     hx = 8 + h.d
 
     # Valid baseline passes
     h.verify(left, right, hx, max_angle=45.0)
 
     # Obstructing tab over the hinge blocks rotation at 30 deg
-    blocked_left = (left + box(8, hx + 0.5, 0, 2.0, h.thickness, h.thickness + 2.0)).clean()
-    right_tall = (right + box(x_right - 0.3, x_right + 4, 0, 2.0, h.thickness, h.thickness + 2.0)).clean()
+    blocked_left = left + box(8, hx + 0.5, 0, 2.0, h.thickness, h.thickness + 2.0)
+    right_tall = right + box(x_right - 0.3, x_right + 4, 0, 2.0, h.thickness, h.thickness + 2.0)
     errs = h.check_mechanics(blocked_left, right_tall, hx, max_angle=45.0)
     assert any("jams" in e for e in errs)
 
@@ -228,7 +228,7 @@ def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():
         box(0, 8, 0, w, 0, h.thickness)
         + h.knuckle(hx, 7.9, 0, seg)
         + h.knuckle(hx, 7.9, w - seg, w)
-    ).clean()
+    )
     errs_no_pin = h.check_mechanics(pinless_left, right, hx, max_angle=30.0)
     assert any("not captured along +x" in e for e in errs_no_pin)
 
@@ -268,7 +268,7 @@ def test_cantilever_snap_invariants_catch_overstrain_and_detent_flaws():
 @pytest.mark.slow
 def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     cuff = HingedSnapCuff()
-    catch_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * cuff.catch_piece()
+    catch_closed = moved(cuff.catch_piece(), cuff.tongue_x0 + cuff.NECK)
     traj = CantileverSnap.linear_trajectory(cuff.tongue_l + 0.5, step=1.0)
 
     # 1. Barbless prongs never flex and fail pull retention
@@ -279,7 +279,7 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     def barbless(sq: float):
         t = box(x0, m, 0, cuff.W, 0, cuff.T)
         t += cuff.snap.fork(x0, m, yc, z0=0.0, tooth_fn=None, squeeze=sq)
-        return t.clean()
+        return t
 
     errs_noflex = cuff.snap.check_mechanics(catch_closed, barbless, traj)
     assert any("never deflect" in e for e in errs_noflex)
@@ -288,25 +288,25 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     # 2. Catch without side windows keeps prongs permanently squeezed when closed (no latch)
     windowless = box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
     windowless -= box(-1, cuff.cav_l, cuff.SIDE_WALL, cuff.W - cuff.SIDE_WALL, -1, cuff.CAV_TOP)
-    windowless_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * windowless
+    windowless_closed = moved(windowless, cuff.tongue_x0 + cuff.NECK)
     errs_nonlatch = cuff.snap.check_mechanics(windowless_closed, cuff.tongue_piece, traj)
     assert any("fails to latch" in e for e in errs_nonlatch)
 
     # 3. Solid plug inside cavity jams insertion altogether
-    jammed_closed = Pos(cuff.tongue_x0 + cuff.NECK, 0, 0) * box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
+    jammed_closed = moved(box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T), cuff.tongue_x0 + cuff.NECK)
     # every squeeze collides, so each pose tries them all: a few poses and squeezes will do
     errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj[::4], squeeze_step=0.5)
     assert any("jams" in e for e in errs_jam)
 
 
 class _Overlap:
-    """Stand-in solid: `a & b` has volume while the prong is squeezed to a colliding value."""
+    """Stand-in solid: `a ^ b` has volume while the prong is squeezed to a colliding value."""
     def __init__(self, squeeze, collides, log):
         self.squeeze, self.collides, self.log = squeeze, collides, log
 
-    def __and__(self, other):
+    def __xor__(self, other):
         self.log.append(self.squeeze)
-        return SimpleNamespace(volume=float(self.collides(self.squeeze)))
+        return SimpleNamespace(volume=lambda: float(self.collides(self.squeeze)))
 
 
 def _sweep(collides_at):
@@ -340,8 +340,8 @@ def test_tbar_joint_invariants_and_mechanics():
     j = TBarJoint(thickness=3.6, width=12.0)
     assert not j.check_invariants()
 
-    ring = j.cut_pocket(box(0, j.pocket_len + 3.0, 0, j.width, 0, j.thickness), 0.0).clean()
-    toggle = (box(-2.0, 0.0, 0, j.width, 0, j.thickness) + j.build_tbar(-2.0, 0.0)).clean()
+    ring = j.cut_pocket(box(0, j.pocket_len + 3.0, 0, j.width, 0, j.thickness), 0.0)
+    toggle = box(-2.0, 0.0, 0, j.width, 0, j.thickness) + j.build_tbar(-2.0, 0.0)
     j.verify(ring, toggle, x_mouth_closed=0.0)
 
     # Invariant failures: thin roof, narrow bearing, tiny window
@@ -350,11 +350,11 @@ def test_tbar_joint_invariants_and_mechanics():
     assert any("release window" in e for e in replace(j, lip=4.0).check_invariants())
 
     # Mechanics failure: floor across underside blocks drop-in insertion
-    blocked_ring = (ring + box(j.end_wall, j.end_wall + 2.0, 0, j.width, 0, 0.4)).clean()
+    blocked_ring = ring + box(j.end_wall, j.end_wall + 2.0, 0, j.width, 0, 0.4)
     assert any("jams" in e for e in j.check_mechanics(blocked_ring, toggle))
 
     # Mechanics failure: full-width open top lets bar escape upward
-    roofless = (ring - box(-1, j.pocket_len + 1, 0, j.width, j.roof_z - 0.1, j.thickness + 1)).clean()
+    roofless = ring - box(-1, j.pocket_len + 1, 0, j.width, j.roof_z - 0.1, j.thickness + 1)
     assert any("escapes upward" in e for e in j.check_mechanics(roofless, toggle))
 
 
@@ -547,7 +547,7 @@ def _measured_shift(b: RollerBearing) -> float:
     rollers, deg = _bunched(b, out=b.gap)
     ring = Manifold.batch_boolean(rollers, OpType.Add)
     inner = b.build()[0]
-    u = (np.cos(np.radians(deg)), np.sin(np.radians(deg)), 0.0)
+    u = np.cos(np.radians(deg)), np.sin(np.radians(deg)), 0.0
     for d in np.arange(0.01, 2 * b.r_max, 0.01):
         if (inner.translate(tuple(d * np.array(u))) ^ ring).volume() > 1e-3:
             return float(d - 0.01)

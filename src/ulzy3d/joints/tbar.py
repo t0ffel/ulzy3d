@@ -1,13 +1,11 @@
-"""TBarJoint: rigid T-bar toggle in a lip-roofed pocket (build123d)."""
+"""TBarJoint: rigid T-bar toggle in a lip-roofed pocket."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from build123d import Pos
-
 from .base import Joint
 from ..limits import DEFAULT_LIMITS, PrintLimits
-from .solids import box
+from .solids import box, moved, overlap
 
 
 @dataclass(frozen=True)
@@ -142,20 +140,20 @@ class TBarJoint(Joint):
         n_steps = int(self.thickness / step) + 2
         for i in range(n_steps):
             dz = round(i * step, 4)
-            vol = ((Pos(0, 0, dz) * pocket_closed) & tbar_closed).volume
+            vol = overlap(moved(pocket_closed, dz=dz), tbar_closed)
             if vol >= 1e-6:
                 errs.append(f"T-bar jams {dz:.2f} mm along underside insertion path")
                 break
 
         # Chain-tension pull retention (+x) and roof retention (-z on pocket = +z on bar)
-        if ((Pos(self.pull_slack, 0, 0) * pocket_closed) & tbar_closed).volume <= 0.05:
+        if overlap(moved(pocket_closed, self.pull_slack), tbar_closed) <= 0.05:
             errs.append("T-bar pulls out along chain tension direction")
-        if ((Pos(0, 0, -0.4) * pocket_closed) & tbar_closed).volume <= 0.05:
+        if overlap(moved(pocket_closed, dz=-0.4), tbar_closed) <= 0.05:
             errs.append("T-bar escapes upward through pocket roof")
 
         if x_mouth_closed is not None:
             bx = x_mouth_closed + self.bar_x
             col = box(bx + 0.2, bx + self.bar_w - 0.2, *self.win_y, 0, self.thickness + 1)
-            if (pocket_closed & col).volume >= 1e-6:
+            if overlap(pocket_closed, col) >= 1e-6:
                 errs.append("release window obstructed above crossbar")
         return errs

@@ -15,12 +15,38 @@ them via `clasp.joints()` so mechanical simulation runs automatically:
   ToggleClasp -- TBarJoint (rigid T-bar dropped into a lip-roofed pocket)
   LatchClasp  -- CantileverSnap + DiamondDetent (fold-over camming latch)
 """
+import math
 from dataclasses import dataclass
 
-from build123d import GeomType
+from manifold3d import JoinType, Manifold, OpType
 
 from .grid import rects
 from .joints import CantileverSnap, DiamondDetent, RampBarb, RevoluteHinge, TBarJoint, box
+from .joints.solids import bounds, rod_y
+
+CHAMFER_STEP = 0.05    # mm, a chamfer is built in steps this tall: a tenth of the finest layer
+SLICE_IN = 1e-3        # mm, the outline is read this far inside the top and bottom faces
+
+
+def chamfer_cut(part: Manifold, z: float, size: float, top: bool) -> Manifold:
+    """What to take off `part` to chamfer, at 45 deg and `size` deep, the outline of its flat face
+    at height z (its top face if `top`, else its bottom), in steps CHAMFER_STEP tall. Each step
+    is that outline set in by the chamfer's depth at the step's middle height, so the steps
+    take off the volume a straight chamfer does. Only walls standing upright through the
+    chamfer's height are cut true: anything bulging out beyond the face's outline there would
+    be cut away with it (guard it, see Frame.soften)."""
+    face = part.slice(z - SLICE_IN if top else z + SLICE_IN)
+    n = max(1, math.ceil(size / CHAMFER_STEP - 1e-9))
+    h = size / n
+    beyond = face.offset(0.1, JoinType.Miter)         # past the walls: no coplanar faces
+    steps = []
+    for k in range(n):                                 # step k is k steps from the face
+        inset = size - (k + 0.5) * h                   # at the face the most, then less
+        ring = beyond - face.offset(-inset, JoinType.Miter)
+        out = 1.0 if k == 0 else 0.0                   # the step at the face runs out past it
+        z0 = z - (k + 1) * h if top else z + k * h - out
+        steps.append(ring.extrude(h + out).translate((0, 0, z0)))
+    return Manifold.batch_boolean(steps, OpType.Add)
 
 
 @dataclass(frozen=True)
@@ -56,27 +82,26 @@ class Frame:
         """Middle knuckle on the left edge of a full-width piece, with clearance hole."""
         return self.hinge.middle_knuckle(x_edge, self.W)
 
-    def soften(self, part):
+    def soften(self, part, axes=()):
         """Chamfer the edges of a piece's top outline (CHAMFER) and bottom outline
         (BED_CHAMFER, smaller: thin strokes keep their grip on the bed). Only
         removes material, so clearances can only grow.
 
-        Outline edges are picked by where they lie (flat in the z = min or z = max
-        plane), not by grouping edge centres, so any edge type in those planes is
-        caught. Horizontal edges at intermediate heights (tongue/prong tops, barbs,
-        windows) sit inside other pieces when worn and are deliberately left sharp."""
-        s = part.solid()
-        for top, size in ((True, self.CHAMFER), (False, self.BED_CHAMFER)):
-            bb, tol = s.bounding_box(), 1e-4
-            z = bb.max.Z if top else bb.min.Z
-            edges = [e for e in s.edges() for eb in [e.bounding_box()]
-                     if eb.size.Z < tol and abs(eb.min.Z - z) < tol]
-            # a knuckle meets top and bottom at an obtuse angle: nothing to soften,
-            # and a chamfer there leaves a near-flat lip on the first layer
-            round_ = [e for f in s.faces() if f.geom_type == GeomType.CYLINDER
-                      for e in f.edges()]
-            s = s.chamfer(size, None, [e for e in edges if not any(e.is_same(r) for r in round_)])
-        return s
+        The whole outline of the top face and of the bottom face is chamfered, holes and
+        engraving included. Horizontal edges at intermediate heights (tongue/prong tops,
+        barbs, windows) sit inside other pieces when worn and are deliberately left sharp.
+
+        Nothing within a knuckle's radius of the hinge axes at x in `axes` is touched: a
+        knuckle meets top and bottom at an obtuse angle, so there is nothing to soften, and a
+        chamfer there would leave a near-flat lip on the first layer."""
+        z0, z1 = bounds(part)[2::3]
+        cut = (chamfer_cut(part, z1, self.CHAMFER, top=True)
+               + chamfer_cut(part, z0, self.BED_CHAMFER, top=False))
+        if axes:
+            r = self.hinge.knuckle_r + 0.01
+            cut -= Manifold.batch_boolean([rod_y(x, self.ZC, -1, self.W + 1, r) for x in axes],
+                                          OpType.Add)
+        return part - cut
 
 
 class Clasp:
@@ -206,7 +231,7 @@ class BoxClasp(Clasp):
             by0, by1 = max(y_lo, f.W - (k + h) * my), min(y_hi, f.W - k * my)
             if bx1 - bx0 > 0.4 and by1 - by0 > 0.4:
                 cuts.append(box(bx0, bx1, by0, by1, f.T - depth, f.T + 1))
-        return cuts[0].fuse(*cuts[1:]) if cuts else None
+        return Manifold.batch_boolean(cuts, OpType.Add) if cuts else None
 
     def start(self, x1):
         """Box ending at x1 (right edge, hinged to the first link); mouth faces -x."""
@@ -218,7 +243,7 @@ class BoxClasp(Clasp):
         cut = self.relief_cut(x0, x1)
         if cut is not None:
             b -= cut
-        return f.soften((b + f.outer_knuckles(x1)).clean())
+        return f.soften(b + f.outer_knuckles(x1), [x1 + f.hinge.d])
 
     def barb(self, x_catch, y_edge, side):
         """Ramp barb on a prong edge at `x_catch`."""
@@ -236,7 +261,7 @@ class BoxClasp(Clasp):
         t += box(x0, m + self.ROOT, YC - TW / 2, YC + TW / 2, 0, TT)
         tooth_fn = (lambda side, edge: self.barb_profile.barb(m + self.BARB_X, edge, side)) if barbs else None
         t += self.snap.fork(x0, m, YC, z0=0.0, tooth_fn=tooth_fn, squeeze=squeeze)
-        res = f.soften((t + f.middle_knuckle(x0)).clean())
+        res = f.soften(t + f.middle_knuckle(x0), [x0 - f.hinge.d])
         self._end_cache[key] = res
         return res
 
@@ -321,14 +346,14 @@ class ToggleClasp(Clasp):
         f = self.frame
         x0 = x1 - self.length()
         r = self.tbar.cut_pocket(box(x0, x1, 0, f.W, 0, f.T), x0)
-        return f.soften((r + f.outer_knuckles(x1)).clean())
+        return f.soften(r + f.outer_knuckles(x1), [x1 + f.hinge.d])
 
     def end(self, x0):
         """Toggle starting at x0 (left edge, hinged to the last link)."""
         f = self.frame
         t = box(x0, x0 + self.NECK, 0, f.W, 0, f.T)
         t += self.tbar.build_tbar(x0, x0 + self.NECK)
-        return f.soften((t + f.middle_knuckle(x0)).clean())
+        return f.soften(t + f.middle_knuckle(x0), [x0 - f.hinge.d])
 
     def joints(self, name, x_end, closed):
         def resolve():
@@ -411,7 +436,7 @@ class LatchClasp(Clasp):
         g0, g1 = root + self.TOOTH_X - self.FIT, x0 + self.POCKET_L
         for side in (+1, -1):
             k -= self.detent.groove(g0, g1, f.YC + side * self.FORK_W / 2, f.ZC)
-        return f.soften((k + f.outer_knuckles(x1)).clean())
+        return f.soften(k + f.outer_knuckles(x1), [x1 + f.hinge.d])
 
     def end(self, x0, teeth=True, squeeze=0.0):
         """Lever starting at x0 (left edge, hinged to the last link)."""
@@ -423,7 +448,7 @@ class LatchClasp(Clasp):
         m = x0 + self.ROOT
         tooth_fn = (lambda side, edge: self.detent.tooth(m + self.TOOTH_X, edge, f.ZC)) if teeth else None
         t += self.snap.fork(x0, m, f.YC, z0=0.0, tooth_fn=tooth_fn, squeeze=squeeze)
-        res = f.soften((t + f.middle_knuckle(x0)).clean())
+        res = f.soften(t + f.middle_knuckle(x0), [x0 - f.hinge.d])
         self._end_cache[key] = res
         return res
 

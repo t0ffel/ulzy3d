@@ -4,8 +4,7 @@
   ulzy3d plate NAME... [--out PATH]     one P2S-ready 3MF, the figures side by side
                                         (default out: build/NAME/NAME.3mf, or
                                         build/A+B/A+B.3mf for several)
-  ulzy3d export NAME... [--dir DIR]     an STL per figure, and a STEP where the figure has
-                                        exact CAD geometry (default dir: build/NAME/)
+  ulzy3d export NAME... [--dir DIR]     an STL per figure (default dir: build/NAME/)
   ulzy3d render NAME... [--dir DIR]     a picture of each figure, NAME.png (same default dir)
 
 NAME is a folder in figures/. Only the figures named are loaded.
@@ -53,12 +52,7 @@ def cmd_export(args):
     for piece in _pieces(args.names):
         stem = Path(args.dir or Path("build") / piece.name) / piece.name
         write_stl(piece.parts(), f"{stem}.stl")
-        export_step = getattr(piece, "export_step", None)  # optional, see piece.Piece
-        if export_step:
-            export_step(f"{stem}.step")
-            print(f"{stem}.stl, {stem}.step -- {piece.summary()}")
-        else:
-            print(f"{stem}.stl (STEP skipped: mesh-only piece) -- {piece.summary()}")
+        print(f"{stem}.stl -- {piece.summary()}")
 
 
 def cmd_render(args):
@@ -84,7 +78,7 @@ def main(argv=None):
     p.add_argument("--out", help="output .3mf (default: build/NAME/NAME.3mf)")
     p.set_defaults(func=cmd_plate)
 
-    p = sub.add_parser("export", help="STL per figure, plus STEP where it has one")
+    p = sub.add_parser("export", help="STL per figure")
     p.add_argument("names", **names)
     p.add_argument("--dir", help="output directory (default: build/NAME/)")
     p.set_defaults(func=cmd_export)

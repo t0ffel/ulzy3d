@@ -19,7 +19,7 @@ Every piece has its top and bottom outline chamfered (CHAMFER, BED_CHAMFER) for 
 import math
 from functools import cached_property
 
-from build123d import Compound, Pos, export_step
+from manifold3d import CrossSection, OpType
 
 from . import plate
 from .clasps import BoxClasp, Frame
@@ -214,9 +214,9 @@ class Chain:
         mirror flips the section left-right."""
         m = self.MODULE
         section = [row[::-1] for row in self.SECTION] if mirror else self.SECTION
-        boxes = [self.box(col * m, (col + n) * m, self.W - (k + h) * m, self.W - k * m, 0, self.T)
+        cells = [CrossSection.square((n * m, h * m)).translate((col * m, self.W - (k + h) * m))
                  for k, h, col, n in rects(section)]
-        return boxes[0].fuse(*boxes[1:])  # one boolean, not one per box
+        return CrossSection.batch_boolean(cells, OpType.Add).extrude(self.T)  # flat: union in 2D
 
     def link(self, xc_left, mirror=False):
         """One link spanning from left hinge axis xc_left to its right hinge axis."""
@@ -224,18 +224,18 @@ class Chain:
         dl, dr = self._end_offsets(self.MODULE, mirror)
         x_tile = xc_left + dl
         xc_right = x_tile + self.L + dr
-        p = Pos(x_tile, 0, 0) * self.tile(mirror)
+        p = self.tile(mirror).translate((x_tile, 0, 0))
         p = self.hinge.recess_left(p, xc_left, x_tile + self.MODULE,
                                    [r[0] for r in sec], self.MODULE, self.W)
         p = self.hinge.recess_right(p, xc_right, x_tile + self.L - self.MODULE,
                                     [r[-1] for r in sec], self.MODULE, self.W)
-        return self.frame.soften(p.clean())
+        return self.frame.soften(p, [xc_left, xc_right])
 
     def build(self):
         """Flat chain: clasp start piece, links, clasp end piece, along +x.
 
-        Built once per chain and cached (a new list each call; transforms such
-        as Pos() * piece return new shapes, so callers cannot alter the cache)."""
+        Built once per chain and cached (a new list each call; Manifolds never change,
+        transforms return new ones, so callers cannot alter the cache)."""
         return list(self._pieces)
 
     @cached_property
@@ -247,7 +247,7 @@ class Chain:
                   for i, x in enumerate(axes[:2 if self.MIRROR_ODD else 1])]
         for i in range(self.LINKS):
             k = i % len(firsts)
-            pieces.append(Pos(axes[i] - axes[k], 0, 0) * firsts[k])
+            pieces.append(firsts[k].translate((axes[i] - axes[k], 0, 0)))
         pieces.append(self.clasp.end(self.clasp_end_x()))
         return tuple(pieces)
 
@@ -257,7 +257,7 @@ class Chain:
 
     def closed_clasp(self):
         """Clasp (start, end) pieces with the start piece moved to where it sits when closed."""
-        return Pos(self.closed_length(), 0, 0) * self._pieces[0], self._pieces[-1]
+        return self._pieces[0].translate((self.closed_length(), 0, 0)), self._pieces[-1]
 
     # ------------------------------------------------------------ joints
 
@@ -291,14 +291,11 @@ class Chain:
 
     def parts(self):
         """build() as closed meshes, for the plate and STL."""
-        return [plate.from_shape(p) for p in self._pieces]
+        return [plate.from_manifold(p) for p in self._pieces]
 
     def overhangs(self, layer):
-        """Per piece, found on the exact faces: bridges, pins and holes are told from slopes."""
-        return [overhangs(p, layer) for p in self._pieces]
-
-    def export_step(self, path):
-        export_step(Compound(children=self.build()), path)
+        """Per piece, with bridges, pins and holes told from slopes (printcheck.overhangs)."""
+        return [overhangs(p, layer) for p in self.parts()]
 
     def summary(self):
         return (f"{self.name}: {self.LINKS} links + {self.clasp.LABEL}, "

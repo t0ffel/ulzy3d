@@ -2,17 +2,18 @@
 
 Clasp-specific mechanics (snap, toggle, latch) are in test_every_clasp.py; Chain itself is in
 tests/test_chain.py."""
+import numpy as np
 import pytest
-from build123d import Compound, Kind, Plane, Pos, Rot, offset, section
+from manifold3d import CrossSection, JoinType, OpType
 
 from ulzy3d import plate
 from ulzy3d.chain import Chain
 from ulzy3d.grid import connected
+from ulzy3d.joints.solids import bounds, gap, is_solid, moved, overlap, turned_y
 from ulzy3d.ornaments import ORNAMENT1_SECTION
 from printing import LAYER, LOAD_Z_WALL, MIN_BED_CONTACT, MIN_GAP, MIN_XY_WALL, PIN_CLEARANCE
 from stl import bodies, read_stl
 
-CHAMFER_NZ = (0.3, 0.95)  # |normal.Z| of a sloped (chamfer) face
 WRIST_RANGE = (160, 220)        # mm, plausible closed circumference
 
 
@@ -70,60 +71,63 @@ def test_piece_count_and_names(b, pieces):
 
 def test_each_piece_is_one_valid_solid(pieces):
     for i, p in enumerate(pieces):
-        assert p.is_valid, i
-        assert len(p.solids()) == 1, i
+        assert is_solid(p), i
 
 
 def test_pieces_are_flat_and_flush(b, pieces):
     for i, p in enumerate(pieces):
-        bb = p.bounding_box()
-        assert bb.min.Z == pytest.approx(0, abs=1e-6), i
-        assert bb.max.Z == pytest.approx(b.T, abs=1e-6), i
-        assert bb.min.Y == pytest.approx(0, abs=1e-6) and bb.max.Y == pytest.approx(b.W, abs=1e-6)
+        _, y0, z0, _, y1, z1 = bounds(p)
+        assert z0 == pytest.approx(0, abs=1e-5), i
+        assert z1 == pytest.approx(b.T, abs=1e-5), i
+        assert y0 == pytest.approx(0, abs=1e-5) and y1 == pytest.approx(b.W, abs=1e-5)
 
 
 def test_neighbours_have_print_clearance(pieces):
     for i, (p, q) in enumerate(zip(pieces, pieces[1:])):
-        assert (p & q).volume < 1e-6, f"pieces {i},{i + 1} overlap"
-        assert p.distance_to(q) >= MIN_GAP - 1e-6, f"pieces {i},{i + 1} would fuse"
+        assert overlap(p, q) < 1e-6, f"pieces {i},{i + 1} overlap"
+        assert gap(p, q) >= MIN_GAP - 1e-6, f"pieces {i},{i + 1} would fuse"
 
 
 def test_non_neighbours_are_apart(pieces):
     for i in range(len(pieces) - 2):
-        assert pieces[i].distance_to(pieces[i + 2]) > 1.0
+        assert gap(pieces[i], pieces[i + 2]) > 1.0
 
 
 @pytest.mark.parametrize("sign", [+1, -1])
 def test_hinges_bend_enough_to_close_ring(b, pieces, sign):
     angle = sign * (max(b.hinge_turns()) + 5)  # worst bend per hinge when worn
     for i, xc in enumerate(b.hinge_axes()):
-        turn = Pos(xc, 0, b.ZC) * Rot(0, angle, 0) * Pos(-xc, 0, -b.ZC)
-        moved = turn * pieces[i + 1]
-        assert (pieces[i] & moved).volume < 1e-6, f"hinge {i} jams at {angle:.0f} deg"
+        turned = turned_y(pieces[i + 1], xc, b.ZC, angle)
+        assert overlap(pieces[i], turned) < 1e-6, f"hinge {i} jams at {angle:.0f} deg"
 
 
 def test_clasp_closed_without_interference(b):
     start, end = b.closed_clasp()
-    assert (start & end).volume < 1e-6
+    assert overlap(start, end) < 1e-6
 
 
 def test_clasp_holds_when_pulled(b):
     start, end = b.closed_clasp()
-    assert ((Pos(b.clasp.PULL_SLACK, 0, 0) * start) & end).volume > 0.05, "clasp pulls apart"
+    assert overlap(moved(start, b.clasp.PULL_SLACK), end) > 0.05, "clasp pulls apart"
 
 
-def test_top_and_bottom_outline_chamfered(pieces):
+def test_top_and_bottom_outline_chamfered(b, pieces):
+    """At the top and the bottom face the outline is set in by about the chamfer: the face
+    is smaller than the layer under (over) the chamfer by its outline times the chamfer."""
     for i, p in enumerate(pieces):
-        sloped = [f for f in p.faces() if f.geom_type.name == "PLANE"
-                  and CHAMFER_NZ[0] < abs(f.normal_at().Z) < CHAMFER_NZ[1]]
-        ups = sum(f.normal_at().Z > 0 for f in sloped)
-        assert ups and len(sloped) - ups, f"piece {i}: no chamfer on top or bottom outline"
+        for z, inside, size in ((b.T, b.T - b.CHAMFER - 0.01, b.CHAMFER),
+                                (0.0, b.BED_CHAMFER + 0.01, b.BED_CHAMFER)):
+            face, full = p.slice(abs(z - 1e-3)), p.slice(inside)
+            lost = full.area() - face.area()
+            outline = sum(np.linalg.norm(np.diff(c, axis=0, append=c[:1]), axis=1).sum()
+                          for c in full.to_polygons())
+            assert 0.5 * size * outline < lost < 1.0 * size * outline, \
+                f"piece {i}: {lost:.1f} mm^2 less at z={z}, outline {outline:.0f} mm"
 
 
-def test_meshes_are_accurate(b, pieces):
-    """Tessellated finely enough to keep the volume."""
+def test_meshes_are_the_pieces(b, pieces):
     for piece, part in zip(pieces, b.parts(), strict=True):
-        assert plate.volume(part) == pytest.approx(piece.volume, rel=2e-3)
+        assert plate.volume(part) == pytest.approx(piece.volume(), rel=1e-5)
 
 
 @pytest.mark.slow
@@ -153,8 +157,13 @@ def layer_zs(b, phase=0.0):
 
 
 def layer_slice(part, z):
-    """Cross-section at height z, moved down to z = 0 so slices can be compared."""
-    return Pos(0, 0, -z) * section(part, section_by=Plane.XY.offset(z))
+    """Cross-section at height z (a CrossSection: slices compare whatever their height)."""
+    return part.slice(z)
+
+
+def centre(region):
+    x0, y0, x1, y1 = np.ravel(region.bounds())
+    return (x0 + x1) / 2, (y0 + y1) / 2
 
 
 def thin_regions(sketch, width):
@@ -162,12 +171,9 @@ def thin_regions(sketch, width):
     opening (shrink by width/2, grow back). Corner rounding is filtered by area."""
     r = width / 2 - 0.01
     out = []
-    for f in sketch.faces():
-        try:
-            rest = (f - offset(offset(f, -r, kind=Kind.ARC), r, kind=Kind.ARC)).faces()
-        except Exception:  # shrinking erased the whole face
-            rest = [f]
-        out += [g for g in rest if g.area > THIN_AREA]
+    for f in sketch.decompose():
+        rest = f - f.offset(-r, JoinType.Round).offset(r, JoinType.Round)
+        out += [g for g in rest.decompose() if g.area() > THIN_AREA]
     return out
 
 
@@ -181,21 +187,20 @@ def one_layer_gaps(b, pieces):
     for phase in PHASES:
         zs = layer_zs(b, phase)
         per_piece = [[layer_slice(p, z) for p in pieces] for z in zs]
-        union = [row[0].fuse(*row[1:]) for row in per_piece]  # one boolean per layer
+        union = [CrossSection.batch_boolean(row, OpType.Add) for row in per_piece]
         for k in range(len(zs) - 2):
             for i in range(len(pieces)):
                 for j in (i - 1, i + 1):
                     if not 0 <= j < len(pieces):
                         continue
-                    # drop edges where the slices only touch
-                    both = (per_piece[k][i] & per_piece[k + 2][j]).faces()
-                    if not both:
+                    both = per_piece[k][i] ^ per_piece[k + 2][j]
+                    if both.is_empty():
                         continue
-                    for f in (Compound(both) - union[k + 1]).faces():
-                        if f.area > 0.01:
-                            c = f.center()
-                            found.append((round(zs[k + 1], 2), round(c.X, 2),
-                                          round(c.Y, 2), round(f.area, 3)))
+                    for f in (both - union[k + 1]).decompose():
+                        if f.area() > 0.01:
+                            x, y = centre(f)
+                            found.append((round(zs[k + 1], 2), round(x, 2),
+                                          round(y, 2), round(f.area(), 3)))
     return found
 
 
@@ -224,9 +229,9 @@ def thin_walls(b, pieces):
     for i, p in enumerate(pieces):
         for z in zs:
             for f in thin_regions(layer_slice(p, z), MIN_XY_WALL):
-                x = f.center().X
+                x, y = centre(f)
                 if not any(abs(x - a) <= b.PIN_R + 0.05 for a in axes):
-                    bad.append((i, round(z, 2), round(x, 2), round(f.center().Y, 2)))
+                    bad.append((i, round(z, 2), round(x, 2), round(y, 2)))
     return bad
 
 
@@ -238,7 +243,7 @@ def test_walls_are_printable_in_every_layer(b, pieces):
 
 def test_first_layer_grips_the_bed(b, pieces):
     """The chamfered bottom outline still leaves every stroke >2 lines on the bed."""
-    bad = [(i, round(f.center().X, 2), round(f.center().Y, 2)) for i, p in enumerate(pieces)
+    bad = [(i, *(round(c, 2) for c in centre(f))) for i, p in enumerate(pieces)
            for f in thin_regions(layer_slice(p, 0.01), MIN_BED_CONTACT)]
     assert not bad, f"narrow first layer (piece, x, y): {bad[:10]}"
 
