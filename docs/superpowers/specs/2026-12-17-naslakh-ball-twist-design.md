@@ -149,3 +149,19 @@ The first print was very tight and had nothing to push or turn by.
   to the black ring, is 1.4 mm, up from 1.0.
 - Not done: a smaller sign (inset 0.86 or less) would thicken the hoop too, but narrows its
   strips under 1.6 mm.
+
+## Push and pull, not turn
+
+- The dish on top is gone again: the top stays clean. Turning is not how it is used, so the
+  notches went too.
+- **Flat underneath** (`ScrewBall.flats`, `flat_z`): the black ring's band, r 16.8-18.8 mm,
+  levelled flat 13.7 mm below the centre (the height `ring_ends` cuts it to above its inner
+  seam), up to ~1.3 mm proud of the ball at its outer edge. The white crossings of the ring are
+  raised with it, so the flat is whole; raised through the same twisted extrusion, they still
+  screw apart. Tried first flat top and bottom too: the cylinder looked bad on top, which keeps
+  the ball's curve.
+- **Notch** (`ScrewBall.notch`, `notch_lip`): 1.2 mm deep round the flat band's side, 1.5 mm
+  above the flat; its floor level for a finger to pull on, its roof sloping up 45 deg, no
+  overhang. Tried first a rim out past the band, under the white hoop: it stopped the black part
+  going through the white, so the screw only came apart one way. Everything is within the ring
+  now, and the parts screw apart either way.

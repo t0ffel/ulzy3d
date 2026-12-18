@@ -250,3 +250,33 @@ def test_bevel_opens_the_seams_at_the_foot_only():
         return (a["ink"] ^ slab).min_gap(a["ground"] ^ slab, 2.0)
     assert gap_in(low, low + 0.05) >= g + 0.8 * HANDY.bevel
     assert gap_in(low + HANDY.bevel + 0.2, low + 2) == pytest.approx(g, abs=0.03)
+
+
+FLAT = ScrewBall("f", ringed(), radius=12.0, twist=60.0, foot_r=6.0, divisions=60, segments=96,
+                 inset=0.8, rings=(0.65, 1.0), flats=(0.65, 0.9), notch=0.8, notch_lip=1.0)
+
+
+def test_flat_levels_the_ring_band_underneath_both_colours_and_not_on_top():
+    a, h = FLAT.assembled(), FLAT.flat_h
+    s = 0.9 * FLAT.inset * FLAT.radius
+    assert all(len(m.decompose()) == 1 for m in a.values())
+    band = CrossSection.circle(s, 96) - CrossSection.circle(0.65 * FLAT.inset * FLAT.radius + 0.1, 96)
+    whole = (a["ink"].slice(-h + 0.05) + a["ground"].slice(-h + 0.05)) ^ band
+    assert whole.area() > 0.85 * band.area()
+    for m in a.values():
+        assert (m.slice(-h - 0.05) ^ band).is_empty()
+    plain = replace(FLAT, flats=None, notch=0.0).assembled()
+    for k in a:                                                     # top half as it was
+        half = Manifold.cube((30, 30, 13)).translate((-15, -15, 0))
+        assert (a[k] ^ half).volume() == pytest.approx((plain[k] ^ half).volume(), rel=1e-6)
+
+
+def test_notch_within_the_band_and_the_parts_screw_apart_both_ways():
+    a, h = FLAT.assembled(), FLAT.flat_h
+    s = 0.9 * FLAT.inset * FLAT.radius
+    z = -h + FLAT.notch_lip + 0.1
+    inside = CrossSection.circle(s - FLAT.notch + 0.3, 96)
+    assert (a["ink"].slice(z) - inside).is_empty()                  # the notch
+    assert not (a["ink"].slice(z - 0.2) - inside).is_empty()        # the lip under it
+    j = FLAT.lattice
+    assert j.check_mechanics(a["ink"], a["ground"], steps=6) == []

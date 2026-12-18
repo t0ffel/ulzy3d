@@ -56,10 +56,11 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   tree(auto), style tree slim, threshold 42°, not on build plate only, with a 5 mm brim: on
   its foot each part is separate strips, joined only higher up. Give the parts two filaments, or put each on a plate of its own. Screw the
   white part down onto the black one, turning it as it goes; to take it apart, lift the white
-  part turning it anticlockwise (seen from above). For a hand: a shallow dish round the white
-  part's top, where a thumb pushes the black part out at the foot by its strokes standing in it; notches
-  round the black ring, top and bottom, to turn it by; and both parts' edges bevelled 0.3 mm at
-  the foot, so the first layer's squish does not catch. The sketch `naslakh_ball_straight`
+  part turning it anticlockwise (seen from above). It comes apart by pushing and pulling:
+  underneath, the black ring is levelled flat, a short cylinder with a notch round its side
+  for a finger to catch and pull the black part out by while the other hand holds the white
+  hoop; the top keeps the ball's curve. Both parts' edges are bevelled 0.3 mm at the foot,
+  so the first layer's squish does not catch. The sketch `naslakh_ball_straight`
   is the same ball sliding straight, the sign exact from both ends.
 
 ## Adding a figure
