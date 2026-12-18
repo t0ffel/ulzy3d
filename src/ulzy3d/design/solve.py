@@ -1,9 +1,13 @@
 """A Design: named variables, one objective, tiered constraints; solve one searched variable.
 
-A free variable is bisected from its low end (maximize) or high end (minimize), which assumes
-feasibility is monotone along it. A pinned variable builds at its value, which must hold; its
-headroom is bisected outward from the pin only (up for maximize, down for minimize), so a hole
-on the other side is not looked at."""
+A free variable is solved for its objective: "most" is the highest value on its step grid that
+meets every constraint, "least" the lowest. So maximize walks down from the top of its range
+(hi, hi - step, ...) to the first value that passes, minimize up from the bottom; feasibility
+need not be monotone, and a hole further along (below the most, above the least) does not
+matter. That value is also reported as `<name>_max` / `<name>_min`, and what fails one step
+past it is what binds. A pinned variable builds at its value, which must hold; its headroom is
+bisected outward from the pin only (up for maximize, down for minimize), so a hole on the other
+side is not looked at."""
 from __future__ import annotations
 
 import json
@@ -98,46 +102,58 @@ class Design:
         sense = self.objective[0]
         step = v.step or (v.hi - v.lo) / 1000
         sign = 1 if sense == "maximize" else -1
-        if v.value is not None:
-            # pinned: it must hold as it stands; headroom is searched from the pin outward,
-            # on a grid anchored at the pin, so a hole below it is none of the ball's business
-            errs = self.feasible(self._env(), upto)
-            if errs:
-                raise Infeasible(f"{self.name}: {v.name} = {v.value:g} fails: " + "; ".join(errs))
-            start = v.value
-            span = (v.hi - v.value) if sign == 1 else (v.value - v.lo)
-        else:
-            start = v.lo if sign == 1 else v.hi
-            span = v.hi - v.lo
+        suffix = "max" if sign == 1 else "min"
+
+        def fails(x: float) -> list[tuple[str, str]]:
+            return self._errors(self._env(**{v.name: x}), upto)
+
+        if v.value is None:
+            # free: the most (maximize) is the highest grid value that passes, so walk down from
+            # hi to the first that does; the least (minimize) mirrors it, up from lo. No
+            # bisection: feasibility need not be monotone, and a hole past the first pass is
+            # not the solution's business.
+            start = v.hi if sign == 1 else v.lo
+            n = max(0, math.ceil((v.hi - v.lo) / step - 1e-9))
+
+            def at(k: int) -> float:
+                return min(max(start - sign * k * step, v.lo), v.hi)
+            above: list[tuple[str, str]] = []      # errors one step past the edge, if any
+            for k in range(n + 1):
+                seen = fails(at(k))
+                if not seen:
+                    edge = at(k)
+                    binding = list(dict.fromkeys(name for name, _ in above))
+                    return self._solution(self._env(**{v.name: edge}),
+                                          {f"{v.name}_{suffix}": edge}, binding, upto)
+                above = seen
+            raise Infeasible(f"{self.name}: no {v.name} in {v.lo:g}-{v.hi:g} (step {step:g}) "
+                             "passes; at " + f"{at(n):g}: " + "; ".join(
+                                 f"{name}: {e}" for name, e in above))
+
+        # pinned: it must hold as it stands; headroom is bisected from the pin outward, on a
+        # grid anchored at the pin, so a hole below it is none of the ball's business
+        errs = self.feasible(self._env(), upto)
+        if errs:
+            raise Infeasible(f"{self.name}: {v.name} = {v.value:g} fails: " + "; ".join(errs))
+        start = v.value
+        span = (v.hi - v.value) if sign == 1 else (v.value - v.lo)
         n = max(0, math.ceil(span / step - 1e-9))
 
-        def at(k: int) -> float:
-            x = start + sign * k * step
-            return min(max(x, v.lo), v.hi)
+        def out(k: int) -> float:
+            return min(max(start + sign * k * step, v.lo), v.hi)
 
-        def ok(k: int) -> bool:
-            return not self._errors(self._env(**{v.name: at(k)}), upto)
-
-        if v.value is None and not ok(0):
-            errs = self.feasible(self._env(**{v.name: at(0)}), upto)
-            raise Infeasible(f"{self.name}: {v.name} = {at(0):g} (the {'low' if sign == 1 else 'high'}"
-                             f" end) fails: " + "; ".join(errs))
         good, bad = 0, n + 1            # at(good) passes; at(bad) is past the edge or fails
         while bad - good > 1:
             mid = (good + bad) // 2
-            if ok(mid):
+            if not fails(out(mid)):
                 good = mid
             else:
                 bad = mid
-        edge = at(good)
+        edge = out(good)
         binding: list[str] = []
         if good < n:
-            seen = self._errors(self._env(**{v.name: at(good + 1)}), upto)
-            binding = list(dict.fromkeys(name for name, _ in seen))
-        suffix = "max" if sign == 1 else "min"
-        headroom = {f"{v.name}_{suffix}": edge}
-        value = v.value if v.value is not None else edge
-        return self._solution(self._env(**{v.name: value}), headroom, binding, upto)
+            binding = list(dict.fromkeys(name for name, _ in fails(out(good + 1))))
+        return self._solution(self._env(), {f"{v.name}_{suffix}": edge}, binding, upto)
 
     def _solution(self, env: dict[str, float], headroom: dict[str, float],
                   binding: list[str], upto: Tier) -> Solution:

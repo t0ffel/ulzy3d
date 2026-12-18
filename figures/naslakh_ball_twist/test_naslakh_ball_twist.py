@@ -38,25 +38,28 @@ def mesh_hashes(piece) -> dict[str, str]:
 @pytest.mark.skipif(bool(os.environ.get("CI")),
                     reason="byte hashes hold only on the machine that recorded them")
 def test_meshes_are_todays():
-    # recorded when the empty groove, grip and dimple cuts left the composition (the shape is
-    # the same: test_shapes_are_todays); before that, at 62713cf: 67452386.../64ba598f...
-    assert mesh_hashes(P) == {"ink": "48cef9b80ae9a444", "ground": "581d9781f1b2c89d"}
+    # re-recorded when twist became solved (75 -> 76); at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
+    # recorded when the empty groove, grip and dimple cuts left the composition; before that,
+    # at 62713cf: 67452386.../64ba598f...
+    assert mesh_hashes(P) == {"ink": "c4752764d7e279c4", "ground": "edeacc61aa145d0d"}
 
 
 def test_shapes_are_todays():
-    """Volume and surface area of each part, recorded at 45e8f56 before the split: what the
-    hashes above check, on any machine."""
+    """Volume and surface area of each part: what the hashes above check, on any machine.
+    Re-recorded when twist became solved (75 -> 76); at 75 (recorded at 45e8f56 before the
+    split): ink (17794.022842, 19928.897024), ground (23828.237194, 22797.276217)."""
     got = {n: (m.volume(), m.surface_area()) for n, m in P.assembled().items()}
-    want = {"ink": (17794.022842, 19928.897024), "ground": (23828.237194, 22797.276217)}
+    want = {"ink": (17793.79626, 19949.763293), "ground": (23807.142802, 22815.963764)}
     assert got.keys() == want.keys()
     for part, (vol, area) in want.items():
         assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
 
 
 def test_summary_is_todays():
-    # ScrewBall.summary() of this ball, as it was before the ball was composed from its steps
+    # ScrewBall.summary() of this ball, as it was before the ball was composed from its steps,
+    # at today's solved twist
     assert P.summary() == ("naslakh_ball_twist: 45 mm ball of 2 parts, ornament and ground, "
-                           "that screw together, 75 deg of twist; supports under the lower half")
+                           "that screw together, 76 deg of twist; supports under the lower half")
 
 
 def test_names_match_the_solids():
@@ -96,9 +99,9 @@ def test_from_above_the_ink_is_the_naslakh(r):
 
 def test_twist_widths_and_gap():
     j, env = P.seam.lattice, DESIGN.lock().env
-    assert env["twist"] == 75.0 and env["inset"] == 0.88 and j.wall == 1.6
+    assert env["twist"] == 76.0 and env["inset"] == 0.88 and j.wall == 1.6
     assert P.top.scale == 0.88 * R
-    assert P.screw.rate == pytest.approx(75.0 / (2 * P.sphere.radius))
+    assert P.screw.rate == pytest.approx(env["twist"] / (2 * P.sphere.radius))
     assert j.helix_deg(j.wall_r) < 35
     assert j.xy_gap > j.gap
 
@@ -235,14 +238,16 @@ def test_lock_is_fresh():
     assert got == pinned, "re-solved differs from solved.lock: run `make solve FIG=naslakh_ball_twist`"
 
 
-def test_twist_pinned_at_75_with_headroom_to_76_set_by_the_ground():
+def test_twist_solved_to_76_the_ground_stops_77():
     s = DESIGN.solve()
-    assert s.env["twist"] == 75.0 and s.headroom == {"twist_max": 76.0}
+    assert s.env["twist"] == 76.0 and s.headroom == {"twist_max": 76.0}
     assert s.binding == ["ground widths"]
+    (_, errs), = scan(DESIGN, [77])
+    assert errs and all(m.startswith("ground widths") for m in errs)
 
 
 @pytest.mark.slow
-def test_feasibility_only_worsens_above_the_pinned_twist():
+def test_feasibility_only_worsens_above_the_solved_twist():
     ok = [not e for _, e in scan(DESIGN, range(75, 121))]
     assert ok == sorted(ok, reverse=True)          # all True, then all False
     assert 75 + ok.count(True) - 1 == 76
@@ -251,7 +256,7 @@ def test_feasibility_only_worsens_above_the_pinned_twist():
 @pytest.mark.slow
 def test_a_lone_hole_at_56_degrees():
     """A free end of the ground under 1.6 mm at 56 deg only, found by the step-1 scan; below
-    the pinned twist, so it does not touch the ball or its headroom."""
+    the solved twist, which is searched from the top down, so it does not touch the ball."""
     res = scan(DESIGN, [55, 56, 57])
     assert [not e for _, e in res] == [True, False, True]
     assert any("ground widths" in m for m in res[1][1])
@@ -259,7 +264,8 @@ def test_a_lone_hole_at_56_degrees():
 
 @pytest.mark.slow
 def test_the_question_turned_round_lands_on_todays_ball():
-    """A': twist fixed at 75, the smallest ball; the hoop binds (22.0 gives 3.376 mm)."""
+    """A': twist fixed at the solved 76, the smallest ball; at 22.0 the hoop binds (3.37 mm)
+    and both parts' widths fail."""
     s = design(search="R").solve()
     assert s.env["R"] == 22.5 and "hoop" in s.binding
 

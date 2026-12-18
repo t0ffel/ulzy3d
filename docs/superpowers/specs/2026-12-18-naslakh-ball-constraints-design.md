@@ -9,7 +9,8 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 ## Goals
 
 - `figures/naslakh_ball_twist/design.py`: the figure as variables, constraints, objective.
-- **Today's ball does not change.** Twist stays 75°, pinned; the solver reports its headroom.
+- ~~Today's ball does not change: twist pinned at 75.~~ Revised (user decision): twist is solved,
+  maximised with no margin: 76°, set by the ground's widths. The printed ball changes 75 → 76.
 - Every chosen value carries its reason (`why=`); the model's comment history goes.
 - Know whether a stereographic variant is feasible before building anything for it.
 
@@ -17,8 +18,9 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 
 - New geometry kernel: the ball's steps reuse ScrewBall's code.
 - Other figures. Generalise after this one works.
-- A general optimiser. One searched variable: bisection.
-- Detecting non-monotone feasibility in the solver. Checked once by a scan (below).
+- A general optimiser. One searched variable, on its step grid.
+- Bisecting a free variable: feasibility is not monotone (the hole at 56), so a free variable is
+  walked from the objective's end of its range instead (below).
 
 ## Phases
 
@@ -41,7 +43,7 @@ Three levels: what both parts share, what each part owns, what holds between the
 - `top`: the sign (`naslakh(joined=True, ring_out=0.95)`) scaled to `inset` = 0.88 of R and
   projected orthographically onto the top. Its ink ends at 0.836 R: 56.7° from the pole.
   Outside that is ground: the hoop. It is not a separate body.
-- `screw`: twist 75° over the height (rate 1.667°/mm). The twist *is* this motion.
+- `screw`: twist 76° over the height (rate 1.689°/mm; solved, was 75). The twist *is* this motion.
 - `seam`: the ink's outline carried along the screw through the ball. One helical surface.
 - Exact top view, **soft**: `ScrewBall.seen()` undoes the twist up to where the top falls
   `steep` = 1 mm per mm (r = 15.9 mm, 45° on the ball), less beyond. At the ink's edge the top
@@ -94,16 +96,24 @@ never touching and never tighter than the gap.
 
 | Key | Kind | Value | Why |
 |---|---|---|---|
-| `twist` | **pinned** 75, searched 0–120 step 1 | 75 | printed and tested; solver reports headroom |
+| `twist` | **free** 0–120 step 1, maximise | 76 (solved) | as much twist as the widths allow |
 | `R` | fixed (free in A′) | 22.5 | 45 mm across, the reference ball's size |
 | `inset` | fixed | 0.88 | the sign fills 88% of the ball |
 | `wall` | fixed | 1.6 | strips tall and thin: 1.2 limit plus margin |
 | `gap` | fixed | 0.2 | square to the helical walls |
 | `sweep` | fixed | 0.1 | layer steps rubbed; 0.12 pinches the ground |
 
+A **free** variable is solved for its objective, with no margin: "most" (maximise) is the
+highest value on its step grid meeting every constraint, "least" (minimise) the lowest. The
+search walks down from `hi` (up from `lo`) to the first value that passes; that value is the
+solution and `<name>_max` (`_min`), and what fails one step past it binds. A hole further along
+(below the most) does not matter, and walking needs no monotone feasibility, which bisection
+from the low end did: the twist's hole at 56 could mislead it. Walking down from 120 to 76 costs
+45 section checks (`make solve` about 9 s, against about 2 s bisecting).
+
 A **pinned** variable builds at its value but is searched over its range: the solve fails if the
-pinned value is infeasible, and reports the furthest feasible value as headroom, searched
-outward from the pinned value.
+pinned value is infeasible, and reports the furthest feasible value as headroom, bisected
+outward from the pinned value. The naslakh ball no longer pins anything.
 
 ## Constraint tiers
 
@@ -119,22 +129,24 @@ no 3D. Mesh tier runs in tests.
 
 **Measured** (section tier): `narrow` passes 0–76° except 56; ground fails from 77°, ink from 79°.
 A step-1 scan found twist 56 alone infeasible (a ground free end under 1.6 mm), 0–55 and 57–76
-feasible, 77+ infeasible. So a pinned value's headroom is searched from the pin toward the
-objective, where feasibility does only worsen (75–120 scanned); slow tests keep both the 75–120
-scan and the 56 hole.
+feasible, 77+ infeasible. So the twist is searched from the top down, and the hole below the
+solution does not touch it; slow tests keep both the 75–120 scan and the 56 hole.
 
 ## Lock
 
 `figures/naslakh_ball_twist/solved.lock`, JSON, one table per variant:
 
 ```json
-{"base": {"twist": 75.0, "twist_max": 76.0, "binding": ["ground widths"]}}
+{"base": {"twist": 76.0, "twist_max": 76.0, "binding": ["ground widths"]}}
 ```
 
 Binding holds constraint names only, no coordinates. `model.py` builds from the lock. A test
 re-solves the cheap tiers and fails on any difference, naming the key and both values.
 
 ## Phase 1 interface
+
+(As first written: the twist pinned at 75. Today it is `free(0, 120, step=1.0, unit="deg")`
+with `maximize(twist)`.)
 
 ```python
 twist = pinned(75.0, lo=0.0, hi=120.0, step=1.0, unit="deg",
@@ -238,10 +250,13 @@ for the user's choice.
 
 ## Variants
 
-- **A, baseline**: twist pinned 75. Acceptance: feasible; headroom 76; binding "ground widths".
-- **A′, the question turned round** (test only): twist fixed 75, `R` free 18–30 step 0.5,
-  minimise. Expect 22.5: the hoop binds there (`R · 0.164 − 0.232 > 3.4` needs R > 22.15), not
-  the widths. A miss is a finding, not a test to loosen.
+- **A, baseline**: twist solved, maximised: 76; binding "ground widths" (77 fails).
+  (First: twist pinned 75, headroom 76.)
+- **A′, the question turned round** (test only): twist fixed at the solved 76 (read from
+  `solved.lock`), `R` free 18–30 step 0.5, minimise. Expected 22.5: the hoop binds there
+  (`R · 0.164 − 0.232 > 3.4` needs R > 22.15). **Measured** at 76: 22.5; at 22.0 the hoop
+  (3.37 mm) and both parts' widths fail, so all three bind. (At 75 it was 22.5 too, the hoop
+  binding.)
 - **B, stereographic**: the sign drawn through a stereographic chart, edge kept at 56.7°.
   Predicted infeasible at any twist: the ring narrows ×0.60 in plan (1.98 → 1.19 mm measured < 1.6).
   **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6; only twists 0 and 75
@@ -258,7 +273,7 @@ for the user's choice.
 ## Report (shape)
 
 ```
-twist    75     pinned; headroom to 76, then ground widths fail
+twist    76     solved (most); 77: ground widths fail
 hoop     3.46   > 3.4 (slack 0.06)          3.5 nominal; 2.5 mm peeled off
 behind   2.35   ≥ 2.3 (slack 0.05)          [mesh]
 ```
@@ -266,5 +281,5 @@ behind   2.35   ≥ 2.3 (slack 0.05)          [mesh]
 ## Open
 
 - Surface widths and thickness square to the seam (×0.86 at the rim) as constraints: both would
-  lower the headroom below 75.
+  lower the solved twist below 76.
 - Free `inset`: trades sign size for hoop strength; needs a second objective.

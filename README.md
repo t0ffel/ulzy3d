@@ -49,7 +49,7 @@ together by hand, are one object per part. No supports, except under naslakh_bal
 - **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
   sign: the black part is its strokes, the white part its ground, a hoop round the middle,
-  3.5 mm thick, holding the ground together. They interlock right through the ball along a 75° twist, so from
+  3.5 mm thick, holding the ground together. They interlock right through the ball along a 76° twist (the most the widths allow), so from
   below the sign comes out swirled. Round its middle, on the white hoop, runs the square
   meander of soyombo_ball, raised 0.7 mm. Each part prints upright on its foot with **tree supports**
   under the lower half of the ball, as the vortex ball it is after is printed: support type

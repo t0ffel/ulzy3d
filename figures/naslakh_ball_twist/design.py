@@ -1,14 +1,14 @@
 """The naslakh ball as a design: its variables, the rules it must meet, and what binds.
 
-`search="twist"` (the ball as printed): twist is pinned at 75, searched 0-120 for its headroom.
-`search="R"` (the question turned round): twist fixed at 75, the smallest ball that holds.
+`search="twist"` (the ball as printed): twist is solved: the most the widths allow, 0-120.
+`search="R"` (the question turned round): twist fixed at that solved value, the smallest ball
+that holds.
 """
 from pathlib import Path
 
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
 from ulzy3d.ball.features import RING_END, band_cut, bevels, flat_band, flat_depth, ring_ends
-from ulzy3d.design import (Constraint, Design, Measure, fixed, free, maximize, minimize,
-                           pinned)
+from ulzy3d.design import Constraint, Design, Measure, fixed, free, maximize, minimize
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
@@ -102,14 +102,16 @@ def design(search: str = "twist") -> Design:
     if search not in ("twist", "R"):
         raise ValueError(f"search is 'twist' or 'R', not {search!r}")
     if search == "twist":
-        twist = pinned(75.0, 0, 120, step=1.0, unit="deg",
-                       why="printed and tested; the solver reports the headroom")
+        twist = free(0, 120, step=1.0, unit="deg",
+                     why="solved: as much twist as the widths allow")
         R = fixed(22.5, "mm", "45 mm across, the reference ball's size; on 40 mm the white "
                              "channels, 2 mm less the clearance, come out under a wall's width "
                              "where the twist is undone near the rim")
         objective, lock = maximize(twist), Path(__file__).with_name("solved.lock")
     else:
-        twist = fixed(75.0, "deg", "printed and tested: as steep as the widths allow")
+        base = design("twist").lock().env["twist"]
+        twist = fixed(base, "deg", "the base design's solved twist (solved.lock): as much as "
+                                   "the widths allow")
         R = free(18.0, 30.0, step=0.5, unit="mm",
                  why="searched: the smallest ball that holds the hoop")
         objective, lock = minimize(R), None

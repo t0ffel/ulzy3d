@@ -55,7 +55,7 @@ def test_error_shows_both_sides():
 
 import json  # noqa: E402
 
-from ulzy3d.design import Design, Infeasible, maximize, scan  # noqa: E402
+from ulzy3d.design import Design, Infeasible, maximize, minimize, scan  # noqa: E402
 
 
 def toy(x=None, **kw):
@@ -67,6 +67,34 @@ def toy(x=None, **kw):
 def test_maximize_floors_and_names_what_binds():
     s = toy().solve()
     assert s.env["x"] == 6.0 and s.binding == ["cap"]
+
+
+def test_free_maximize_walks_down_to_the_top_feasible_value_past_a_hole():
+    """Most is the highest value that passes: a hole below it does not mislead the search, as
+    bisection from the low end would be (it passes 0, fails 5 and settles under it)."""
+    x = free(0, 10, step=1.0)
+    hole = Constraint("hole", "algebra", lambda env, b: ["x is 5"] if env["x"] == 5 else [])
+    s = Design("toy", {"x": x}, maximize(x), build=lambda d, env: None,
+               constraints=[hole, (x <= 8.0).named("cap")]).solve()
+    assert s.env["x"] == 8.0 and s.headroom == {"x_max": 8.0} and s.binding == ["cap"]
+
+
+def test_free_minimize_walks_up_to_the_least_feasible_value_past_a_hole():
+    x = free(0, 10, step=1.0)
+    hole = Constraint("hole", "algebra", lambda env, b: ["x is 5"] if env["x"] == 5 else [])
+    s = Design("toy", {"x": x}, minimize(x), build=lambda d, env: None,
+               constraints=[hole, (x >= 2.0).named("floor")]).solve()
+    assert s.env["x"] == 2.0 and s.headroom == {"x_min": 2.0} and s.binding == ["floor"]
+
+
+def test_free_at_the_end_of_its_range_binds_nothing():
+    s = toy(free(0, 6, step=0.5)).solve()
+    assert s.env["x"] == 6.0 and s.binding == []
+
+
+def test_free_with_no_feasible_value_names_the_range():
+    with pytest.raises(Infeasible, match=r"no x in 7-10.*cap"):
+        toy(free(7, 10, step=0.5)).solve()
 
 
 def test_pinned_builds_at_its_value_and_reports_headroom():
