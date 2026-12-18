@@ -29,19 +29,60 @@ def slide(m: Manifold, dz: float, rate: float) -> Manifold:
     return m.rotate((0, 0, dz * rate)).translate((0, 0, dz))
 
 
-def narrow(cs: CrossSection, wall: float) -> list[str]:
+def narrow(cs: CrossSection, wall: float, corner: float = 40.0) -> list[str]:
     """Where cs is narrower than wall: thinned by half a wall from each side, a piece of it
-    vanishes or falls in two."""
+    vanishes or falls in two; or, opened (thinned and grown back), it loses a free end.
+
+    A strip that ends, narrower than a wall, only thins shorter, and the first test misses it.
+    Opened by half a wall r, cs loses every bit narrower than a wall, free ends and the cusp
+    in every convex corner alike. A corner of angle a leaves a cusp at most
+    2r(1 - sin a/2)/(1 + sin a/2) across, and r * max(cot a/2, 2 cos a/2) long. A bit is a
+    free end when it is wider than the cusp of a `corner`-deg corner, or longer than any cusp
+    as wide as it (with some slack, for corners between curves)."""
     errs = []
+    r = wall / 2
+    s_min = math.sin(math.radians(corner) / 2)
+    widest = 1.02 * 2 * r * (1 - s_min) / (1 + s_min)
     for k, piece in enumerate(cs.decompose()):
         if piece.area() < 1e-6:
             continue
-        left = [p for p in piece.offset(-wall / 2, JoinType.Round).decompose() if p.area() > 1e-4]
+        x0, y0, x1, y1 = np.ravel(piece.bounds())
+        where = f"piece {k} at x={(x0 + x1) / 2:.1f} y={(y0 + y1) / 2:.1f}"
+        left = [p for p in piece.offset(-r, JoinType.Round).decompose() if p.area() > 1e-4]
         if len(left) != 1:
-            x0, y0, x1, y1 = np.ravel(piece.bounds())
-            errs.append(f"piece {k} at x={(x0 + x1) / 2:.1f} y={(y0 + y1) / 2:.1f}: narrower than "
-                        f"{wall:.2f} mm somewhere ({len(left)} left of it, thinned)")
+            errs.append(f"{where}: narrower than {wall:.2f} mm somewhere ({len(left)} left of "
+                        f"it, thinned)")
+            continue
+        lost = piece - left[0].offset(r, JoinType.Round)
+        for bit in lost.decompose():
+            if bit.area() < 1e-3:
+                continue
+            t, d = _thickest(bit, r), _diameter(bit)
+            s = (2 * r - t) / (2 * r + t)
+            c = math.sqrt(1 - s * s)
+            if t > widest or d > 1.3 * r * max(c / s, 2 * c) + 0.1:
+                bx0, by0, bx1, by1 = np.ravel(bit.bounds())
+                errs.append(f"{where}: a free end narrower than {wall:.2f} mm at "
+                            f"x={(bx0 + bx1) / 2:.1f} y={(by0 + by1) / 2:.1f} ({t:.2f} mm "
+                            f"across, {d:.1f} mm long)")
     return errs
+
+
+def _thickest(cs: CrossSection, most: float) -> float:
+    """mm across the widest disc in cs, up to 2 * most."""
+    lo, hi = 0.0, most
+    for _ in range(12):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if not cs.offset(-m, JoinType.Round).is_empty() else (lo, m)
+    return 2 * lo
+
+
+def _diameter(cs: CrossSection) -> float:
+    """mm between the furthest two points of cs's outline."""
+    p = np.vstack([np.asarray(q) for q in cs.to_polygons()])
+    if len(p) > 400:
+        p = p[np.linspace(0, len(p) - 1, 400).astype(int)]
+    return float(np.max(np.linalg.norm(p[:, None] - p[None], axis=2)))
 
 
 @dataclass(frozen=True)
