@@ -110,3 +110,18 @@ A whole ball overhangs more than 45 deg below its middle whichever way it stands
 - The 0.4 mm bed tie was one solid with each part, a closed bottom that would have stopped the
   other part's columns: it could not be peeled off. Gone (`ScrewBall.tie` with it); the strips
   on the foot are held by a 5 mm brim, as the reference is printed.
+
+## Getting it apart
+
+The first print was very tight and had nothing to push or turn by.
+
+- **Thumb dish** (`ScrewBall.dimple`): 2 mm deep, 8 mm round, in the white foot only, with a
+  0.4 mm upright rim (a dish alone meets the foot at a knife edge). The black strokes stand
+  in it: a thumb pushes them while the fingers hold the white hoop.
+- **Grip notches** (`ScrewBall.grip`): 24 places round the black ring, top and bottom, 1.6 mm
+  wide and 1 mm deep, from 1 mm inside the ring out across its seam (a notch from the ring's
+  edge left a 0.27 mm lip under its curved floor). A notch within 0.8 mm of a white crossing
+  of the ring is left out, or it would leave a sliver: 22 remain.
+- **Bevel at the foot** (`ScrewBall.bevel`): both parts' edges drawn back 0.3 mm at the
+  foot, narrowing to nothing 0.3 mm up, in four steps, against the first layer's squish.
+- Not done: a wider gap (0.3 mm), proposed with a test coupon; next if it is still tight.

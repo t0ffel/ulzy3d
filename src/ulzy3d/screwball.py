@@ -36,6 +36,8 @@ STEP = 0.25         # mm, between points of an outline before it is warped
 REACH = 1.0         # mm, the extrusion runs on past the ball at both ends
 RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be thinner than this
 GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
+BEVEL_STEPS = 4     # and the bevel at the foot
+DIMPLE_STEP = 0.4   # mm, upright rim of the dish in the foot
 
 
 @dataclass(frozen=True, eq=False)
@@ -57,6 +59,13 @@ class ScrewBall:
     band_n: int = 6             # periods round
     band_depth: float = 0.7     # mm, how deep its ground lies
     band_wall: float = 50.0     # deg from flat at least, walls that face down: no overhang
+    dimple: float = 0.0         # mm deep, a dish in the ground's foot: a thumb pushes the ink out
+    dimple_r: float = 7.0       # mm, its radius on the foot
+    grip: tuple[float, float] | None = None  # radii (of the strokes' disc) between which to notch
+    grip_n: int = 24            # notches round, top and bottom, in the ink
+    grip_w: float = 1.0         # mm wide
+    grip_d: float = 0.6         # mm deep
+    bevel: float = 0.0          # mm, both parts' edges drawn back at the foot, where they meet
     steep: float = 1.0          # the steepest the top may fall, per mm out, where it is undone
     divisions: int = 120        # sections in the twisted extrusion
     segments: int = 192         # round the ball
@@ -203,11 +212,73 @@ class ScrewBall:
         return out
 
     @cached_property
+    def dimple_cut(self) -> Manifold:
+        """A shallow dish in the middle of the foot, `dimple` deep and `dimple_r` round, cut from
+        the ground only: a thumb pressed into it meets the ink's strokes standing in it, and
+        pushes the ink out while the fingers hold the hoop."""
+        if self.dimple <= 0:
+            return Manifold()
+        d, a = self.dimple, self.dimple_r
+        rs = (a * a + d * d) / (2 * d)                      # the dish's sphere
+        dish = Manifold.sphere(rs, self.segments).translate((0, 0, -self.low - rs + d))
+        step = Manifold.cylinder(DIMPLE_STEP + 1, a, a, self.segments).translate(
+            (0, 0, -self.low - 1))                          # its rim upright: no knife edge
+        return dish + step
+
+    @cached_property
+    def grip_cut(self) -> Manifold:
+        """`grip_n` notches across the ink's round band between the `grip` radii, top and
+        bottom, `grip_d` deep and `grip_w` wide: something to turn it by. Upright walls, the
+        floor the ball's own curve: no overhang."""
+        if not self.grip:
+            return Manifold()
+        R, d, g = self.radius, self.grip_d, self.lattice.xy_gap
+        r0, r1 = (c * self.inset * R for c in self.grip)
+        r0, r1 = r0 + RING_END + 0.2, r1 + g + 1.0      # out across the seam; a ledge inside
+        w = self.grip_w
+        r_ring = self.grip[1] * self.inset * R               # the band's outer seam
+        shell = Manifold.sphere(R - d, self.segments)
+        white = self._extruded(self.sections["ground"])
+        kept = []
+        for k in range(self.grip_n):
+            turn = (0, 0, 360 * k / self.grip_n)
+            for z0, z1 in ((0, R + 1), (-R - 1, 0)):         # top and bottom apart
+                notch = Manifold.cube((r1 - r0, w, z1 - z0)).translate((r0, -w / 2, z0))
+                beside = Manifold.cube((r_ring - 0.3 - r0, w + 2 * RING_END, z1 - z0)).translate(
+                    (r0, -w / 2 - RING_END, z0))
+                if ((beside - shell).rotate(turn) ^ white).volume() > 1e-6:
+                    continue                                 # by a crossing: would leave a sliver
+                kept.append(notch.rotate(turn))
+        all_round = Manifold.batch_boolean(kept, OpType.Add)
+        return all_round - shell
+
+    @cached_property
+    def bevels(self) -> dict[str, Manifold]:
+        """What to cut from each part so that at the foot their edges stand back from each
+        other by `bevel` more, narrowing to nothing `bevel` up: the first layer squashes out,
+        and the parts would catch there going together. Built in BEVEL_STEPS steps."""
+        if self.bevel <= 0:
+            return {"ink": Manifold(), "ground": Manifold()}
+        b, n, z0 = self.bevel, BEVEL_STEPS, -self.low
+        ink, hole = self.sections["ink"], self.sections["hole"]
+        out = {"ink": [], "ground": []}
+        for i in range(n):
+            w = b * (n - i) / n
+            slab = Manifold.cube((4 * self.radius, 4 * self.radius, b * (i + 1) / n + 1)).translate(
+                (-2 * self.radius, -2 * self.radius, z0 - 1))
+            out["ink"].append(slab - self._extruded(ink.offset(-w, JoinType.Miter)))
+            out["ground"].append(slab ^ self._extruded(hole.offset(w, JoinType.Miter)))
+        return {k: Manifold.batch_boolean(v, OpType.Add) for k, v in out.items()}
+
+    @cached_property
     def _assembled(self) -> dict[str, Manifold]:
         cut = self.seam_groove
         cut = cut + self.ring_ends
-        return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) - cut,
-                "ground": (self.ball - self._extruded(self.sections["hole"])) - cut - self.band_cut}
+        bev = self.bevels
+        return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) - cut - self.grip_cut
+                - bev["ink"],
+                "ground": (self.ball - self._extruded(self.sections["hole"])) - cut - self.band_cut
+                - self.dimple_cut - bev["ground"]}
 
     def assembled(self) -> dict[str, Manifold]:
         """The closed ball about its centre, by part name."""

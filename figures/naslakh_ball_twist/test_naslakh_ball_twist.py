@@ -30,7 +30,7 @@ def test_a_45_mm_ball_on_two_feet():
     for name, m in P.solids().items():
         x0, y0, z0, x1, y1, z1 = m.bounding_box()
         assert z0 == pytest.approx(0, abs=1e-6) and z1 <= 2 * R
-        assert m.slice(0.1).area() > 150, name                 # on the bed, with a brim
+        assert m.slice(0.1).area() > 40, name                  # on the bed, with a brim
     assert 2 * R == 45.0 and 2 * P.foot_r == 22.0
 
 
@@ -76,3 +76,13 @@ def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
     assert behind >= 1.2
     _, _, z0, _, _, z1 = cut.bounding_box()
     assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
+
+
+def test_a_thumb_dish_notches_to_turn_by_and_bevelled_feet():
+    a = P.assembled()
+    floor = -P.low + 0.05
+    dish = CrossSection.circle(P.dimple_r - 0.1, 96)
+    assert (a["ground"].slice(floor) ^ dish).area() < 1e-6
+    assert (a["ink"].slice(floor) ^ dish).area() > 30                 # strokes for the thumb
+    assert len(P.grip_cut.decompose()) >= 16
+    assert P.bevel == 0.3

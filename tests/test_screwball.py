@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from manifold3d import CrossSection, Manifold
+from manifold3d import CrossSection, JoinType, Manifold
 
 from ulzy3d.joints import ScrewLattice
 from ulzy3d.joints.lattice import narrow, slide
@@ -191,3 +191,55 @@ def test_band_walls_do_not_overhang():
     keep = (size > 1e-6) & (tri[:, :, 2].min(1) > z0 - 0.01) & (tri[:, :, 2].max(1) < z1 + 0.01)
     nz = n[keep, 2] / size[keep]
     assert nz.min() >= -math.cos(math.radians(banded.band_wall)) - 0.02
+
+
+# ------------------------------------------------------------------ getting it apart
+
+def ringed() -> CrossSection:
+    """The plus sign in a ring, the ring broken between its arms so the ground gets out."""
+    ring = CrossSection.circle(0.9, 96) - CrossSection.circle(0.65, 96)
+    slit = CrossSection.square((0.3, 2.2), center=True)
+    for a in (45, 135):
+        ring = ring - slit.rotate(a)
+    return cross() + ring
+
+
+HANDY = ScrewBall("h", ringed(), radius=12.0, twist=60.0, foot_r=6.0, divisions=60, segments=96,
+                  inset=0.8, rings=(0.65, 1.0), dimple=1.5, dimple_r=4.5, grip=(0.65, 0.9),
+                  grip_n=12, grip_w=1.2, grip_d=0.8, bevel=0.3)
+
+
+def test_dimple_takes_ground_only_and_leaves_the_strokes_standing_in_it():
+    a = HANDY.assembled()
+    assert len(a["ground"].decompose()) == 1
+    assert (HANDY.dimple_cut ^ a["ground"]).volume() < 1e-6
+    floor = -HANDY.low + 0.05
+    inside = CrossSection.circle(HANDY.dimple_r - 0.1, 96)
+    assert (a["ground"].slice(floor) ^ inside).area() < 1e-6
+    assert (a["ink"].slice(floor) ^ inside).area() > 1.0             # what the thumb pushes
+    rim = CrossSection.circle(HANDY.dimple_r - 0.05, 96)            # upright, no knife edge
+    assert (a["ground"].slice(-HANDY.low + 0.35) ^ rim).area() < 1e-6
+
+
+def test_grip_notches_the_ink_ring_but_not_by_a_crossing():
+    a = HANDY.assembled()
+    notches = HANDY.grip_cut.decompose()
+    assert 0 < len(notches) < 2 * HANDY.grip_n
+    assert len(a["ink"].decompose()) == 1
+    for n in notches:
+        _, _, z0, _, _, z1 = n.bounding_box()
+        assert z0 > 0 or z1 < 0                                       # top or bottom
+    for z in [k * 0.25 for k in range(-40, 41)]:                      # no lip, no sliver
+        cs = a["ink"].slice(z)
+        thin = cs - cs.offset(-0.2, JoinType.Round).offset(0.25, JoinType.Round)
+        assert not [p for p in thin.decompose() if p.area() > 0.1], z
+
+
+def test_bevel_opens_the_seams_at_the_foot_only():
+    a, g = HANDY.assembled(), HANDY.gap
+    low = -HANDY.low
+    def gap_in(z0, z1):
+        slab = Manifold.cube((40, 40, z1 - z0)).translate((-20, -20, z0))
+        return (a["ink"] ^ slab).min_gap(a["ground"] ^ slab, 2.0)
+    assert gap_in(low, low + 0.05) >= g + 0.8 * HANDY.bevel
+    assert gap_in(low + HANDY.bevel + 0.2, low + 2) == pytest.approx(g, abs=0.03)
