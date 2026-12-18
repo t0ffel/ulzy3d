@@ -1,5 +1,6 @@
 """The naslakh ball: what is special to it. Its screw, widths and printing are checked in
 checks/ through its joint and `supported_below`."""
+import hashlib
 import math
 from dataclasses import replace
 
@@ -14,6 +15,20 @@ from ulzy3d.naslakh import RING_IN, naslakh
 
 P = f.PIECE
 R = P.radius
+
+
+def mesh_hashes(piece) -> dict[str, str]:
+    """Part name -> first 16 hex of sha256(vertices + triangles), C-contiguous."""
+    return {
+        name: hashlib.sha256(np.ascontiguousarray(v).tobytes()
+                             + np.ascontiguousarray(t).tobytes()).hexdigest()[:16]
+        for name, (v, t) in zip(piece.part_names(), piece.parts())
+    }
+
+
+def test_meshes_are_todays():
+    # recorded at 62713cf, never regenerated
+    assert mesh_hashes(P) == {"ink": "67452386babc9f46", "ground": "64ba598f56f17a1c"}
 
 
 def test_names_match_the_solids():

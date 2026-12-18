@@ -1,0 +1,74 @@
+"""Golden mesh hashes: what each toy ball's printed parts are today. ScrewBall is to be split
+into steps; these prove nothing moved. Literals only, recorded once, never regenerated."""
+import hashlib
+
+import numpy as np
+import pytest
+from manifold3d import CrossSection
+
+from ulzy3d.screwball import ScrewBall
+
+
+def mesh_hashes(piece) -> dict[str, str]:
+    """Part name -> first 16 hex of sha256(vertices + triangles), C-contiguous."""
+    return {
+        name: hashlib.sha256(np.ascontiguousarray(v).tobytes()
+                             + np.ascontiguousarray(t).tobytes()).hexdigest()[:16]
+        for name, (v, t) in zip(piece.part_names(), piece.parts())
+    }
+
+
+def cross():
+    """A toy ornament: a plus sign, one piece, its ground one piece with the hoop."""
+    arm = CrossSection.square((1.6, 0.3), center=True)
+    return arm + arm.rotate(90)
+
+
+def ringed() -> CrossSection:
+    """The plus sign in a ring, the ring broken between its arms so the ground gets out."""
+    ring = CrossSection.circle(0.9, 96) - CrossSection.circle(0.65, 96)
+    slit = CrossSection.square((0.3, 2.2), center=True)
+    for a in (45, 135):
+        ring = ring - slit.rotate(a)
+    return cross() + ring
+
+
+def ringed_cut():
+    ring = CrossSection.circle(1.0, 96) - CrossSection.circle(0.6, 96)
+    return ring - CrossSection.square((0.2, 3), center=True).translate((0, 1.5))
+
+
+TOYS = {
+    "toy": ScrewBall("toy", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                     segments=96),
+    "handy": ScrewBall("h", ringed(), radius=12.0, twist=60.0, foot_r=6.0, divisions=60,
+                       segments=96, inset=0.8, rings=(0.65, 1.0), dimple=1.5, dimple_r=4.5,
+                       grip=(0.65, 0.9), grip_n=12, grip_w=1.2, grip_d=0.8, bevel=0.3),
+    "flat": ScrewBall("f", ringed(), radius=12.0, twist=60.0, foot_r=6.0, divisions=60,
+                      segments=96, inset=0.8, rings=(0.65, 1.0), flats=(0.65, 0.9), notch=0.8,
+                      notch_lip=1.0),
+    "swept": ScrewBall("s", ringed_cut(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                       segments=96, inset=0.8, rings=(0.6, 1.0), sweep=0.3),
+    "grooved": ScrewBall("g", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                         segments=96, groove=0.4, groove_w=0.3),
+    "wide": ScrewBall("w", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                      segments=96, inset=0.8),
+    "banded": ScrewBall("b", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                        segments=96, inset=0.8, band=("....", ".##.", "...."), band_n=6,
+                        band_depth=0.4),
+}
+
+GOLDEN = {   # recorded at 62713cf, never regenerated
+    "toy": {"ink": "eea343c0fa0d696b", "ground": "a98656f6425bbc1c"},
+    "handy": {"ink": "0e0073d4dfcca8ef", "ground": "d41587d18996bc92"},
+    "flat": {"ink": "faf5cda00acd2207", "ground": "61779c2bbcc4d142"},
+    "swept": {"ink": "12a0d8e65dcce3a3", "ground": "d474f00764bfc1b7"},
+    "grooved": {"ink": "583c749ba870c4e0", "ground": "845a8f1f144339c7"},
+    "wide": {"ink": "3ad41059f311ce8a", "ground": "2f4df48da3df28f4"},
+    "banded": {"ink": "3ad41059f311ce8a", "ground": "1303c9e0f782d10e"},
+}
+
+
+@pytest.mark.parametrize("name", sorted(GOLDEN))
+def test_meshes_are_todays(name):
+    assert mesh_hashes(TOYS[name]) == GOLDEN[name]
