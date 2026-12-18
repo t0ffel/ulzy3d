@@ -1,4 +1,9 @@
-"""A Design: named variables, one objective, tiered constraints; solve one searched variable."""
+"""A Design: named variables, one objective, tiered constraints; solve one searched variable.
+
+A free variable is bisected from its low end (maximize) or high end (minimize), which assumes
+feasibility is monotone along it. A pinned variable builds at its value, which must hold; its
+headroom is bisected outward from the pin only (up for maximize, down for minimize), so a hole
+on the other side is not looked at."""
 from __future__ import annotations
 
 import json
@@ -88,9 +93,19 @@ class Design:
 
         sense = self.objective[0]
         step = v.step or (v.hi - v.lo) / 1000
-        n = max(1, math.ceil((v.hi - v.lo) / step - 1e-9))
         sign = 1 if sense == "maximize" else -1
-        start = v.lo if sign == 1 else v.hi
+        if v.value is not None:
+            # pinned: it must hold as it stands; headroom is searched from the pin outward,
+            # on a grid anchored at the pin, so a hole below it is none of the ball's business
+            errs = self.feasible(self._env(), upto)
+            if errs:
+                raise Infeasible(f"{self.name}: {v.name} = {v.value:g} fails: " + "; ".join(errs))
+            start = v.value
+            span = (v.hi - v.value) if sign == 1 else (v.value - v.lo)
+        else:
+            start = v.lo if sign == 1 else v.hi
+            span = v.hi - v.lo
+        n = max(0, math.ceil(span / step - 1e-9))
 
         def at(k: int) -> float:
             x = start + sign * k * step
@@ -99,7 +114,7 @@ class Design:
         def ok(k: int) -> bool:
             return not self._errors(self._env(**{v.name: at(k)}), upto)
 
-        if not ok(0):
+        if v.value is None and not ok(0):
             errs = self.feasible(self._env(**{v.name: at(0)}), upto)
             raise Infeasible(f"{self.name}: {v.name} = {at(0):g} (the {'low' if sign == 1 else 'high'}"
                              f" end) fails: " + "; ".join(errs))
@@ -117,13 +132,7 @@ class Design:
             binding = list(dict.fromkeys(name for name, _ in seen))
         suffix = "max" if sign == 1 else "min"
         headroom = {f"{v.name}_{suffix}": edge}
-
-        value = edge
-        if v.value is not None:
-            errs = self.feasible(self._env(), upto)
-            if errs:
-                raise Infeasible(f"{self.name}: {v.name} = {v.value:g} fails: " + "; ".join(errs))
-            value = v.value
+        value = v.value if v.value is not None else edge
         return self._solution(self._env(**{v.name: value}), headroom, binding, upto)
 
     def _solution(self, env: dict[str, float], headroom: dict[str, float],

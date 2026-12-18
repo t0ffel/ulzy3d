@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from ulzy3d.design import Measure, fixed, free, pinned
+from ulzy3d.design import Constraint, Measure, fixed, free, pinned
 
 
 def test_expr_constraint_with_slack():
@@ -72,6 +72,14 @@ def test_maximize_floors_and_names_what_binds():
 def test_pinned_builds_at_its_value_and_reports_headroom():
     s = toy(pinned(5.0, 0, 10, step=0.5)).solve()
     assert s.env["x"] == 5.0 and s.headroom == {"x_max": 6.0}
+
+
+def test_pinned_headroom_is_searched_from_the_pin_not_from_lo():
+    x = pinned(7.0, 0, 10, step=1.0)
+    hole = Constraint("hole", "algebra", lambda env, b: ["x is 3"] if env["x"] == 3 else [])
+    s = Design("toy", {"x": x}, maximize(x), build=lambda d, env: None,
+               constraints=[hole, (x <= 8.0).named("cap")]).solve()
+    assert s.env["x"] == 7.0 and s.headroom == {"x_max": 8.0}
 
 
 def test_pinned_infeasible_raises():

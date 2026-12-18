@@ -210,9 +210,19 @@ def test_twist_pinned_at_75_with_headroom_to_76_set_by_the_ground():
 
 
 @pytest.mark.slow
-def test_feasibility_only_worsens_with_twist():
-    ok = [not e for _, e in scan(DESIGN, range(0, 121, 4))]
+def test_feasibility_only_worsens_above_the_pinned_twist():
+    ok = [not e for _, e in scan(DESIGN, range(75, 121))]
     assert ok == sorted(ok, reverse=True)          # all True, then all False
+    assert 75 + ok.count(True) - 1 == 76
+
+
+@pytest.mark.slow
+def test_a_lone_hole_at_56_degrees():
+    """A free end of the ground under 1.6 mm at 56 deg only, found by the step-1 scan; below
+    the pinned twist, so it does not touch the ball or its headroom."""
+    res = scan(DESIGN, [55, 56, 57])
+    assert [not e for _, e in res] == [True, False, True]
+    assert any("ground widths" in m for m in res[1][1])
 
 
 @pytest.mark.slow
