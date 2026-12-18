@@ -26,8 +26,10 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
    constraints written directly on a built `ScrewBall`. Ships alone.
 2. **The ball and its twist as steps** (section below): `ScrewBall` split into composable steps;
    the figure composes them; meshes byte-identical. **Done.** Acceptance met: the golden mesh
-   hashes unchanged (naslakh ink `67452386babc9f46`, ground `64ba598f56f17a1c`) and
-   `solved.lock` unchanged.
+   hashes unchanged through the split (naslakh ink `67452386babc9f46`, ground
+   `64ba598f56f17a1c`) and `solved.lock` unchanged. Afterwards the naslakh ball dropped its empty
+   cuts (same shape, new hashes), and CI checks each part's volume and area, as byte hashes
+   differ between machines.
 
 ## Model
 
@@ -166,7 +168,9 @@ the straight sketch.
 
 **Acceptance: byte-identical meshes.** Golden hashes of today's parts (the naslakh ball and the
 engine's toy balls) are recorded before any code moves, and must hold after. Builds are
-deterministic; the steps keep every boolean operation in today's order.
+deterministic; the steps keep every boolean operation in today's order. Byte hashes hold only
+on the machine that recorded them; each part's volume and surface area (to 1e-5) hold anywhere,
+and are what CI checks.
 
 ### Steps (`src/ulzy3d/ball/`, geometry; `ulzy3d.design` stays geometry-free)
 
@@ -212,18 +216,18 @@ def _build(d, env):
         bev  = bevels(sphere, seam, BEVEL)
         h    = flat_depth(sphere, seam, FLATS[0] * inset * R, RING_END)
         flat = flat_band(sphere, seam, top.seam_r(FLATS[0]), top.seam_r(FLATS[1]), h, NOTCH, LIP)
-        groove = grip = dimple = Manifold()     # empty, and kept: see below
-        shared = groove + ends + flat["cut"]
-        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(grip).cut(bev["ink"])
-        ground = (seam.part("ground").add(flat["ground"])
-                  .cut(shared).cut(band).cut(dimple).cut(bev["ground"]))
+        shared = ends + flat["cut"]
+        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
+        ground = seam.part("ground").add(flat["ground"]).cut(shared).cut(band).cut(bev["ground"])
         return [ink, ground], {"ring_ends": ends, "band": band, "flat": flat, "flat_z": h,
                                "bevels": bev}
     return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist"]))
 ```
 
-The empty groove, grip and dimple cuts stay in the composition: the booleans' order today
-includes them, and without them the meshes differ in the last bit. The ring ends and the flat's
+The ball has no seam groove, grip or dimple, so it makes no cut for them. ScrewBall still
+subtracts them empty, so this composition's meshes differ from ScrewBall's in the last bit; the
+shape is the same (volume and area, `test_shapes_are_todays`), and the byte hashes were
+re-recorded once for it. The ring ends and the flat's
 depth take their radii as `c * inset * R`; the flat band, `top.seam_r(c)`.
 
 Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,

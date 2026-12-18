@@ -5,8 +5,6 @@
 """
 from pathlib import Path
 
-from manifold3d import Manifold
-
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
 from ulzy3d.ball.features import RING_END, band_cut, bevels, flat_band, flat_depth, ring_ends
 from ulzy3d.design import (Constraint, Design, Measure, fixed, free, maximize, minimize,
@@ -67,20 +65,16 @@ def _build(d, env) -> BallFigure:
         raise NotImplementedError("ring ends and flat depth use c*inset*R; switch them to "
                                   "top.seam_r(c) for another chart")
 
-    def make():                     # the parts, in the order the meshes were recorded with
+    def make():
         ends = ring_ends(sphere, seam, [
             (c * inset * R, HOOP_END if c == max(RINGS) else RING_END) for c in RINGS])
         band = band_cut(sphere, BAND, BAND_N, BAND_DEPTH, BAND_WALL)
         bev = bevels(sphere, seam, BEVEL)
         h = flat_depth(sphere, seam, FLATS[0] * inset * R, RING_END)
         flat = flat_band(sphere, seam, top.seam_r(FLATS[0]), top.seam_r(FLATS[1]), h, NOTCH, LIP)
-        # No seam groove, grip or dimple: each an empty cut, kept where it stood when the meshes
-        # were recorded, as without them the booleans come out different in the last bit.
-        groove = grip = dimple = Manifold()
-        shared = groove + ends + flat["cut"]
-        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(grip).cut(bev["ink"])
-        ground = (seam.part("ground").add(flat["ground"])
-                  .cut(shared).cut(band).cut(dimple).cut(bev["ground"]))
+        shared = ends + flat["cut"]
+        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
+        ground = seam.part("ground").add(flat["ground"]).cut(shared).cut(band).cut(bev["ground"])
         return [ink, ground], {"ring_ends": ends, "band": band, "flat": flat, "flat_z": h,
                                "bevels": bev}
     return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist"]))

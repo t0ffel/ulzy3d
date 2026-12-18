@@ -38,8 +38,9 @@ def mesh_hashes(piece) -> dict[str, str]:
 @pytest.mark.skipif(bool(os.environ.get("CI")),
                     reason="byte hashes hold only on the machine that recorded them")
 def test_meshes_are_todays():
-    # recorded at 62713cf, never regenerated
-    assert mesh_hashes(P) == {"ink": "67452386babc9f46", "ground": "64ba598f56f17a1c"}
+    # recorded when the empty groove, grip and dimple cuts left the composition (the shape is
+    # the same: test_shapes_are_todays); before that, at 62713cf: 67452386.../64ba598f...
+    assert mesh_hashes(P) == {"ink": "48cef9b80ae9a444", "ground": "581d9781f1b2c89d"}
 
 
 def test_shapes_are_todays():
