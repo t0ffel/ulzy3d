@@ -103,6 +103,7 @@ class Seam:
                         self.extruded("ground"))
         raise ValueError(f"a seam has parts 'ink' and 'ground', not {name!r}")
 
+
 def carry(top: Top, screw: Screw, gap: float = 0.2, sweep: float = 0.0,
           wall: float | None = None) -> Seam:
     """top's sign carried down `screw`, `gap` clear of the rest."""

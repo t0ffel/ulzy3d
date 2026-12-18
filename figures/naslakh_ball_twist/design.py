@@ -62,6 +62,11 @@ def _build(d, env) -> BallFigure:
     screw = Screw.through(sphere, env["twist"], DIVISIONS)
     seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
+    # ring ends and flat depth use c * inset * R (byte identity), which is the orthographic seam_r
+    if not isinstance(top.chart, Orthographic):
+        raise NotImplementedError("ring ends and flat depth use c*inset*R; switch them to "
+                                  "top.seam_r(c) for another chart")
+
     def make():                     # the parts, in the order the meshes were recorded with
         ends = ring_ends(sphere, seam, [
             (c * inset * R, HOOP_END if c == max(RINGS) else RING_END) for c in RINGS])

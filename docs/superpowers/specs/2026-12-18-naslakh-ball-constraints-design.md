@@ -15,7 +15,7 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 
 ## Non-goals
 
-- New geometry kernel. `ScrewBall` still makes all geometry.
+- New geometry kernel: the ball's steps reuse ScrewBall's code.
 - Other figures. Generalise after this one works.
 - A general optimiser. One searched variable: bisection.
 - Detecting non-monotone feasibility in the solver. Checked once by a scan (below).
@@ -77,7 +77,7 @@ never touching and never tighter than the gap.
 
 - **M1, by construction.** Both bodies are one seam carried by the same screw that moves them.
   Only a constant rate does this: one twist value feeds both the seam and the joint.
-- **M2, by construction, untested.** Cuts never block the motion. The only addition, the pull
+- **M2, by construction, enforced by `Part.add`.** Cuts never block the motion. The only addition, the pull
   flat, is built as `below ∩ extruded(own section)`. A test of that would be a tautology;
   enforcing it needs `Part.add()` (phase 2, done: see below).
 - **M3, verified on the finished parts** (`ScrewLattice.check_mechanics`, slow test
@@ -177,16 +177,16 @@ deterministic; the steps keep every boolean operation in today's order.
 | sign on the ball | `project(sign, chart, sphere, scale) -> Top`: `seam_r(c)`, `edge` | `ink.scale(inset·R)`, `c·inset·R` |
 | screw | `Screw(rate, start, height, divisions)`: `turned(z)`, `extrude(cs)`, `slide(m, dz)` | `rate`, `turned`, `_extruded`, `slide` |
 | seam | `carry(top, screw, gap, sweep, wall) -> Seam`: `sections` (ink, hole, ground), `lattice`, `extruded(name)` | `_unwarp`, `sections`, `_swept`, `lattice` |
-| features | functions: `ring_ends`, `band_cut`, `flat_band`, `bevels`, `seam_groove`, `dimple_cut`, `grip_cut` | the methods of the same names |
+| features | functions: `ring_ends`, `flat_depth`, `band_cut`, `flat_band`, `bevels`, `seam_groove`, `dimple_cut`, `dimple_rim`, `grip_cut` | the methods of the same names |
 | parts | `seam.part(name) -> Part(name, body, side)` (replaces `inside()`/`outside()`): `add(m)`, `cut(m)`, `solid()` (adds, then cuts, in call order) | `_assembled` |
-| figure | `BallFigure(name, sphere, top, screw, seam, make)`: the `Piece`. `make()` returns `(parts, features)`, called on first use (built eagerly, `make solve` took 24 s, not 2 s); `members`, `features` are properties | `solids`, `parts`, `joints`, … |
+| figure | `BallFigure(name, sphere, top, screw, seam, make, summary_text)`: the `Piece`. `make()` returns `(parts, features)`, called on first use (built eagerly, `make solve` took 24 s, not 2 s); `members`, `features` are properties | `solids`, `parts`, `joints`, … |
 
 ### Decided (were open)
 
 - `wall_r` = `chart.radial(edge) + 0.5`, where `edge` = `scale` (the disc's rim, as
   `inset · R` today). Orthographic: unchanged.
 - `seen()` takes the radius after the chart: where the point lies in the section.
-- `radial(r) / r` at r = 0 is the chart's own limit, supplied by the chart.
+- Nothing divides by r yet; when something does, the chart supplies the limit.
 - The safety net is the golden hashes, recorded first (see Acceptance).
 - **M2 enforced:** `Part.add(m)` refuses `m` unless it lies inside the part's own side of the
   seam (`side` = the screw's extrusion of its section; `(m − side).volume() ≤ 1e-6`). Cuts are
@@ -227,8 +227,10 @@ includes them, and without them the meshes differ in the last bit. The ring ends
 depth take their radii as `c * inset * R`; the flat band, `top.seam_r(c)`.
 
 Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,
-`fig.features["band"]`, `fig.top.seam_r(...)`. Variant B becomes `Stereographic(...)` in place
-of `Orthographic(...)`; building it still waits for the user's choice.
+`fig.features["band"]`, `fig.top.seam_r(...)`. Variant B uses `Stereographic(...)` in place
+of `Orthographic(...)`, and also needs `ring_ends` and `flat_depth` switched to `top.seam_r(c)`,
+which gives up byte identity with today's ball (fine for a new variant); building it still waits
+for the user's choice.
 
 ## Variants
 

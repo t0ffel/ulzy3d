@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 import pytest
-from manifold3d import CrossSection, JoinType, Manifold
+from manifold3d import CrossSection, JoinType
 
 from figures.naslakh_ball_twist import model as f
 from figures.naslakh_ball_twist.design import (BAND, BEVEL, DESIGN, FLATS, HOOP_END, LIP, NOTCH,

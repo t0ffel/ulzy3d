@@ -56,7 +56,9 @@ class Part:
 class BallFigure:
     """A ball of parts that screw together: the steps it was built from, and `make`, which
     returns its parts and its features by name (for constraints to read). The parts are made
-    when first asked for: a check of the sections alone needs only the steps."""
+    when first asked for: a check of the sections alone needs only the steps. `make` is a closure
+    over the steps: build a new figure rather than `replace` its steps. `joints()` assumes parts
+    named "ink" and "ground"."""
     name: str
     sphere: Sphere
     top: Top
