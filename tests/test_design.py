@@ -49,3 +49,62 @@ def test_error_shows_both_sides():
     t = free(0, 120)
     t.name = "t"
     assert (t <= 2.0).check({"t": 2.2}, None) == ["2.20 > 2.00"]
+
+
+# --- Design, solve, lock ---------------------------------------------------------------
+
+import json  # noqa: E402
+
+from ulzy3d.design import Design, Infeasible, maximize, scan  # noqa: E402
+
+
+def toy(x=None, **kw):
+    x, cap = x or free(0, 10, step=0.5), fixed(6.3)
+    return Design("toy", {"x": x, "cap": cap}, maximize(x), build=lambda d, env: None,
+                  constraints=[(x <= cap).named("cap")], **kw)
+
+
+def test_maximize_floors_and_names_what_binds():
+    s = toy().solve()
+    assert s.env["x"] == 6.0 and s.binding == ["cap"]
+
+
+def test_pinned_builds_at_its_value_and_reports_headroom():
+    s = toy(pinned(5.0, 0, 10, step=0.5)).solve()
+    assert s.env["x"] == 5.0 and s.headroom == {"x_max": 6.0}
+
+
+def test_pinned_infeasible_raises():
+    with pytest.raises(Infeasible, match="cap"):
+        toy(pinned(8.0, 0, 10, step=0.5)).solve()
+
+
+def test_nothing_searched_evaluates_or_raises():
+    assert toy(fixed(5.0)).solve().env["x"] == 5.0
+    with pytest.raises(Infeasible, match="cap"):
+        toy(fixed(7.0)).solve()
+
+
+def test_two_searched_or_a_missing_var_are_refused():
+    x, y = free(0, 1), free(0, 1)
+    with pytest.raises(ValueError, match="searched"):
+        Design("t", {"x": x, "y": y}, maximize(x), build=lambda d, e: None)
+    with pytest.raises(ValueError, match="not in vars"):
+        Design("t", {"x": x}, maximize(x), build=lambda d, e: None, constraints=[x <= y])
+
+
+def test_lock_round_trip_keeps_other_variants(tmp_path):
+    f = tmp_path / "solved.lock"
+    toy(lock_file=f).solve().write_lock()
+    toy(lock_file=f, variant="other").solve().write_lock()
+    assert toy(lock_file=f).lock().env["x"] == 6.0
+    assert json.loads(f.read_text()).keys() == {"base", "other"}
+
+
+def test_missing_lock_says_how_to_make_it(tmp_path):
+    with pytest.raises(FileNotFoundError, match="make solve"):
+        toy(lock_file=tmp_path / "none.lock").lock()
+
+
+def test_scan_lists_errors_per_value():
+    assert [bool(e) for _, e in scan(toy(), [5, 7])] == [False, True]
