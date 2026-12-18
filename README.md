@@ -53,9 +53,8 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   below the sign comes out swirled. Round its middle, on the white hoop, runs the square
   meander of soyombo_ball, raised 0.7 mm. Each part prints upright on its foot with **tree supports**
   under the lower half of the ball, as the vortex ball it is after is printed: support type
-  tree(auto), style tree slim, threshold 42°, not on build plate only. Each stands on a 0.4 mm
-  plate that ties its strips together on the bed: **peel it off** after printing, or the parts
-  will not close. Give the parts two filaments, or put each on a plate of its own. Screw the
+  tree(auto), style tree slim, threshold 42°, not on build plate only, with a 5 mm brim: on
+  its foot each part is separate strips, joined only higher up. Give the parts two filaments, or put each on a plate of its own. Screw the
   white part down onto the black one, turning it as it goes. The sketch `naslakh_ball_straight`
   is the same ball sliding straight, the sign exact from both ends.
 

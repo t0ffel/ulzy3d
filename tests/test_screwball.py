@@ -159,20 +159,6 @@ def test_round_seams_end_in_a_ledge_not_a_knife_edge():
     assert (ground.slice(z - 0.1) ^ out).area() > 0.5
 
 
-def test_bed_tie_holds_the_strips_and_comes_off():
-    tied = ScrewBall("t", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
-                     segments=96, tie=0.4)
-    for k, m in tied.solids().items():
-        assert m.bounding_box()[2] == pytest.approx(0, abs=1e-6)
-        assert len(m.decompose()) == 1
-        assert m.slice(0.2).area() == pytest.approx(math.pi * 25, rel=0.01)   # the whole foot
-        above = m ^ Manifold.cube((99, 99, 99)).translate((-50, -50, 0.4 + 0.05))
-        assert above.volume() == pytest.approx(tied.assembled()[k].volume(), rel=2e-3)
-    assert tied.supported_below == pytest.approx(tied.low + 0.4)
-
-
-# ------------------------------------------------------------------ a band round the middle
-
 def test_band_raises_its_grid_round_the_middle_of_the_ground_only():
     grid = ("....", ".##.", "....")                   # a raised square in each period
     banded = ScrewBall("b", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,

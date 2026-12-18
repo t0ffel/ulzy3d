@@ -104,3 +104,9 @@ A whole ball overhangs more than 45 deg below its middle whichever way it stands
   overhangs. Six periods round: 1.96 mm cells, a band ~10 mm tall, leaving 1.36 mm of hoop
   behind its ground (1.2 needed).
 - Tried first: eight endless knots sunk in the hoop; dropped for the meander.
+
+## Bed tie dropped
+
+- The 0.4 mm bed tie was one solid with each part, a closed bottom that would have stopped the
+  other part's columns: it could not be peeled off. Gone (`ScrewBall.tie` with it); the strips
+  on the foot are held by a 5 mm brim, as the reference is printed.

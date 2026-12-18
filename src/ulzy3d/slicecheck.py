@@ -56,7 +56,8 @@ SUPPORT_PROBE = {"enable_support": 1, "support_critical_regions_only": 1,
 # The supports a figure with `supported_below` is printed with (the README names them too): tree
 # supports as the vortex ball the naslakh ball follows is printed, anywhere, not only from the bed.
 TREE_SUPPORT = {"enable_support": 1, "support_type": "tree(auto)", "support_style": "tree_slim",
-                "support_threshold_angle": 42, "support_on_build_plate_only": 0}
+                "support_threshold_angle": 42, "support_on_build_plate_only": 0,
+                "brim_type": "outer_only", "brim_width": 5}
 
 PROFILE = {"machine": "Bambu Lab P2S 0.4 nozzle",
            "process": "0.20mm Standard @BBL P2S",

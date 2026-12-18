@@ -17,18 +17,20 @@ def test_names_match_the_solids():
     assert P.part_names() == list(P.solids()) == list(P.assembled()) == ["ink", "ground"]
 
 
-def test_printed_parts_are_those_of_the_closed_ball_on_their_bed_ties():
+def test_printed_parts_are_those_of_the_closed_ball_with_open_bottoms():
+    """Nothing added to print them: each part's foot is open where the other's columns go."""
     for name, m in P.solids().items():
-        above = m ^ Manifold.cube((999, 999, 99)).translate((-500, -500, P.tie + 0.05))
-        assert above.volume() == pytest.approx(P.assembled()[name].volume(), rel=2e-3), name
-        assert len(m.slice(P.tie + 0.1).decompose()) > 1        # strips, tied only by the plate
+        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-6), name
+        foot = m.slice(0.1)
+        assert len(foot.decompose()) > 1                        # strips, held by a brim
+        assert foot.area() < 0.6 * math.pi * P.foot_r ** 2
 
 
 def test_a_45_mm_ball_on_two_feet():
     for name, m in P.solids().items():
         x0, y0, z0, x1, y1, z1 = m.bounding_box()
         assert z0 == pytest.approx(0, abs=1e-6) and z1 <= 2 * R
-        assert m.slice(0.1).area() == pytest.approx(math.pi * P.foot_r ** 2, rel=0.01), name
+        assert m.slice(0.1).area() > 150, name                 # on the bed, with a brim
     assert 2 * R == 45.0 and 2 * P.foot_r == 22.0
 
 
@@ -57,7 +59,7 @@ def test_no_slivers_the_slicer_would_leave_out():
     """Thinner than a bead (0.4 mm) and bigger than a dab: none in any layer where the ball's
     side is steeper than 45 deg, so no knife edge where a part meets it at a slant. (Nearer the
     poles every layer of a dome ends in such a rim, and it prints as top or bottom skin.)"""
-    steep = R / math.sqrt(2) - P.tie
+    steep = R / math.sqrt(2)
     for name, m in P.assembled().items():
         for z in [k * 0.25 for k in range(-int(4 * steep), int(4 * steep) + 1)]:
             cs = m.slice(z)

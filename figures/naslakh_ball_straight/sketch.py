@@ -13,7 +13,7 @@ from ulzy3d.naslakh import RINGS, naslakh
 from ulzy3d.screwball import ScrewBall
 
 BALL = ScrewBall("naslakh_ball_straight", naslakh(joined=True), radius=22.5, twist=0.0,
-                 inset=0.88, wall=1.6, rings=RINGS, foot_r=11.0, tie=0.4)
+                 inset=0.88, wall=1.6, rings=RINGS, foot_r=11.0)
 OUT = Path(__file__).resolve().parents[2] / "build" / BALL.name
 COLOURS = [(48, 44, 52), (236, 226, 200)]
 

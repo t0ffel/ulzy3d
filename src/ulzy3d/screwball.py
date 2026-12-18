@@ -34,7 +34,6 @@ from .joints.lattice import slide
 SPACE = 6.0         # mm, between the parts on the plate
 STEP = 0.25         # mm, between points of an outline before it is warped
 REACH = 1.0         # mm, the extrusion runs on past the ball at both ends
-TIE_INTO = 0.02     # mm, the bed tie runs this far into the part above it
 RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be thinner than this
 GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
 
@@ -53,7 +52,6 @@ class ScrewBall:
     wall: float | None = None   # mm, narrowest strip or gap; None: the print limit
     groove: float = 0.0         # mm, depth of the V-groove along every seam on the outside
     groove_w: float | None = None   # mm, its half width at the surface; None: as deep (90 deg V)
-    tie: float = 0.0            # mm, plate on the bed tying each part's strips, peeled off after
     rings: tuple[float, ...] = (1.0,)   # radii of the ornament's round seams; 1: the hoop's
     band: tuple[str, ...] | None = None  # grid ('.' = ground) of a band round the middle
     band_n: int = 6             # periods round
@@ -221,27 +219,15 @@ class ScrewBall:
         return {"ink": a["ink"], "ground": slide(a["ground"], dz, self.rate)}
 
     @cached_property
-    def bed_tie(self) -> Manifold:
-        """The plate each part stands on as printed, `tie` thick, the size of its foot. On the
-        foot the part is many strips, which join one another only higher up: the plate holds them
-        on the bed meanwhile, and takes the first layer's squish (elephant's foot) instead of the
-        part. Peeled off after printing; it would stop the parts closing. It runs TIE_INTO into
-        the part, to be one solid with it."""
-        if self.tie <= 0:
-            return Manifold()
-        return CrossSection.circle(self.foot_r, self.segments).extrude(self.tie + TIE_INTO)
-
-    @cached_property
     def _solids(self) -> dict[str, Manifold]:
-        up = (0, 0, self.low + self.tie)
+        up = (0, 0, self.low)
         a = self._assembled
-        return {"ink": a["ink"].translate(up) + self.bed_tie,
-                "ground": (a["ground"].translate(up) + self.bed_tie)
-                .translate((2 * self.radius + SPACE, 0, 0))}
+        return {"ink": a["ink"].translate(up),
+                "ground": a["ground"].translate(up).translate((2 * self.radius + SPACE, 0, 0))}
 
     def solids(self) -> dict[str, Manifold]:
-        """The parts by name, as printed: upright on their feet, on their bed ties, side by
-        side."""
+        """The parts by name, as printed: upright on their feet, side by side. On the foot a
+        part is many strips, which join only higher up: a brim holds them on the bed."""
         return dict(self._solids)
 
     # ------------------------------------------------------------------ Piece
@@ -249,7 +235,7 @@ class ScrewBall:
     @property
     def supported_below(self) -> float:
         """mm above the bed up to which the slicer's supports hold the parts: the equator."""
-        return self.low + self.tie
+        return self.low
 
     def part_names(self) -> list[str]:
         return list(self._solids)

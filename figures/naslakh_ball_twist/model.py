@@ -14,8 +14,8 @@ from ulzy3d.screwball import ScrewBall
 # it is ~2.4 mm; strips and gaps are held to 1.6 mm, not the 1.2 mm print limit, as the ground's
 # strips are tall and thin. 75 deg of twist: as steep as those widths allow. Outside its round
 # seams, the ring's and the hoop's, a part would end in a knife edge: cut back to a ledge. The
-# foot, 11 mm across like the reference's, stands on a 0.4 mm bed tie. Round the middle, on the
+# foot, 11 mm across like the reference's, held on the bed by a brim. Round the middle, on the
 # white hoop, soyombo_ball's square meander, raised 0.7 mm: 10 mm tall, 1.36 mm of hoop behind.
 PIECE = ScrewBall("naslakh_ball_twist", naslakh(joined=True), radius=22.5, twist=75.0,
-                  inset=0.88, wall=1.6, rings=RINGS, foot_r=11.0, tie=0.4,
+                  inset=0.88, wall=1.6, rings=RINGS, foot_r=11.0,
                   band=tuple(ORNAMENT1[1:-1]), band_n=6, band_depth=0.7)
