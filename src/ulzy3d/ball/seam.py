@@ -9,6 +9,7 @@ import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from ..joints import ScrewLattice
+from .figure import Part
 from .screw import Screw
 from .sphere import Top
 
@@ -33,7 +34,7 @@ class Seam:
         t = self.top
         R = t.sphere.radius
         return ScrewLattice(rate=self.screw.rate, gap=self.gap,
-                            wall_r=t.chart.radial(t.edge, t.edge, R) + 0.5,
+                            wall_r=float(t.chart.radial(t.edge, t.edge, R)) + 0.5,
                             travel=2 * R + 1.0, wall=self.wall)
 
     def _unwarp(self, cs: CrossSection) -> CrossSection:
@@ -83,17 +84,24 @@ class Seam:
         ).simplify(SWEEP_TOL)
 
     def extruded(self, name: str) -> Manifold:
-        """Section `name` ("ink", "hole", "ground") down the whole screw."""
-        return self.screw.extrude(self.sections[name])
+        """Section `name` ("ink", "hole", "ground") down the whole screw. Extruded once."""
+        if name not in self._extrusions:
+            self._extrusions[name] = self.screw.extrude(self.sections[name])
+        return self._extrusions[name]
 
-    def inside(self) -> Manifold:
-        """The ball inside the seam: the sign's side."""
-        return self.top.sphere.solid() ^ self.extruded("ink")
+    @cached_property
+    def _extrusions(self) -> dict[str, Manifold]:
+        return {}
 
-    def outside(self) -> Manifold:
-        """The ball outside the seam, less the gap: the ground's side."""
-        return self.top.sphere.solid() - self.extruded("hole")
-
+    def part(self, name: str) -> Part:
+        """The ball on one side of the seam: "ink", inside it; "ground", outside it less the
+        gap. Each may grow only within its own extrusion."""
+        if name == "ink":
+            return Part(name, self.top.sphere.solid() ^ self.extruded("ink"), self.extruded("ink"))
+        if name == "ground":
+            return Part(name, self.top.sphere.solid() - self.extruded("hole"),
+                        self.extruded("ground"))
+        raise ValueError(f"a seam has parts 'ink' and 'ground', not {name!r}")
 
 def carry(top: Top, screw: Screw, gap: float = 0.2, sweep: float = 0.0,
           wall: float | None = None) -> Seam:

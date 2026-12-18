@@ -27,8 +27,9 @@ class Screw:
                    divisions=divisions)
 
     def turned(self, z):
-        """deg it has turned at height z. Summed as (z + R) + REACH, R = -(start + REACH), the
-        order ScrewBall always has: the same angles to the bit."""
+        """deg it has turned at height z: rate * (z - start). Spelled out as rate * ((z + R) +
+        REACH), R = -(start + REACH), the summation order the golden mesh hashes were recorded
+        with: the same angles to the bit."""
         return self.rate * (np.asarray(z) - (self.start + REACH) + REACH)
 
     def extrude(self, cs: CrossSection) -> Manifold:

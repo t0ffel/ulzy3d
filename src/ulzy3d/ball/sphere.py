@@ -54,7 +54,7 @@ class Top:
 
     def seam_r(self, c: float) -> float:
         """mm from the axis in the section, a round seam drawn at radius c of the sign."""
-        return self.chart.radial(c * self.scale, self.edge, self.sphere.radius)
+        return float(self.chart.radial(c * self.scale, self.edge, self.sphere.radius))
 
 
 def project(sign: CrossSection, chart: Chart, sphere: Sphere, scale: float) -> Top:

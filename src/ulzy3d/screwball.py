@@ -20,26 +20,21 @@ inside the lattices everywhere, it prints without.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from functools import cached_property
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold, OpType
+from manifold3d import CrossSection, Manifold
 
-from . import plate
+from .ball import Orthographic, Screw, Seam, Sphere, Top, carry, features, project
+from .ball.features import BEVEL_STEPS, DIMPLE_STEP, GROOVE_STEPS, RING_END
+from .ball.figure import SPACE, BallFigure
+from .ball.screw import REACH
+from .ball.seam import STEP, SWEEP_STEPS, SWEEP_TOL
 from .joints import ScrewLattice
-from .joints.lattice import slide
 
-SPACE = 6.0         # mm, between the parts on the plate
-STEP = 0.25         # mm, between points of an outline before it is warped
-REACH = 1.0         # mm, the extrusion runs on past the ball at both ends
-RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be thinner than this
-GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
-BEVEL_STEPS = 4     # and the bevel at the foot
-SWEEP_STEPS = 16    # turns the swept hole is joined from
-SWEEP_TOL = 0.001   # mm, it is simplified by
-DIMPLE_STEP = 0.4   # mm, upright rim of the dish on top
+__all__ = ["ScrewBall", "SPACE", "STEP", "REACH", "RING_END", "GROOVE_STEPS", "BEVEL_STEPS",
+           "SWEEP_STEPS", "SWEEP_TOL", "DIMPLE_STEP"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -81,217 +76,100 @@ class ScrewBall:
 
     loose = True
 
+    # ------------------------------------------------------------------ the steps
+
+    @cached_property
+    def _sphere(self) -> Sphere:
+        return Sphere(self.radius, self.foot_r, self.segments)
+
+    @cached_property
+    def _top(self) -> Top:
+        return project(self.ink, Orthographic(self.steep), self._sphere, self.inset * self.radius)
+
+    @cached_property
+    def _screw(self) -> Screw:
+        return Screw.through(self._sphere, self.twist, self.divisions)
+
+    @cached_property
+    def _seam(self) -> Seam:
+        return carry(self._top, self._screw, self.gap, self.sweep, self.wall)
+
+    def _r(self, c: float) -> float:
+        """mm, radius c of the strokes' disc, multiplied out as ScrewBall always has."""
+        return c * self.inset * self.radius
+
     # ------------------------------------------------------------------ the screw
 
     @property
     def rate(self) -> float:
         """Twist, deg per mm."""
-        return self.twist / (2 * self.radius)
+        return self._screw.rate
 
     @property
     def low(self) -> float:
         """Height of the foot below the centre."""
-        return math.sqrt(self.radius ** 2 - self.foot_r ** 2)
+        return self._sphere.low
 
     @property
     def lattice(self) -> ScrewLattice:
-        return ScrewLattice(rate=self.rate, gap=self.gap, wall_r=self.inset * self.radius + 0.5,
-                            travel=2 * self.radius + 1.0, wall=self.wall)
+        return self._seam.lattice
 
     def turned(self, z):
         """deg the extrusion has turned at height z (it starts REACH below the ball)."""
-        return self.rate * (np.asarray(z) + self.radius + REACH)
+        return self._screw.turned(z)
 
     def seen(self, r):
-        """Height whose twist each radius is turned back by: the ball's top, sqrt(R^2 - r^2),
-        until it falls `steep` mm per mm; from there on, a straight line as steep. Undoing the
-        whole fall near the rim would shear the strips there thin. So the top view is exact
-        out to that radius, and a little turned beyond it, where the ball is seen aslant."""
-        R, k = self.radius, self.steep
-        r = np.asarray(r, float)
-        r_k = R * k / math.sqrt(1 + k * k)
-        top = np.sqrt(np.clip(R * R - r * r, 0, None))
-        return np.where(r <= r_k, top, math.sqrt(R * R - r_k * r_k) - k * (r - r_k))
+        """Height whose twist each radius is turned back by (`Chart.seen`)."""
+        return self._top.chart.seen(r, self.radius)
 
-    def _unwarp(self, cs: CrossSection) -> CrossSection:
-        R = self.radius
-        out = []
-        for p in cs.to_polygons():
-            p = np.asarray(p)
-            p = np.vstack([a + (b - a) * np.arange(n)[:, None] / n
-                           for a, b in zip(p, np.roll(p, -1, axis=0))
-                           for n in [max(1, math.ceil(np.linalg.norm(b - a) / STEP))]])
-            r = np.hypot(p[:, 0], p[:, 1])
-            top = self.seen(r)
-            phi = np.arctan2(p[:, 1], p[:, 0]) - np.radians(self.turned(top))
-            out.append(np.column_stack([r * np.cos(phi), r * np.sin(phi)]))
-        return CrossSection(out)
-
-    @cached_property
+    @property
     def sections(self) -> dict[str, CrossSection]:
-        """The 2D sections the extrusion starts from, below the ball: every horizontal section of
-        either part is its own turned, and cut by the ball's outline."""
-        R = self.radius
-        ink = self._unwarp(self.ink.scale((self.inset * R, self.inset * R)))
-        hole = ink.offset(self.lattice.xy_gap, JoinType.Miter)
-        if self.sweep > 0:
-            hole = self._swept(hole)
-        return {"ink": ink, "hole": hole,
-                "ground": CrossSection.circle(R, self.segments) - hole}
-
-    def _swept(self, cs: CrossSection) -> CrossSection:
-        """cs swept `sweep` mm along the screw each way: turned by up to rate * sweep either way.
-
-        Printed in layers, a wall that slants steps out from its slope by up to half a layer's
-        height times its slant, and once the screw turns, the two parts' steps are out of line
-        and rub. A wall slants as far as it faces round the axis and stands out from it: the
-        sides of strips near the rim most, round seams not at all. Turning the hole widens the
-        gap by just that, r * rate * sweep where a wall faces round, nothing on a round seam.
-
-        The turned copies leave corners microns apart, which an STL's float32 would merge into
-        an open mesh: the outline is simplified by SWEEP_TOL. That moves it by more than SWEEP_TOL
-        at sharp corners, inward too: on the naslakh ball up to 7 um at sweep 0.05, 3 um at 0.1,
-        well inside the 0.01 mm the joint's gap checks allow."""
-        a = self.rate * self.sweep
-        return CrossSection.batch_boolean(
-            [cs.rotate(t) for t in np.linspace(-a, a, SWEEP_STEPS + 1)], OpType.Add
-        ).simplify(SWEEP_TOL)
+        """The 2D sections the extrusion starts from, below the ball (`Seam.sections`)."""
+        return self._seam.sections
 
     def _extruded(self, cs: CrossSection) -> Manifold:
-        h = 2 * (self.radius + REACH)
-        return (cs.extrude(h, n_divisions=self.divisions, twist_degrees=self.rate * h)
-                .translate((0, 0, -self.radius - REACH)))
+        return self._screw.extrude(cs)
 
-    # ------------------------------------------------------------------ the parts
+    # ------------------------------------------------------------------ the features
 
-    @cached_property
+    @property
     def ball(self) -> Manifold:
         """The whole ball about the origin, its foot cut flat."""
-        R = self.radius
-        floor = Manifold.cube((3 * R, 3 * R, 2 * R), center=True).translate((0, 0, R - self.low))
-        return Manifold.sphere(R, self.segments) ^ floor
+        return self._sphere.solid()
 
     @cached_property
     def ring_ends(self) -> Manifold:
-        """Where a part, outside one of the ornament's round seams (`rings`), is thinner than
-        RING_END. A round seam's wall is upright and meets the ball at a slant: outside it, above
-        and below the middle, the part would thin to a knife edge (28 deg at the hoop, 42 at the
-        naslakh's ring) the slicer leaves unprinted. Cut off there, it ends in a small flat
-        ledge instead. The hoop, outside the outermost seam, ends `hoop_end` thick: its lower
-        ledge stands on supports, and a ledge two beads wide peels off them."""
-        R, g = self.radius, self.lattice.xy_gap
-        out = Manifold()
-        for c in self.rings:
-            inner = c * self.inset * R
-            end = self.hoop_end if c == max(self.rings) else RING_END
-            if inner + g + end >= R:
-                continue
-            z = math.sqrt(R * R - (inner + g + end) ** 2)
-            ring = (CrossSection.circle(R + 1, self.segments)
-                    - CrossSection.circle(inner - 0.01, self.segments)).extrude(R)
-            out += ring.translate((0, 0, z)) + ring.translate((0, 0, -z - R))
-        return out
+        """`features.ring_ends` at each of `rings`; the outermost, the hoop, ends `hoop_end`
+        thick, the rest RING_END."""
+        return features.ring_ends(self._sphere, self._seam, [
+            (self._r(c), self.hoop_end if c == max(self.rings) else RING_END)
+            for c in self.rings])
 
     @cached_property
     def band_cut(self) -> Manifold:
-        """What to cut from the ground to leave the `band` grid raised round the ball's middle,
-        `band_n` periods round. Laid out in square cells, Mercator fashion, so that it keeps its
-        right angles (as soyombo_ball's meander).
-
-        Cut square to the ball, walls would overhang below the middle; cut at a slant, the lips
-        below them would be thin as a knife. What both cuts have in common has neither fault."""
-        if not self.band:
-            return Manifold()
-        rows, cols, R = len(self.band), len(self.band[0]), self.radius
-        cell = 2 * math.pi / (self.band_n * cols)
-        cells = [CrossSection.square((1, 1)).translate((c, rows - 1 - r))
-                 for r, row in enumerate(self.band) for c, ch in enumerate(row) if ch == "."]
-        plan = CrossSection.batch_boolean(cells, OpType.Add)
-
-        def wrapped(section, steepest):
-            def wrap(q):
-                a = q[:, 0] * cell
-                lat = np.arctan(np.sinh((q[:, 1] - rows / 2) * cell))
-                n = np.c_[np.cos(lat) * np.cos(a), np.cos(lat) * np.sin(a), np.sin(lat)]
-                up = np.maximum(np.arcsin(np.clip(n[:, 2], -1, 1)), steepest)
-                flat = n[:, :2] / np.maximum(np.hypot(n[:, 0], n[:, 1]), 1e-9)[:, None]
-                way = np.c_[flat * np.cos(up)[:, None], np.sin(up)]
-                return R * n + (-1.2 + 1.8 * q[:, 2:]) * way
-            return section.extrude(1).refine_to_length(0.25).warp_batch(wrap)
-        wide = plan.offset(0.02, JoinType.Miter)
-        one = wrapped(wide, -math.pi / 2) ^ wrapped(plan, math.radians(self.band_wall))
-        whole = Manifold.batch_boolean([one.rotate((0, 0, 360 * k / self.band_n))
-                                        for k in range(self.band_n)], OpType.Add)
-        return whole - Manifold.sphere(R - self.band_depth, self.segments)
+        return features.band_cut(self._sphere, self.band, self.band_n, self.band_depth,
+                                 self.band_wall)
 
     @cached_property
     def seam_groove(self) -> Manifold:
-        """A V-groove, `groove` deep and 2 `groove_w` wide, along every seam where it meets the ball's
-        surface, in GROOVE_STEPS steps. Where a strip's wall meets the ball at a slant, the strip
-        would end in a knife edge, too thin to print and sharp in the hand; the groove cuts it
-        back to a flat. It also draws the seams as lines."""
-        if self.groove <= 0:
-            return Manifold()
-        R, ink, g = self.radius, self.sections["ink"], self.lattice.xy_gap
-        out = Manifold()
-        for k in range(1, GROOVE_STEPS + 1):
-            depth = self.groove * k / GROOVE_STEPS
-            half = (self.groove_w or self.groove) * (GROOVE_STEPS - k + 1) / GROOVE_STEPS
-            band = ink.offset(g + half, JoinType.Miter) - ink.offset(-half, JoinType.Miter)
-            shell = Manifold.sphere(R + 1, self.segments) - Manifold.sphere(R - depth, self.segments)
-            out += shell ^ self._extruded(band)
-        return out
+        return features.seam_groove(self._sphere, self._seam, self.groove, self.groove_w)
 
     @property
     def dimple_rim(self) -> float:
         """Height of the dish's rim, where its upright step meets its floor."""
-        return math.sqrt(self.radius ** 2 - self.dimple_r ** 2) - DIMPLE_STEP
+        return features.dimple_rim(self._sphere, self.dimple_r)
 
     @cached_property
     def dimple_cut(self) -> Manifold:
-        """A shallow dish round the top pole, `dimple` deep below its rim and `dimple_r` round,
-        cut from the ground only: a thumb pressed into it meets the ink's strokes standing in
-        it, and pushes the ink out at the foot while the fingers hold the hoop.
-
-        On top it faces up and prints as top skin. In the foot it was a ceiling over the bed:
-        the slicer filled it with support that could not be got out."""
-        if self.dimple <= 0:
-            return Manifold()
-        d, a, R = self.dimple, self.dimple_r, self.radius
-        rs = (a * a + d * d) / (2 * d)                      # the dish's sphere
-        z = self.dimple_rim
-        dish = Manifold.sphere(rs, self.segments).translate((0, 0, z - d + rs))
-        above = Manifold.cube((2 * a + 2, 2 * a + 2, R + 1 - z), center=False).translate(
-            (-a - 1, -a - 1, z))                            # its rim upright: no knife edge
-        return Manifold.cylinder(2 * R + 2, a, a, self.segments).translate(
-            (0, 0, -R - 1)) ^ (dish + above)
+        return features.dimple_cut(self._sphere, self.dimple, self.dimple_r)
 
     @cached_property
     def grip_cut(self) -> Manifold:
-        """`grip_n` notches across the ink's round band between the `grip` radii, top and
-        bottom, `grip_d` deep and `grip_w` wide: something to turn it by. Upright walls, the
-        floor the ball's own curve: no overhang."""
         if not self.grip:
             return Manifold()
-        R, d, g = self.radius, self.grip_d, self.lattice.xy_gap
-        r0, r1 = (c * self.inset * R for c in self.grip)
-        r0, r1 = r0 + RING_END + 0.2, r1 + g + 1.0      # out across the seam; a ledge inside
-        w = self.grip_w
-        r_ring = self.grip[1] * self.inset * R               # the band's outer seam
-        shell = Manifold.sphere(R - d, self.segments)
-        white = self._extruded(self.sections["ground"])
-        kept = []
-        for k in range(self.grip_n):
-            turn = (0, 0, 360 * k / self.grip_n)
-            for z0, z1 in ((0, R + 1), (-R - 1, 0)):         # top and bottom apart
-                notch = Manifold.cube((r1 - r0, w, z1 - z0)).translate((r0, -w / 2, z0))
-                beside = Manifold.cube((r_ring - 0.3 - r0, w + 2 * RING_END, z1 - z0)).translate(
-                    (r0, -w / 2 - RING_END, z0))
-                if ((beside - shell).rotate(turn) ^ white).volume() > 1e-6:
-                    continue                                 # by a crossing: would leave a sliver
-                kept.append(notch.rotate(turn))
-        all_round = Manifold.batch_boolean(kept, OpType.Add)
-        return all_round - shell
+        r0, r1 = (self._r(c) for c in self.grip)
+        return features.grip_cut(self._sphere, self._seam, r0, r1, self._r(self.grip[1]),
+                                 self.grip_n, self.grip_w, self.grip_d)
 
     @property
     def flat_h(self) -> float:
@@ -299,108 +177,78 @@ class ScrewBall:
         the band to above its inner seam, as deep below."""
         if self.flat_z is not None:
             return self.flat_z
-        r = self.flats[0] * self.inset * self.radius + self.lattice.xy_gap + RING_END
-        return math.sqrt(self.radius ** 2 - r * r)
+        return features.flat_depth(self._sphere, self._seam, self._r(self.flats[0]), RING_END)
 
     @cached_property
     def flat_band(self) -> dict[str, Manifold]:
-        """The `flats` band's underside levelled at `flat_h` below the centre, a short cylinder
-        to pull the ink out by: what each part gains above that flat where the ball curves away
-        ("ink", "ground": the band's strokes and the ground crossing it, both, so the flat is
-        whole), and what is cut ("cut"): below the flat, and a `notch` round the band's outside,
-        `notch_lip` above the flat, for a finger to catch. The notch's floor is level, the
-        finger pulls on it; its roof slopes up 45 deg out to the band's edge, no overhang.
-        All within the band, through the same twisted extrusion: the parts still screw apart
-        either way. The top keeps the ball's curve."""
-        none = Manifold()
         if not self.flats:
-            return {"ink": none, "ground": none, "cut": none}
-        R, g, s, h = self.radius, self.lattice.xy_gap, self.inset * self.radius, self.flat_h
-        r_a, r_b = self.flats[0] * s - g / 2, self.flats[1] * s + g / 2
-        ring = CrossSection.circle(r_b, self.segments) - CrossSection.circle(r_a, self.segments)
-        below = ring.extrude(h).translate((0, 0, -h))
-        cut = ring.extrude(R).translate((0, 0, -h - R))
-        if self.notch > 0:
-            d, z = self.notch, -h + self.notch_lip
-            out = r_b + 1.0
-            profile = CrossSection([[(r_b - d, z), (out, z), (out, z + out - (r_b - d))]])
-            cut = cut + Manifold.revolve(profile, self.segments)
-        return {"ink": below ^ self._extruded(self.sections["ink"]),
-                "ground": below ^ self._extruded(self.sections["ground"]), "cut": cut}
+            return features.flat_band(self._sphere, self._seam, 0.0, 0.0, 0.0)
+        s = self.inset * self.radius
+        return features.flat_band(self._sphere, self._seam, self.flats[0] * s,
+                                  self.flats[1] * s, self.flat_h, self.notch, self.notch_lip)
 
     @cached_property
     def bevels(self) -> dict[str, Manifold]:
-        """What to cut from each part so that at the foot their edges stand back from each
-        other by `bevel` more, narrowing to nothing `bevel` up: the first layer squashes out,
-        and the parts would catch there going together. Built in BEVEL_STEPS steps."""
-        if self.bevel <= 0:
-            return {"ink": Manifold(), "ground": Manifold()}
-        b, n, z0 = self.bevel, BEVEL_STEPS, -self.low
-        ink, hole = self.sections["ink"], self.sections["hole"]
-        out = {"ink": [], "ground": []}
-        for i in range(n):
-            w = b * (n - i) / n
-            slab = Manifold.cube((4 * self.radius, 4 * self.radius, b * (i + 1) / n + 1)).translate(
-                (-2 * self.radius, -2 * self.radius, z0 - 1))
-            out["ink"].append(slab - self._extruded(ink.offset(-w, JoinType.Miter)))
-            out["ground"].append(slab ^ self._extruded(hole.offset(w, JoinType.Miter)))
-        return {k: Manifold.batch_boolean(v, OpType.Add) for k, v in out.items()}
+        return features.bevels(self._sphere, self._seam, self.bevel)
+
+    # ------------------------------------------------------------------ the figure
 
     @cached_property
-    def _assembled(self) -> dict[str, Manifold]:
+    def _figure(self) -> BallFigure:
+        """The parts, in today's order: the ink, the ball inside the seam, gains the flat's
+        strokes, then loses the shared cut (groove, ring ends, the flat's), the grip and its
+        bevel; the ground, outside it, gains the flat's ground, then loses the shared cut, the
+        band, the dimple and its bevel."""
         cut = self.seam_groove
         cut = cut + self.ring_ends
         bev, flat = self.bevels, self.flat_band
         cut = cut + flat["cut"]
-        return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) + flat["ink"] - cut
-                - self.grip_cut - bev["ink"],
-                "ground": ((self.ball - self._extruded(self.sections["hole"])) + flat["ground"])
-                - cut - self.band_cut - self.dimple_cut - bev["ground"]}
+        ink = (self._seam.part("ink").add(flat["ink"])
+               .cut(cut).cut(self.grip_cut).cut(bev["ink"]))
+        ground = (self._seam.part("ground").add(flat["ground"])
+                  .cut(cut).cut(self.band_cut).cut(self.dimple_cut).cut(bev["ground"]))
+        return BallFigure(self.name, self._sphere, self._top, self._screw, self._seam,
+                          [ink, ground],
+                          {"ring_ends": self.ring_ends, "band": self.band_cut,
+                           "groove": self.seam_groove, "dimple": self.dimple_cut,
+                           "grip": self.grip_cut, "flat": flat, "bevels": bev},
+                          self._summary())
+
+    def _summary(self) -> str:
+        how = f"{self.twist:.0f} deg of twist" if self.twist else "sliding straight"
+        return (f"{self.name}: {2 * self.radius:.0f} mm ball of 2 parts, ornament and ground, "
+                f"that screw together, {how}; supports under the lower half")
 
     def assembled(self) -> dict[str, Manifold]:
         """The closed ball about its centre, by part name."""
-        return dict(self._assembled)
+        return self._figure.assembled()
 
     def slid(self, dz: float) -> dict[str, Manifold]:
         """Opened: the ground slid dz mm up its screw."""
-        a = self.assembled()
-        return {"ink": a["ink"], "ground": slide(a["ground"], dz, self.rate)}
-
-    @cached_property
-    def _solids(self) -> dict[str, Manifold]:
-        up = (0, 0, self.low)
-        a = self._assembled
-        return {"ink": a["ink"].translate(up),
-                "ground": a["ground"].translate(up).translate((2 * self.radius + SPACE, 0, 0))}
+        return self._figure.slid(dz)
 
     def solids(self) -> dict[str, Manifold]:
-        """The parts by name, as printed: upright on their feet, side by side. On the foot a
-        part is many strips, which join only higher up: a brim holds them on the bed."""
-        return dict(self._solids)
+        """The parts by name, as printed: upright on their feet, side by side."""
+        return self._figure.solids()
 
     # ------------------------------------------------------------------ Piece
 
     @property
     def supported_below(self) -> float:
         """mm above the bed up to which the slicer's supports hold the parts: the equator."""
-        return self.low
+        return self._sphere.supported_below
 
     def part_names(self) -> list[str]:
-        return list(self._solids)
+        return self._figure.part_names()
 
     def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._solids.values()]
+        return self._figure.parts()
 
     def assembled_parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._assembled.values()]
+        return self._figure.assembled_parts()
 
     def joints(self):
-        def resolve():
-            a, s = self._assembled, self.sections
-            return (a["ink"], a["ground"]), {"sections": [s["ink"], s["ground"]]}
-        return [self.lattice.bind(name=f"{self.name}/screw", resolve=resolve)]
+        return self._figure.joints()
 
     def summary(self) -> str:
-        how = f"{self.twist:.0f} deg of twist" if self.twist else "sliding straight"
-        return (f"{self.name}: {2 * self.radius:.0f} mm ball of 2 parts, ornament and ground, "
-                f"that screw together, {how}; supports under the lower half")
+        return self._summary()

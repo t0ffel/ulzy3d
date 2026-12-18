@@ -1,13 +1,14 @@
-"""The ball's steps: a sphere, a sign projected through a chart, a screw, the seam. Built one
-step at a time, they give what ScrewBall gives."""
+"""The ball's steps: a sphere, a sign projected through a chart, a screw, the seam, its parts.
+ScrewBall is now composed of these, so comparing them with it proves nothing: the golden mesh
+hashes (test_golden.py) are what hold the composition to the ball as it was. These check what
+each step is on its own."""
 import math
 
 import numpy as np
 import pytest
-from manifold3d import CrossSection
+from manifold3d import CrossSection, Manifold
 
-from ulzy3d.ball import Orthographic, Screw, Sphere, Stereographic, carry, project
-from ulzy3d.screwball import ScrewBall
+from ulzy3d.ball import REACH, Orthographic, Part, Screw, Sphere, Stereographic, carry, project
 
 
 def cross():
@@ -16,40 +17,35 @@ def cross():
     return arm + arm.rotate(90)
 
 
-def ringed_cut():
-    ring = CrossSection.circle(1.0, 96) - CrossSection.circle(0.6, 96)
-    return ring - CrossSection.square((0.2, 3), center=True).translate((0, 1.5))
+def toy_seam(chart=Orthographic()):
+    sphere = Sphere(12.0, 5.0, 96)
+    return carry(project(cross(), chart, sphere, 0.92 * 12.0),
+                 Screw.through(sphere, 60.0, 60), 0.2)
 
 
-TOY = ScrewBall("toy", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60, segments=96)
-SWEPT = ScrewBall("s", ringed_cut(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
-                  segments=96, inset=0.8, rings=(0.6, 1.0), sweep=0.3)
+def test_seam_parts_lie_each_on_its_side_and_fill_the_ball_but_the_gap():
+    s = toy_seam()
+    ink, ground = s.part("ink"), s.part("ground")
+    a, b = ink.solid(), ground.solid()
+    ball = s.top.sphere.solid().volume()
+    assert (a ^ b).volume() < 1e-6
+    assert (a - ink.side).volume() < 1e-6
+    assert (b - ground.side).volume() < 0.01    # the sphere's facets and the section's circle
+    assert 0 < ball - a.volume() - b.volume() < 0.05 * ball
+    with pytest.raises(ValueError, match="hoop"):
+        s.part("hoop")
 
 
-def stepwise(b: ScrewBall):
-    return carry(project(b.ink, Orthographic(b.steep), Sphere(b.radius, b.foot_r, b.segments),
-                         b.inset * b.radius),
-                 Screw.through(Sphere(b.radius, b.foot_r), b.twist, b.divisions),
-                 b.gap, b.sweep, b.wall)
+def test_part_refuses_an_addition_outside_its_side():
+    side = Manifold.cube((2, 2, 2))
+    p = Part("p", side, side)
+    with pytest.raises(ValueError, match="p"):
+        p.add(Manifold.cube((3, 3, 3)))
 
 
-def test_seam_sections_are_screwballs():  # TOY and SWEPT built both ways
-    for b in (TOY, SWEPT):
-        s = stepwise(b)
-        for k in ("ink", "hole", "ground"):
-            assert s.sections[k].area() == b.sections[k].area()
-            assert s.sections[k].num_vert() == b.sections[k].num_vert()
-            assert all(np.array_equal(p, q) for p, q in
-                       zip(s.sections[k].to_polygons(), b.sections[k].to_polygons()))
-        assert s.lattice == b.lattice
-
-
-def test_seam_sides_are_screwballs():
-    s = stepwise(TOY)
-    assert s.top.sphere.solid().volume() == TOY.ball.volume()
-    assert s.inside().volume() == (TOY.ball ^ TOY._extruded(TOY.sections["ink"])).volume()
-    assert s.outside().volume() == (TOY.ball - TOY._extruded(TOY.sections["hole"])).volume()
-    assert s.top.sphere.supported_below == TOY.supported_below
+def test_part_applies_adds_then_cuts_in_order():
+    a = Manifold.cube((2, 2, 2)); b = Manifold.cube((1, 1, 1))  # noqa: E702
+    assert Part("p", a, a).cut(b).add(b).solid().volume() == pytest.approx(7.0)  # adds first
 
 
 def test_stereographic_keeps_the_edge_and_has_a_limit_at_the_centre():
@@ -61,8 +57,15 @@ def test_stereographic_keeps_the_edge_and_has_a_limit_at_the_centre():
     assert np.all(np.diff(f(np.linspace(0, 18.81, 50))) > 0)
 
 
-def test_screw_through_matches_screwball():
+def test_stereographic_scalars_are_plain_floats():
+    s = toy_seam(Stereographic())
+    assert type(s.lattice.wall_r) is float and type(s.top.seam_r(0.5)) is float
+    assert s.lattice.wall_r == pytest.approx(0.92 * 12.0 + 0.5)       # the edge stays
+
+
+def test_screw_through_turns_by_the_twist_over_the_sphere():
     s = Screw.through(Sphere(12.0, 5.0), 60.0)
-    assert s.rate == TOY.rate and s.turned(3.0) == TOY.turned(3.0)
-    z = np.linspace(-13.0, 13.0, 100001)
-    assert np.array_equal(s.turned(z), TOY.turned(z))
+    assert s.rate == 60.0 / 24.0
+    assert (s.start, s.height) == (-12.0 - REACH, 2 * (12.0 + REACH))
+    assert s.turned(-12.0) == pytest.approx(s.rate * REACH)
+    assert s.turned(12.0) - s.turned(-12.0) == pytest.approx(60.0)
