@@ -316,7 +316,7 @@ def test_sweep_widens_the_gap_on_side_walls_not_on_round_seams():
     s = SWEPT.inset * SWEPT.radius
     extra = math.radians(SWEPT.rate) * SWEPT.sweep            # per mm out, tangentially
     wide, narrow_ = SWEPT.sections["hole"], plain.sections["hole"]
-    assert (narrow_ - wide.offset(0.005, JoinType.Miter)).is_empty()   # but what simplify shaves
+    assert (narrow_ - wide.offset(0.01, JoinType.Miter)).is_empty()  # simplify moves corners µm
     grown = wide - narrow_
     r0 = 0.6 * s + plain.lattice.xy_gap + 0.1                 # beside the round seams: none
     inside = CrossSection.circle(0.6 * s - plain.lattice.xy_gap - 0.1, 96)

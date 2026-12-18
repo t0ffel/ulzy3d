@@ -25,8 +25,9 @@ from ulzy3d.screwball import ScrewBall
 # pull by; all within the ring, so it still screws through the white. The top keeps the ball's
 # curve. Both parts' edges bevelled 0.3 mm at the foot, where the first layer squashes out.
 # The hole swept 0.1 mm along the screw each way: the sides of the strips far out slant most
-# (25 deg in the ring's cuts), their layers step out the most and rubbed; the ring's cuts gain
-# 0.055 mm, the frets' outer ends ~0.04, the round seams and the middle nothing. From 0.12 the
+# (the ring's cuts, 16.8-18.8 mm out: 25 deg measured, the helix 26-29 deg there), their layers
+# step out the most and rubbed. Square to the walls the ring's cuts gain 0.04 mm (0.21 to 0.25),
+# the frets' outer ends 0.03, the round seams and the middle nothing. From 0.12 the
 # white strips beside the frets, ~10 mm out, pinch under 1.6 mm; from 0.15 the corners by the
 # ring's cuts sharpen. (Unswept, the ring's arc tips and the white tips by its inner seam are
 # corners of 45 to 55 deg, under 1.6 mm at their points; the sweep leaves them be.)

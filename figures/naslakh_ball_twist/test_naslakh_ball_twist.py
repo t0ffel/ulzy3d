@@ -3,6 +3,7 @@ checks/ through its joint and `supported_below`."""
 import math
 from dataclasses import replace
 
+import numpy as np
 import pytest
 from manifold3d import CrossSection, JoinType, Manifold
 
@@ -125,12 +126,36 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
 
 
 def test_side_walls_swept_for_the_layer_steps():
-    """The hole swept 0.1 mm along the screw each way: the sides of the ring's cuts, 19 mm out,
-    gain 0.055 mm, the round seams nothing; and the strips keep their 1.6 mm, which from 0.12 on
-    the white strips beside the frets would not."""
+    """The hole swept 0.1 mm along the screw each way, on the figure's own sections: the black
+    turns that much further in the white before a wall meets it, 2 * rate * 0.1 deg more play;
+    side walls widened by r * rate * 0.1, round seams not; nothing of the unswept hole outside it but what simplify moves at
+    corners; and the strips keep their 1.6 mm, which from 0.12 on the white strips beside the
+    frets would not."""
     assert P.sweep == 0.1
+    plain = replace(P, sweep=0.0)
+    wide, slim = P.sections["hole"], plain.sections["hole"]
+    assert (slim - wide.offset(0.01, JoinType.Miter)).is_empty()
+
+    def play(b):                                       # deg the ground turns freely, both ways
+        ink, ground = b.sections["ink"], b.sections["ground"]
+        ends = []
+        for way in (1, -1):
+            lo, hi = 0.0, 3.0
+            for _ in range(20):
+                m = (lo + hi) / 2
+                lo, hi = (m, hi) if (ink ^ ground.rotate(way * m)).area() < 1e-6 else (lo, m)
+            ends.append(lo)
+        return sum(ends)
+    assert play(P) - play(plain) == pytest.approx(2 * P.rate * P.sweep, abs=0.01)
+
+    # Turned by up to a either way, the hole grows by a * r |dr| along each bit of its outline:
+    # a side wall by its whole run out, a round seam (dr = 0) not at all. So the area it gains
+    # is a times the sum of r |dr| round the unswept outline; 1 um more on the round seams
+    # alone would be 2% more.
+    r_dr = sum(np.abs(np.roll(r2, -1) - r2).sum() / 2
+               for r2 in ((np.asarray(q) ** 2).sum(1) for q in slim.to_polygons()))
+    assert (wide - slim).area() == pytest.approx(math.radians(P.rate * P.sweep) * r_dr, rel=0.01)
     ring_cut = f.RING_OUT * P.inset * R
-    assert math.radians(P.rate) * P.sweep * ring_cut == pytest.approx(0.055, abs=0.002)
     for k in ("ink", "ground"):
         assert not narrow(P.sections[k], P.wall), k
     assert narrow(replace(P, sweep=0.12).sections["ground"], P.wall)

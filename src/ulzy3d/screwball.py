@@ -38,7 +38,7 @@ RING_END = 0.8      # mm, a part ends where, outside a round seam, it would be t
 GROOVE_STEPS = 12   # steps the V-groove along the seams is built of
 BEVEL_STEPS = 4     # and the bevel at the foot
 SWEEP_STEPS = 16    # turns the swept hole is joined from
-SWEEP_TOL = 0.001   # mm, and the corners it keeps apart at least
+SWEEP_TOL = 0.001   # mm, it is simplified by
 DIMPLE_STEP = 0.4   # mm, upright rim of the dish on top
 
 
@@ -149,7 +149,9 @@ class ScrewBall:
         gap by just that, r * rate * sweep where a wall faces round, nothing on a round seam.
 
         The turned copies leave corners microns apart, which an STL's float32 would merge into
-        an open mesh: points nearer than SWEEP_TOL are simplified away."""
+        an open mesh: the outline is simplified by SWEEP_TOL. That moves it by more than SWEEP_TOL
+        at sharp corners, inward too: on the naslakh ball up to 7 um at sweep 0.05, 3 um at 0.1,
+        well inside the 0.01 mm the joint's gap checks allow."""
         a = self.rate * self.sweep
         return CrossSection.batch_boolean(
             [cs.rotate(t) for t in np.linspace(-a, a, SWEEP_STEPS + 1)], OpType.Add
