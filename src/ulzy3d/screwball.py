@@ -55,6 +55,7 @@ class ScrewBall:
     groove: float = 0.0         # mm, depth of the V-groove along every seam on the outside
     groove_w: float | None = None   # mm, its half width at the surface; None: as deep (90 deg V)
     rings: tuple[float, ...] = (1.0,)   # radii of the ornament's round seams; 1: the hoop's
+    hoop_end: float = RING_END  # mm, the ground outside the outermost seam ends this thick
     band: tuple[str, ...] | None = None  # grid ('.' = ground) of a band round the middle
     band_n: int = 6             # periods round
     band_depth: float = 0.7     # mm, how deep its ground lies
@@ -148,14 +149,16 @@ class ScrewBall:
         RING_END. A round seam's wall is upright and meets the ball at a slant: outside it, above
         and below the middle, the part would thin to a knife edge (28 deg at the hoop, 42 at the
         naslakh's ring) the slicer leaves unprinted. Cut off there, it ends in a small flat
-        ledge instead."""
+        ledge instead. The hoop, outside the outermost seam, ends `hoop_end` thick: its lower
+        ledge stands on supports, and a ledge two beads wide peels off them."""
         R, g = self.radius, self.lattice.xy_gap
         out = Manifold()
         for c in self.rings:
             inner = c * self.inset * R
-            if inner + g + RING_END >= R:
+            end = self.hoop_end if c == max(self.rings) else RING_END
+            if inner + g + end >= R:
                 continue
-            z = math.sqrt(R * R - (inner + g + RING_END) ** 2)
+            z = math.sqrt(R * R - (inner + g + end) ** 2)
             ring = (CrossSection.circle(R + 1, self.segments)
                     - CrossSection.circle(inner - 0.01, self.segments)).extrude(R)
             out += ring.translate((0, 0, z)) + ring.translate((0, 0, -z - R))

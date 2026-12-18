@@ -135,3 +135,17 @@ The first print was very tight and had nothing to push or turn by.
   up to 3.9 mm proud in it and pushes the black part out at the foot. The white foot is flat.
 - From above, the black strokes are still exact; the white between them inside the dish is
   seen on its floor, up to 3.9 mm lower, turned by the twist there (~0.35 mm at r = 6 mm).
+
+## A thicker hoop
+
+- Printed, the white hoop round the sign was thin, 2.5 mm at the middle (1.36 behind the
+  meander) and ending in 0.8 mm ledges at 8.6 mm above and below it; strands peeled off it, worst
+  at the lower ledge, which stands on the supports.
+- The black ring ends at 0.95 of the sign's disc (`naslakh(ring_out=)`), 0.10 wide like the
+  bands and stems, not 0.15: from above it reads lighter, and the white rim round it wider. The
+  hoop gains 1 mm: 3.5 at the middle, 2.35 behind the meander.
+- Outside the outermost round seam the hoop ends in 1.2 mm ledges, three beads
+  (`ScrewBall.hoop_end`), 9.8 mm above and below the middle. The step there, from the ball down
+  to the black ring, is 1.4 mm, up from 1.0.
+- Not done: a smaller sign (inset 0.86 or less) would thicken the hoop too, but narrows its
+  strips under 1.6 mm.

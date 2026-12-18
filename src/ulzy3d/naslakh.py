@@ -10,7 +10,7 @@ from manifold3d import CrossSection
 
 SEGMENTS = 256
 
-RING_IN = 0.85          # of the radius; the ring runs out to 1
+RING_IN = 0.85          # of the radius; the ring runs out to `ring_out`, 1 as drawn
 SLIT = 0.065            # half width of the slit down the middle, through ring and frets
 STEM = 0.16             # a fret's stem, from the slit out to here
 BAR = (0.42, 0.53)      # a fret's bar, from the bands outward (y)
@@ -38,10 +38,11 @@ def disc(r: float, n: int = SEGMENTS) -> CrossSection:
     return CrossSection.circle(r, n)
 
 
-def naslakh(joined: bool = True) -> CrossSection:
+def naslakh(joined: bool = True, ring_out: float = 1.0) -> CrossSection:
     """The black strokes. As drawn, they are two pieces, the lower band and frets on their own;
-    joined adds the lower stub, the upper one's mirror, and makes them one."""
-    ring = disc(1.0) - disc(RING_IN)
+    joined adds the lower stub, the upper one's mirror, and makes them one. ring_out: where the
+    ring ends; less than 1 thins it, and leaves ground round it out to the disc's edge."""
+    ring = disc(ring_out) - disc(RING_IN)
     ring -= rect(-SLIT, -2, SLIT, 2)
     ring -= rect(-2, -BAND[0], 2, BAND[0])
     fret = (rect(SLIT, BAR[0], STEM, 1.1)               # stem, from the ring down
@@ -51,4 +52,4 @@ def naslakh(joined: bool = True) -> CrossSection:
     middle = rect(-1.1, -BAND_MID, 1.1, BAND_MID) + rect(-STUB, 0.0, STUB, BAND[0] + 0.01)
     if joined:
         middle += rect(-STUB, -BAND[0] - 0.01, STUB, 0.0)
-    return (ring + upper + upper.mirror((0, 1)) + middle) ^ disc(1.0)
+    return (ring + upper + upper.mirror((0, 1)) + middle) ^ disc(ring_out)
