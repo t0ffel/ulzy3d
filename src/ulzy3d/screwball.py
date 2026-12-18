@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold
+from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from . import plate
 from .joints import ScrewLattice
@@ -55,6 +55,9 @@ class ScrewBall:
     groove_w: float | None = None   # mm, its half width at the surface; None: as deep (90 deg V)
     tie: float = 0.0            # mm, plate on the bed tying each part's strips, peeled off after
     rings: tuple[float, ...] = (1.0,)   # radii of the ornament's round seams; 1: the hoop's
+    band: CrossSection | None = field(default=None, repr=False)  # motif round the middle, mm
+    band_n: int = 8             # times round
+    band_depth: float = 0.5     # mm, sunk into the hoop
     steep: float = 1.0          # the steepest the top may fall, per mm out, where it is undone
     divisions: int = 120        # sections in the twisted extrusion
     segments: int = 192         # round the ball
@@ -151,6 +154,24 @@ class ScrewBall:
         return out
 
     @cached_property
+    def band_cut(self) -> Manifold:
+        """The `band` motif, `band_n` times round the ball's middle, sunk `band_depth` into the
+        hoop. Drawn flat, x along the equator and y up, in mm, centred; laid on the ball by arc
+        length both ways."""
+        if self.band is None:
+            return Manifold()
+        R, d = self.radius, self.band_depth
+        slab = self.band.extrude(d + 1.0).refine_to_length(0.3)
+
+        def onto(v):
+            lon, lat, rad = v[:, 0] / R, v[:, 1] / R, R - d + v[:, 2]
+            return np.column_stack([rad * np.cos(lat) * np.cos(lon),
+                                    rad * np.cos(lat) * np.sin(lon), rad * np.sin(lat)])
+        one = slab.warp_batch(onto)
+        return Manifold.batch_boolean([one.rotate((0, 0, 360 * k / self.band_n))
+                                       for k in range(self.band_n)], OpType.Add)
+
+    @cached_property
     def seam_groove(self) -> Manifold:
         """A V-groove, `groove` deep and 2 `groove_w` wide, along every seam where it meets the ball's
         surface, in GROOVE_STEPS steps. Where a strip's wall meets the ball at a slant, the strip
@@ -173,7 +194,7 @@ class ScrewBall:
         cut = self.seam_groove
         cut = cut + self.ring_ends
         return {"ink": (self.ball ^ self._extruded(self.sections["ink"])) - cut,
-                "ground": (self.ball - self._extruded(self.sections["hole"])) - cut}
+                "ground": (self.ball - self._extruded(self.sections["hole"])) - cut - self.band_cut}
 
     def assembled(self) -> dict[str, Manifold]:
         """The closed ball about its centre, by part name."""

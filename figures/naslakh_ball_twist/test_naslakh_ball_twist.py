@@ -63,3 +63,13 @@ def test_no_slivers_the_slicer_would_leave_out():
             thin = cs - cs.offset(-0.2, JoinType.Round).offset(0.25, JoinType.Round)
             big = [p.area() for p in thin.decompose() if p.area() > 0.1]
             assert not big, (name, z, big)
+
+
+def test_eight_knots_round_the_middle_leave_the_hoop_a_wall():
+    a, cut = P.assembled(), P.band_cut
+    assert P.band_n == 8 and len(cut.decompose()) == 8
+    assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
+    behind = cut.min_gap(a["ink"], 3.0) - P.lattice.xy_gap      # hoop left behind a knot
+    assert behind >= 1.2
+    _, _, z0, _, _, z1 = cut.bounding_box()
+    assert -6.5 < z0 < -5 and 5 < z1 < 6.5                      # ~11 mm, on the middle

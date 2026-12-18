@@ -169,3 +169,30 @@ def test_bed_tie_holds_the_strips_and_comes_off():
         above = m ^ Manifold.cube((99, 99, 99)).translate((-50, -50, 0.4 + 0.05))
         assert above.volume() == pytest.approx(tied.assembled()[k].volume(), rel=2e-3)
     assert tied.supported_below == pytest.approx(tied.low + 0.4)
+
+
+# ------------------------------------------------------------------ a band round the middle
+
+def test_olzii_is_one_band_round_five_holes():
+    from ulzy3d.olzii import olzii
+    k = olzii(10.0)
+    assert len(k.decompose()) == 1
+    assert len(k.to_polygons()) == 6                         # its outline and five holes
+    x0, y0, x1, y1 = (round(float(v), 6) for v in np.ravel(k.bounds()))
+    assert (y1 - y0) == pytest.approx(10.0) and (x1 - x0) == pytest.approx(10.0)
+
+
+def test_band_is_sunk_round_the_middle_of_the_ground_only():
+    motif = CrossSection.square((2.0, 2.0), center=True)
+    banded = ScrewBall("b", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                       segments=96, inset=0.8, band=motif, band_n=6, band_depth=0.4)
+    a, cut = banded.assembled(), banded.band_cut
+    assert len(cut.decompose()) == 6
+    assert cut.volume() == pytest.approx(6 * 4.0 * 1.4, rel=0.1)   # extruded 0.4 deep + 1 out
+    assert (cut ^ a["ink"]).volume() < 1e-6
+    plain = ScrewBall("p", cross(), radius=12.0, twist=60.0, foot_r=5.0, divisions=60,
+                      segments=96, inset=0.8).assembled()
+    assert plain["ground"].volume() - a["ground"].volume() == pytest.approx(6 * 4.0 * 0.4, rel=0.1)
+    _, _, z0, _, _, z1 = cut.bounding_box()
+    top = 13.0 * math.sin(1.0 / 12.0)                  # 1 mm of arc up, at its outer face
+    assert z0 == pytest.approx(-top, abs=0.02) and z1 == pytest.approx(top, abs=0.02)

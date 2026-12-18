@@ -95,3 +95,12 @@ A whole ball overhangs more than 45 deg below its middle whichever way it stands
   support layers fall between the part's and read as gaps). A second slice, with the tree
   supports, checks that they stay below `supported_below`; the support probe allows support
   only below it too.
+
+## Knots round the middle
+
+- Eight өлзий (endless knots, after assets/ornament2.jpg, simplified: two strands each way and
+  a square loop at each corner) run round the equator, sunk 0.5 mm into the white hoop
+  (`ScrewBall.band`). As a relief on one part, the holes the knot encloses are no trouble; as
+  the top-view ornament they would have been loose pieces of ground.
+- 11 mm tall: that leaves 1.3 mm of hoop behind a knot (12 mm would leave 1.19). Laid on the
+  ball by arc length, x along the equator and y up.
