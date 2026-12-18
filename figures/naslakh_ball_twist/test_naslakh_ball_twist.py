@@ -134,3 +134,25 @@ def test_side_walls_swept_for_the_layer_steps():
     for k in ("ink", "ground"):
         assert not narrow(P.sections[k], P.wall), k
     assert narrow(replace(P, sweep=0.12).sections["ground"], P.wall)
+
+    # narrow sees a strip that pinches through, not one with a free end that thins: that one
+    # only erodes shorter. Opened by half a wall, a section loses every bit narrower than one,
+    # free ends too. Swept, it may lose a sliver as thin as the sweep's own widening off what
+    # it loses unswept (the ring's arc tips, the white tips by its inner seam), no more.
+    def opened_off(cs):
+        return cs - cs.offset(-P.wall / 2, JoinType.Round).offset(P.wall / 2, JoinType.Round)
+
+    def thickest(cs):                                  # mm, across the thickest bit
+        lo, hi = 0.0, 1.0
+        for _ in range(12):
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if not cs.offset(-m, JoinType.Round).is_empty() else (lo, m)
+        return 2 * lo
+
+    def new_loss(sweep, k):
+        unswept = opened_off(replace(P, sweep=0.0).sections[k]).offset(0.05, JoinType.Round)
+        return opened_off(replace(P, sweep=sweep).sections[k]) - unswept
+    widening = math.radians(P.rate) * P.sweep * ring_cut
+    for k in ("ink", "ground"):
+        assert thickest(new_loss(P.sweep, k)) < widening + 0.01, k
+    assert thickest(new_loss(0.15, "ground")) > 0.3          # there a free end does thin
