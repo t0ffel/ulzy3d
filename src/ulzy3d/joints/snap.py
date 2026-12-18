@@ -1,16 +1,15 @@
-"""CantileverSnap and the teeth it catches with: RampBarb, DiamondDetent (build123d)."""
+"""CantileverSnap and the teeth it catches with: RampBarb, DiamondDetent."""
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from build123d import Box, Polygon, Pos, Rot, extrude
 
 from .base import Joint
 from .beam import cantilever_strain
 from ..limits import DEFAULT_LIMITS, PrintLimits
-from .solids import box
+from .solids import box, moved, overlap, polygon, prism_x, turned_y
 
 
 def squeezes(limit: float, step: float = 0.1) -> list[float]:
@@ -37,15 +36,9 @@ class RampBarb:
         """Build one ramp barb whose root runs through the prong so booleans overlap by volume."""
         x1 = x_catch + self.length
         root = y_edge - side * self.prong_w
-        plan = Polygon(
-            (x_catch, root),
-            (x_catch, y_edge + side * self.height),
-            (x1, y_edge),
-            (x1, root),
-            align=None,
-        )
-        b = extrude(plan, self.z_range[1] - self.z_range[0], dir=(0, 0, 1))
-        return Pos(0, 0, self.z_range[0]) * b
+        plan = polygon([(x_catch, root), (x_catch, y_edge + side * self.height),
+                        (x1, y_edge), (x1, root)])
+        return plan.extrude(self.z_range[1] - self.z_range[0]).translate((0, 0, self.z_range[0]))
 
     def check_invariants(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
         errs = []
@@ -87,8 +80,7 @@ class DiamondDetent:
     @staticmethod
     def prism(x0: float, x1: float, y: float, z: float, half: float):
         """Prism along X whose cross-section is a 45-deg square of half-diagonal `half`."""
-        s = half * math.sqrt(2)
-        return Pos((x0 + x1) / 2, y, z) * Rot(45, 0, 0) * Box(x1 - x0, s, s)
+        return prism_x(x0, x1, y, z, half)
 
     def tooth(self, x0: float, y_edge: float, zc: float):
         return self.prism(x0, x0 + self.length, y_edge, zc, self.tooth_h)
@@ -173,7 +165,7 @@ class CantileverSnap(Joint):
                 tooth = tooth_fn(side, edge)
                 if tooth is not None:
                     prong += tooth
-            prongs.append(Pos(0, -side * squeeze, 0) * prong)
+            prongs.append(moved(prong, dy=-side * squeeze))
         return prongs[0] + prongs[1]
 
     # ------------------------------------------------------ trajectories
@@ -185,7 +177,7 @@ class CantileverSnap(Joint):
         dx = start_dx
         while dx > 1e-9:
             d = round(dx, 4)
-            steps.append((d, lambda catch, prong, d=d: (Pos(d, 0, 0) * catch, prong)))
+            steps.append((d, lambda catch, prong, d=d: (moved(catch, d), prong)))
             dx -= step
         steps.append((0.0, lambda catch, prong: (catch, prong)))
         return steps
@@ -196,8 +188,7 @@ class CantileverSnap(Joint):
                                                    -7, -6, -5, -4, -3, -2, -1, 0)):
         """Rotational fold-over steps turning the prong piece about `(hinge_x, *, hinge_z)`."""
         def turn(deg: float):
-            xf = Pos(hinge_x, 0, hinge_z) * Rot(0, deg, 0) * Pos(-hinge_x, 0, -hinge_z)
-            return lambda catch, prong, xf=xf: (catch, xf * prong)
+            return lambda catch, prong: (catch, turned_y(prong, hinge_x, hinge_z, deg))
 
         return [(float(deg), turn(float(deg))) for deg in angles]
 
@@ -221,10 +212,10 @@ class CantileverSnap(Joint):
 
         def clear(pose: Callable, i: int) -> bool:
             c_pose, p_pose = pose(catch_closed, get_prong(candidates[i]))
-            return (c_pose & p_pose).volume < 1e-6
+            return overlap(c_pose, p_pose) < 1e-6
 
         # The need changes little from pose to pose, so search outwards from the last one
-        # (each check is a slow exact boolean). Assumes more squeeze never adds a collision;
+        # (each check is a boolean). Assumes more squeeze never adds a collision;
         # where that fails the need may come out too high, but a jam is only reported once
         # every candidate collides.
         profile = []
@@ -315,7 +306,7 @@ class CantileverSnap(Joint):
         prong_0 = prong_fn(0.0)
         offsets = list(retain_offsets) if retain_offsets is not None else [(self.pull_slack, 0.0, 0.0)]
         for off in offsets:
-            if ((Pos(*off) * catch_closed) & prong_0).volume <= 0.05:
+            if overlap(moved(catch_closed, *off), prong_0) <= 0.05:
                 errs.append(f"closed snap fails to retain against offset {off}")
 
         # Release sweep when barbs/teeth are pinched or cammed inward
@@ -333,7 +324,7 @@ class CantileverSnap(Joint):
                     release_trajectory.append(trajectory[-1])
             for param, pose in release_trajectory:
                 c_pose, p_pose = pose(catch_closed, prong_rel)
-                vol = (c_pose & p_pose).volume
+                vol = overlap(c_pose, p_pose)
                 if vol >= 1e-6:
                     errs.append(f"cannot release at pose {param} with squeeze={rel_sq:.2f} mm")
                     break

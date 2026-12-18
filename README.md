@@ -1,6 +1,6 @@
 # ulzy3d
 
-3D-printable jewelry and fidgets from Buryat ornaments, built with build123d and manifold3d.
+3D-printable jewelry and fidgets from Buryat ornaments, built with manifold3d.
 
 Each figure is a folder in `figures/`, built and tested only when you name it. They share one
 engine, `src/ulzy3d/`.
@@ -10,7 +10,7 @@ make                                              # all commands and figures
 make list                                         # every figure and its size
 make figure FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.3mf
 make figure FIG="bracelet_meander soyombo_twist"  # both on one plate
-make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl + .step
+make export FIG=bracelet_meander                  # build/bracelet_meander/bracelet_meander.stl
 make render FIG=soyombo_twist                     # build/soyombo_twist/soyombo_twist.png, a picture
 make sketch FIG=NAME                              # run a figure's sketch.py, if it has one
 make test FIG=soyombo_twist                       # test one figure
@@ -20,7 +20,6 @@ make test-all                                     # both, for every figure
 
 The 3MF is laid out for a Bambu P2S plate. `make figure`, `make export` and `make render` run
 `uv run ulzy3d plate`, `export` and `render`, which can also write elsewhere (`--out`, `--dir`).
-The bracelets have exact CAD geometry and so a STEP file; the Soyombo figures are mesh only.
 All output goes to `build/`, which git ignores.
 
 Open the 3MF in Bambu Studio, choose PLA, slice. Each figure is one object, so its
@@ -108,13 +107,13 @@ src/ulzy3d/             the engine
     hinge.py              RevoluteHinge
     snap.py               CantileverSnap, RampBarb, DiamondDetent
     tbar.py               TBarJoint
-    screw.py              ScrewSlideJoint (manifold3d, as the next four; those above use build123d)
+    screw.py              ScrewSlideJoint
     lattice.py            ScrewLattice: a twisted extrusion of any section against its outside
     roller.py             RollerBearing
     planetary.py          PlanetaryGears
     bayonet.py            BayonetSocket
-    lathe.py              lathe(): turned solids, for the manifold3d joints
-    solids.py             box() from coordinate bounds
+    lathe.py              lathe(): turned solids, for the round joints
+    solids.py             box(), rods, moves and overlaps, for the flat, boxy joints and chains
   gridhinge.py          GridHinge: RevoluteHinge recessed into a link's ornament grid
   pattern/              cultural ornament engine (pure NumPy, no CAD):
     strokes.py            G1-continuous Line/Arc/CubicBezier/biarc paths + 2D SDFs
@@ -127,7 +126,8 @@ src/ulzy3d/             the engine
                         a meander round its middle
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
-  clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over)
+  clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over);
+                        the chamfer every bracelet piece gets
   fidget.py             TwistFidget: any silhouette cut into spiral wedges by a ScrewSlideJoint,
                         with bevelled edges and reliefs trimmed at the seams
   plate.py              meshes, P2S plate layout, 3MF + STL writers (any models, mixed)
@@ -136,7 +136,7 @@ src/ulzy3d/             the engine
   slicecheck.py         runs the slicer, checks G-code beads against the 3MF's bodies
 checks/                 what figures must pass, run on those named:
   test_every_figure.py    interface, joint contracts, no supports (above a figure's
-                          `supported_below`), fits the plate, STL and STEP
+                          `supported_below`), fits the plate, STL
   test_every_chain.py     bracelets: sizing, hinges, clasp closure, layer-by-layer walls and gaps
   test_every_clasp.py     bracelets, per clasp type: snap / insertion / fold simulations
   test_sliced_figures.py  the sliced plate; only with `pytest --slicer`
@@ -163,7 +163,7 @@ in other worktrees either: the kernel kills workers (`node down: Not properly te
 Wait for the other run to end. `JOBS=4` uses fewer workers.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs `make test-all` on every pushed branch, then builds
-every figure; the 3MF, STL, STEP and PNG files are the run's `figures` artifact, kept for 14 days. It
+every figure; the 3MF, STL and PNG files are the run's `figures` artifact, kept for 14 days. It
 does not run the slicer.
 
 `make test-slicer [FIG=...]` slices each figure's P2S 3MF (stock 0.20 mm profile, PLA Basic) and checks
@@ -175,9 +175,10 @@ It uses OrcaSlicer if it finds one, else Bambu Studio (Linux, or the Windows ins
 
 Printability (`printcheck.check_piece(piece)`): every part of every figure is
 checked against `PrintLimits` (`limits.py`) for overhangs and for layers that start in mid-air.
-A piece with exact CAD geometry can have its own `overhangs(layer)`, as `Chain` does, so that
-bridges, hinge pins and holes are judged as such. Any other is judged by its mesh: nothing may
-slope more than 45 deg from vertical, so no flat bridges, however short.
+A piece of planes and horizontal cylinders can have its own `overhangs(layer)`, as `Chain` does,
+so that bridges, hinge pins and holes are judged as such: `printcheck.overhangs` finds those faces
+again in the mesh. Any other is judged more bluntly: nothing may slope more than 45 deg from
+vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
 `DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `PlanetaryGears` and
@@ -209,7 +210,7 @@ Copyright (c) 2026 Anton Sherkhonov.
 
 Everything in this repository is licensed under [CC BY-NC-SA 4.0](LICENSE). That covers the
 engine (`src/ulzy3d/`), the figures (`figures/`), the tests and tooling, and everything built from
-them: the 3MF, STL, STEP and PNG files in `build/`, and prints of them. You may share and remix
+them: the 3MF, STL and PNG files in `build/`, and prints of them. You may share and remix
 them with credit, under the same license, but not commercially. Don't sell the code, the models
 or prints of them.
 

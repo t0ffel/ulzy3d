@@ -5,7 +5,7 @@ Everything here works on plain meshes, so any model can share a plate:
   part   (vertices (n, 3) float, triangles (m, 3) int): one closed piece
   model  list of parts that print together (e.g. one bracelet, or the fidget)
 
-from_shape (build123d) and from_manifold (manifold3d) turn models into meshes.
+from_manifold turns a manifold3d Manifold into one.
 
 Each model becomes ONE 3MF object with its parts as separate shells, so its
 print-in-place parts (hinges, clasp, wedges) keep their relative positions and
@@ -27,39 +27,8 @@ BED_Z = 256.0
 MARGIN = 5.0  # mm, keep clear of the plate edge
 GAP = 10.0    # mm, between neighbouring models
 
-# Tessellation of build123d shapes, as build123d's Mesher does it: deflection
-# relative to edge size, angular deflection in radians
-LINEAR_DEFLECTION = 0.01
-ANGULAR_DEFLECTION = 0.1
-MERGE_DIGITS = 6  # vertices equal to 1e-6 mm are one vertex (build123d TOLERANCE)
-
 
 # ------------------------------------------------------------------ meshes
-
-def _merged(v, t):
-    """Weld coincident vertices, drop triangles that collapse."""
-    keys, inverse = np.unique(np.round(v, MERGE_DIGITS), axis=0, return_inverse=True)
-    t = inverse.reshape(-1)[t]
-    ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])
-    return keys.astype(float), t[ok].astype(np.int64)
-
-
-def from_shape(shape):
-    """One closed part from a build123d shape, meshed where the shape is placed."""
-    from build123d import Shape
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-    from OCP.TopLoc import TopLoc_Location
-
-    copy = Shape.cast(BRepBuilderAPI_Copy(shape.wrapped).Shape())  # fresh triangulation
-    verts, tris = copy.tessellate(LINEAR_DEFLECTION, ANGULAR_DEFLECTION)
-    skipped = sum(BRep_Tool.Triangulation_s(f.wrapped, TopLoc_Location()) is None
-                  for f in copy.faces())
-    if skipped:
-        raise ValueError(f"{skipped} face(s) produced no triangles; the mesh would be open")
-    v = np.array([(p.X, p.Y, p.Z) for p in verts], float).reshape(-1, 3)
-    return _merged(v, np.array(tris, np.int64).reshape(-1, 3))
-
 
 def from_manifold(m):
     """One closed part from a manifold3d Manifold."""

@@ -4,12 +4,15 @@ import zipfile
 
 import numpy as np
 import pytest
-from build123d import Box, Cylinder, Pos
 from manifold3d import Manifold
 
 from ulzy3d import plate
 
 NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+
+
+def block(x, y, z):
+    return plate.from_manifold(Manifold.cube((x, y, z)))
 
 
 def tetra(offset=(0, 0, 0)):
@@ -24,24 +27,6 @@ def read_model(path):
 
 
 # ------------------------------------------------------------------ meshes
-
-def test_from_shape_merges_face_vertices():
-    v, t = plate.from_shape(Box(10, 20, 30))
-    assert v.shape == (8, 3) and t.shape == (12, 3)
-    assert plate.volume((v, t)) == pytest.approx(6000)
-    plate.check_closed((v, t))
-
-
-def test_from_shape_curved_is_closed_and_accurate():
-    part = plate.from_shape(Cylinder(5, 10))
-    plate.check_closed(part)
-    assert plate.volume(part) == pytest.approx(np.pi * 25 * 10, rel=1e-3)
-
-
-def test_from_shape_places_where_the_shape_is():
-    v, _ = plate.from_shape(Pos(100, 0, 0) * Box(2, 2, 2))
-    assert np.allclose(v.min(0), (99, -1, -1)) and np.allclose(v.max(0), (101, 1, 1))
-
 
 def test_from_manifold():
     v, t = plate.from_manifold(Manifold.cube((1, 2, 3)))
@@ -86,7 +71,7 @@ def test_place_on_bed_centres_group_at_z0():
 
 
 def test_place_on_bed_turns_45_when_needed():
-    rod = [plate.from_shape(Box(300, 10, 2))]  # too long straight or turned 90 deg
+    rod = [block(300, 10, 2)]  # too long straight or turned 90 deg
     lo, hi = plate.bbox(plate.place_on_bed([rod])[0])
     assert lo[0] >= plate.MARGIN and hi[0] <= plate.BED_X - plate.MARGIN
     assert lo[1] >= plate.MARGIN and hi[1] <= plate.BED_Y - plate.MARGIN
@@ -94,12 +79,12 @@ def test_place_on_bed_turns_45_when_needed():
 
 def test_place_on_bed_rejects_oversize():
     with pytest.raises(ValueError, match="do not fit"):
-        plate.place_on_bed([[plate.from_shape(Box(400, 400, 1))]])
+        plate.place_on_bed([[block(400, 400, 1)]])
 
 
 def test_place_on_bed_rejects_too_tall():
     with pytest.raises(ValueError, match="tall"):
-        plate.place_on_bed([[plate.from_shape(Box(10, 10, 300))]])
+        plate.place_on_bed([[block(10, 10, 300)]])
 
 
 # ------------------------------------------------------------------ 3MF

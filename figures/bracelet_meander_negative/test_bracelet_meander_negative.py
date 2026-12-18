@@ -30,7 +30,7 @@ def test_is_lighter_than_the_positive():
     makes its links, and so its strokes, bigger, and the ring longer: a short clasp flattens
     it less)."""
     p1, p2 = POSITIVE.build(), PIECE.build()
-    assert sum(p.volume for p in p2) < sum(p.volume for p in p1)
-    v1, v2 = (sum(p.volume for p in ps[1:-1]) / (b.LINKS * b.L)
+    assert sum(p.volume() for p in p2) < sum(p.volume() for p in p1)
+    v1, v2 = (sum(p.volume() for p in ps[1:-1]) / (b.LINKS * b.L)
               for b, ps in ((POSITIVE, p1), (PIECE, p2)))
     assert v2 < 0.95 * v1

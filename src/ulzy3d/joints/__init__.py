@@ -14,23 +14,20 @@ Primitives:
   DiamondDetent   -- 45-deg self-supporting diamond tooth + groove camming detent
   CantileverSnap  -- in-plane flexing fork prongs with beam-strain & squeeze-sweep contract
   TBarJoint       -- rigid T-bar toggle + lip-roofed pocket with drop-in & capture contract
-  ScrewSlideJoint -- twisted spiral dovetail wedge ring (manifold3d) with helical slide sweep
-  ScrewLattice    -- a twisted extrusion of any section against its outside (manifold3d), with
+  ScrewSlideJoint -- twisted spiral dovetail wedge ring with helical slide sweep
+  ScrewLattice    -- a twisted extrusion of any section against its outside, with
                      clearance, helical slide sweep and strip widths
-  RollerBearing   -- flat cageless roller bearing (manifold3d) with spin, capture & lean sweep
-  PlanetaryGears  -- flat herringbone planetary gear set (manifold3d) with rolling & capture sweep
-  BayonetSocket   -- ring round a loose ball, closed by a bayonet cap (manifold3d), with
+  RollerBearing   -- flat cageless roller bearing with spin, capture & lean sweep
+  PlanetaryGears  -- flat herringbone planetary gear set with rolling & capture sweep
+  BayonetSocket   -- ring round a loose ball, closed by a bayonet cap, with
                      assembly, click & capture sweep
 
-One module per mechanism, each using one CAD kernel (build123d unless noted above).
-`beam` and `base` use none. The limits are the whole package's (ulzy3d.limits).
+One module per mechanism, all on manifold3d (the boxy, flat ones through `solids`).
+`beam` and `base` use no CAD. The limits are the whole package's (ulzy3d.limits).
 
 Assemblies expose bound joints via `obj.joints() -> list[BoundJoint]`; calling
 `verify_all(obj)` (or `bound.verify()`) runs every invariant and trajectory simulation.
 """
-from importlib import import_module
-from typing import TYPE_CHECKING
-
 from ..limits import DEFAULT_LIMITS, PrintLimits
 from .base import BoundJoint, Joint, verify_all
 from .bayonet import BayonetSocket
@@ -39,22 +36,10 @@ from .planetary import PlanetaryGears
 from .roller import RollerBearing
 from .lattice import ScrewLattice
 from .screw import ScrewSlideJoint
-
-if TYPE_CHECKING:
-    from .hinge import RevoluteHinge
-    from .snap import CantileverSnap, DiamondDetent, RampBarb, squeezes
-    from .solids import box
-    from .tbar import TBarJoint
-
-# These need build123d, which takes seconds to import: loaded on first use.
-_BUILD123D = {"RevoluteHinge": "hinge", "CantileverSnap": "snap", "DiamondDetent": "snap",
-              "RampBarb": "snap", "squeezes": "snap", "box": "solids", "TBarJoint": "tbar"}
-
-
-def __getattr__(name):
-    if name in _BUILD123D:
-        return getattr(import_module(f".{_BUILD123D[name]}", __name__), name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+from .hinge import RevoluteHinge
+from .snap import CantileverSnap, DiamondDetent, RampBarb, squeezes
+from .solids import box
+from .tbar import TBarJoint
 
 
 __all__ = [

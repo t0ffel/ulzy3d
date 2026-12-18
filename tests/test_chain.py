@@ -3,10 +3,10 @@ checks/test_every_chain.py."""
 import math
 
 import pytest
-from build123d import Plane, mirror
 
 from ulzy3d.chain import Chain
 from ulzy3d.clasps import BoxClasp, LatchClasp, ToggleClasp
+from ulzy3d.joints.solids import gap, is_solid, overlap
 from ulzy3d.ornaments import ORNAMENT1_SECTION, ORNAMENT2_HALF, ORNAMENT2_SECTION
 from printing import MIN_GAP
 
@@ -70,8 +70,8 @@ def test_equal_links_are_built_once_and_placed_on_their_hinges(mirror_odd):
     assert built == ([False, True] if mirror_odd else [False])
     for i in (2, 3):                          # copies sit where a link built in place would
         direct = Chain.link(c, c.hinge_axes()[i], mirror=mirror_odd and i % 2 == 1)
-        assert links[i].volume == pytest.approx(direct.volume)
-        assert (links[i] & direct).volume == pytest.approx(direct.volume)
+        assert links[i].volume() == pytest.approx(direct.volume())
+        assert overlap(links[i], direct) == pytest.approx(direct.volume())
 
 
 def test_mirror_odd_and_split_hinge_column():
@@ -79,10 +79,10 @@ def test_mirror_odd_and_split_hinge_column():
     leaves an open bottom channel (row 7 of ORNAMENT2_HALF)."""
     half = Chain(ORNAMENT2_HALF, name="half", links=6, mirror_odd=True, clasp=LatchClasp)
     plain, flipped = half.tile(), half.tile(mirror=True)
-    assert (plain - flipped).volume > 1, "mirror changed nothing"
-    back = mirror(flipped, Plane.YZ.offset(half.L / 2))
-    assert (plain - back).volume < 1e-6 and (back - plain).volume < 1e-6
+    assert (plain - flipped).volume() > 1, "mirror changed nothing"
+    back = flipped.mirror((1, 0, 0)).translate((half.L, 0, 0))   # about x = L / 2
+    assert (plain - back).volume() < 1e-6 and (back - plain).volume() < 1e-6
     ps = half.build()[:3]  # catch, even link, odd mirrored link (open row-7 joint)
-    assert all(p.is_valid and len(p.solids()) == 1 for p in ps)
+    assert all(is_solid(p) for p in ps)
     for p, q in zip(ps, ps[1:]):
-        assert (p & q).volume < 1e-6 and p.distance_to(q) >= MIN_GAP - 1e-6
+        assert overlap(p, q) < 1e-6 and gap(p, q) >= MIN_GAP - 1e-6

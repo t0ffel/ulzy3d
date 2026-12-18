@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from build123d import Box, Pos, Rot
 from manifold3d import Manifold
 
 from ulzy3d import plate
@@ -21,7 +20,7 @@ B1 = Chain(ORNAMENT1_SECTION)      # with its box clasp
 
 @pytest.fixture(scope="module")
 def b1_overhangs():
-    return {name: overhangs(p, LAYER) for name, p in zip(B1.part_names(), B1.build())}
+    return dict(zip(B1.part_names(), B1.overhangs(LAYER)))
 
 
 def spans(found, kind):
@@ -44,38 +43,54 @@ def test_check_sees_hinge_pin_and_hole(b1_overhangs):
 
 # ------------------------------------------- the check catches bad shapes
 
-def box(x0, x1, y0, y1, z0, z1):
-    return Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0)
+def block(x0, x1, y0, y1, z0, z1):
+    return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))
+
+
+def faces(m):
+    return overhangs(plate.from_manifold(m), LAYER)
+
+
+def wedge(deg):
+    """A block with its +x side cut away by a plane leaning deg from vertical."""
+    cut = Manifold.cube((12, 20, 30), True).rotate((0, deg, 0)).translate((10, 5, 0))
+    return block(0, 10, 0, 10, 0, 10) - cut
 
 
 def test_flags_long_cantilever():
-    shelf = box(0, 5, 0, 5, 0, 4) + box(5, 10, 0, 5, 3, 4)  # 5 mm shelf in the air
-    assert spans(overhangs(shelf, LAYER), "cantilever") == [pytest.approx(5.0)]
-    assert problems(overhangs(shelf, LAYER))
+    shelf = block(0, 5, 0, 5, 0, 4) + block(5, 10, 0, 5, 3, 4)  # 5 mm shelf in the air
+    assert spans(faces(shelf), "cantilever") == [pytest.approx(5.0)]
+    assert problems(faces(shelf))
 
 
 def test_flags_long_bridge():
-    arch = box(0, 30, 0, 5, 0, 4) - box(2, 28, -1, 6, -1, 3)  # 26 mm roof between two posts
-    assert spans(overhangs(arch, LAYER), "bridge") == [pytest.approx(26.0)]
-    assert problems(overhangs(arch, LAYER))
+    arch = block(0, 30, 0, 5, 0, 4) - block(2, 28, -1, 6, -1, 3)  # 26 mm roof between two posts
+    assert spans(faces(arch), "bridge") == [pytest.approx(26.0)]
+    assert problems(faces(arch))
 
 
 def test_flags_shallow_slope():
-    wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 60, 0) * Box(12, 20, 30)
-    found = overhangs(wedge, LAYER)
+    found = faces(wedge(60))
     assert spans(found, "slope") == [pytest.approx(60.0)], [str(o) for o in found]
     assert problems(found)
 
 
 def test_accepts_45_degree_slope():
-    wedge = box(0, 10, 0, 10, 0, 10) - Pos(10, 5, 0) * Rot(0, 45, 0) * Box(12, 20, 30)
-    assert not problems(overhangs(wedge, LAYER))
+    assert not problems(faces(wedge(45)))
+
+
+def test_tells_pins_and_holes_from_slopes():
+    """A pin across a gap, a hole through a wall: round, all the way down to flat."""
+    post = block(0, 4, 0, 4, 0, 6)
+    pin = (Manifold.cylinder(10, 0.8, 0.8, 64).rotate((-90, 0, 0)).translate((2, 0, 3))
+           + block(0, 4, 10, 14, 0, 6))
+    assert spans(faces(post + pin), "pin") == [pytest.approx(6.0, abs=0.01)]
+    holed = post - Manifold.cylinder(6, 1.2, 1.2, 64).rotate((-90, 0, 0)).translate((2, -1, 3))
+    found = faces(holed)
+    assert spans(found, "hole") == [pytest.approx(1.2, abs=0.01)] and not problems(found)
 
 
 # ------------------------------------------- ... and bad meshes
-
-def block(x0, x1, y0, y1, z0, z1):
-    return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))
 
 
 def cone(deg, z=0.0):

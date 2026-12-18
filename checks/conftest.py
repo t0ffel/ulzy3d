@@ -9,7 +9,7 @@ from ulzy3d import figures
 
 
 def _is_chain(piece):
-    return hasattr(piece, "clasp")      # asked this way, a mesh figure needs no build123d
+    return hasattr(piece, "clasp")
 
 
 def _clasped(kind):

@@ -26,7 +26,7 @@ list:
 figure:
 	$(call named,$(MODELS))$(RUN) plate $(FIG)
 
-## FIG=...: STL, and STEP where there is one, in build/FIG/
+## FIG=...: STL, in build/FIG/
 export:
 	$(call named,$(MODELS))$(RUN) export $(FIG)
 

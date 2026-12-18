@@ -4,6 +4,7 @@ import pytest
 from ulzy3d.chain import Chain
 from ulzy3d.clasps import BoxClasp, Frame, LatchClasp, ToggleClasp
 from ulzy3d.joints import RevoluteHinge
+from ulzy3d.joints.solids import bounds, is_solid
 from ulzy3d.ornaments import ORNAMENT1_SECTION
 
 
@@ -14,8 +15,8 @@ def test_clasp_needs_only_a_frame(kind):
                   hinge=RevoluteHinge(), CHAMFER=0.3, BED_CHAMFER=0.2)
     k = kind(frame)
     start, end = k.start(0.0), k.end(0.0)
-    assert start.is_valid and end.is_valid
-    assert -start.bounding_box().min.X == pytest.approx(kind.length(), abs=1e-3)
+    assert is_solid(start) and is_solid(end)
+    assert -bounds(start)[0] == pytest.approx(kind.length(), abs=1e-3)
 
 
 def test_box_derived_constants_follow_subclass_overrides():

@@ -1,14 +1,12 @@
-"""RevoluteHinge: print-in-place barrel hinge (build123d)."""
+"""RevoluteHinge: print-in-place barrel hinge."""
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from build123d import Cylinder, Pos, Rot
-
 from .base import Joint
 from ..limits import DEFAULT_LIMITS, PrintLimits
-from .solids import box
+from .solids import box, gap, moved, overlap, rod_y, turned_y
 
 
 @dataclass(frozen=True)
@@ -57,12 +55,12 @@ class RevoluteHinge(Joint):
 
     def rod(self, x: float, y0: float, y1: float, r: float):
         """Cylinder along Y on axis (x, *, zc)."""
-        return Pos(x, (y0 + y1) / 2, self.zc) * Rot(90, 0, 0) * Cylinder(r, y1 - y0)
+        return rod_y(x, self.zc, y0, y1, r)
 
     def knuckle(self, xc: float, x_edge: float, y0: float, y1: float):
         """Knuckle cylinder on axis `xc` bridged to `x_edge`, trimmed flush to z = 0..T."""
         k = self.rod(xc, y0, y1, self.knuckle_r) + box(*sorted((xc, x_edge)), y0, y1, 0, self.thickness)
-        return k & box(xc - 2 * self.knuckle_r, xc + 2 * self.knuckle_r, y0, y1, 0, self.thickness)
+        return k ^ box(xc - 2 * self.knuckle_r, xc + 2 * self.knuckle_r, y0, y1, 0, self.thickness)
 
     def outer_knuckles(self, x_edge: float, width: float):
         """Two outer knuckles on the right edge `x_edge` of a piece of width `width`, plus pin."""
@@ -76,9 +74,9 @@ class RevoluteHinge(Joint):
         k = self.knuckle(xc, x_edge + 0.1, seg + gap, width - seg - gap)
         return k - self.rod(xc, -1, width + 1, self.pin_hole_r)
 
-    def turn_transform(self, axis_x: float, angle_deg: float):
-        """Rigid rotation by `angle_deg` about hinge axis (axis_x, *, zc)."""
-        return Pos(axis_x, 0, self.zc) * Rot(0, angle_deg, 0) * Pos(-axis_x, 0, -self.zc)
+    def turned(self, part, axis_x: float, angle_deg: float):
+        """`part` turned rigidly by `angle_deg` about hinge axis (axis_x, *, zc)."""
+        return turned_y(part, axis_x, self.zc, angle_deg)
 
     # ------------------------------------------------------ verification
 
@@ -111,10 +109,10 @@ class RevoluteHinge(Joint):
                         angles: Sequence[float] | None = None,
                         limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
         errs = []
-        rest_overlap = (part_a & part_b).volume
+        rest_overlap = overlap(part_a, part_b)
         if rest_overlap >= 1e-6:
             errs.append(f"rest overlap {rest_overlap:.4f} mm^3 between mating hinge parts")
-        dist = part_a.distance_to(part_b)
+        dist = gap(part_a, part_b, limits.min_gap + 1.0)
         if dist < limits.min_gap - 1e-6:
             errs.append(f"print-in-place clearance {dist:.3f} mm < min_gap {limits.min_gap:.2f} mm")
 
@@ -124,14 +122,13 @@ class RevoluteHinge(Joint):
         for axis_label, shift in (("x", (rad_shift, 0, 0)),
                                   ("y", (0, ax_shift, 0)),
                                   ("z", (0, 0, rad_shift))):
-            if (part_a & (Pos(*shift) * part_b)).volume <= 0.01:
+            if overlap(part_a, moved(part_b, *shift)) <= 0.01:
                 errs.append(f"hinge not captured along +{axis_label} (shift {shift} did not collide)")
 
         if angles is None:
             angles = (-max_angle, -0.5 * max_angle, 0.5 * max_angle, max_angle)
         for deg in angles:
-            moved = self.turn_transform(axis_x, deg) * part_b
-            vol = (part_a & moved).volume
+            vol = overlap(part_a, self.turned(part_b, axis_x, deg))
             if vol >= 1e-6:
                 errs.append(f"hinge jams at {deg:+.1f} deg (overlap {vol:.4f} mm^3)")
         return errs
