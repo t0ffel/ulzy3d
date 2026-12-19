@@ -187,12 +187,13 @@ solution does not touch it; slow tests keep both the 75–120 scan and the 56 ho
 {"base": {"twist": 76.0, "twist_max": 76.0, "binding": ["ground widths"],
           "solved_for": {"values": {"R": 22.5, "inset": 0.88, "sweep": 0.1, "...": 0},
                          "search": {"goal": "maximize twist", "from": 0, "to": 120, "step": 1.0},
-                         "rules": {"hoop": "section > 2.5", "ground widths": "section"}}}}
+                         "rules": {"hoop": "section > 2.5", "ground widths": "section"},
+                         "drawn": {"chart": "Orthographic(steep=1.0)", "...": ""}}}}
 ```
 
 Binding holds constraint names only, no coordinates. `model.py` builds from the lock, and
-`lock()` refuses one whose `solved_for` is not the design's: another value, search, rule or
-threshold, each named with what it was and is. It first held only the answer, so a ball whose
+`lock()` refuses one whose `solved_for` is not the design's: another value, search, rule,
+threshold or thing drawn (the chart, the meander), each named with what it was and is. It first held only the answer, so a ball whose
 `sweep` or `inset` had changed was built at the old twist, feasible or not.
 
 What it cannot see is code: a rule's function, the sign's drawing or the engine changed under the
@@ -272,23 +273,17 @@ and are what CI checks.
 def _build(d, env) -> BallFigure:
     R, inset, rings = env["R"], env["inset"], (RING_IN, env["ring_out"])
     sphere = Sphere(R, env["foot_r"], SEGMENTS)
-    top = project(naslakh(joined=True, ring_out=env["ring_out"]), Orthographic(STEEP), sphere,
-                  inset * R)
+    top = project(naslakh(joined=True, ring_out=env["ring_out"]), CHART, sphere, inset * R)
     screw = Screw.through(sphere, env["twist"], DIVISIONS)
     seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
-    # ring ends and flat depth use c * inset * R (byte identity), which is the orthographic seam_r
-    if not isinstance(top.chart, Orthographic):
-        raise NotImplementedError("ring ends and flat depth use c*inset*R; switch them to "
-                                  "top.seam_r(c) for another chart")
-
     def make():
         ends = ring_ends(sphere, seam, [
-            (c * inset * R, env["hoop_end"] if c == max(rings) else env["ring_end"])
+            (top.seam_r(c), env["hoop_end"] if c == max(rings) else env["ring_end"])
             for c in rings])
         band = band_cut(sphere, BAND, int(env["band_n"]), env["band_depth"], env["band_wall"])
         bev = bevels(sphere, seam, env["bevel"])
-        h = flat_depth(sphere, seam, rings[0] * inset * R, env["ring_end"])
+        h = flat_depth(sphere, seam, top.seam_r(rings[0]), env["ring_end"])
         # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
         notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
         flat = flat_band(sphere, seam, top.seam_r(rings[0]), top.seam_r(rings[1]), h, notch,
@@ -304,13 +299,13 @@ def _build(d, env) -> BallFigure:
 The ball has no seam groove, grip or dimple, so it makes no cut for them. ScrewBall still
 subtracts them empty, so this composition's meshes differ from ScrewBall's in the last bit; the
 shape is the same (volume and area, `test_shapes_are_todays`), and the byte hashes were
-re-recorded once for it. The ring ends and the flat's
-depth take their radii as `c * inset * R`; the flat band, `top.seam_r(c)`.
+re-recorded once for it. Every radius of a round
+seam is `top.seam_r(c)`. Two were `c * inset * R`, to keep the recorded bytes, and any other chart
+was refused; the bytes turned out the same without.
 
 Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,
-`fig.features["band"]`, `fig.top.seam_r(...)`. A figure on another
-chart than `Orthographic` also needs `ring_ends` and `flat_depth` switched to `top.seam_r(c)`;
-`design.py` refuses one until then.
+`fig.features["band"]`, `fig.top.seam_r(...)`. `CHART` may be any chart; the rules judge the
+ball it gives.
 
 ## Variants
 
@@ -321,7 +316,8 @@ chart than `Orthographic` also needs `ring_ends` and `flat_depth` switched to `t
   widths". Going up in R the ink's widths hold first (from 22.35), then the ground's. At twist 75: 22.35, the ground too. An earlier version said the hoop binds, then held to 3.4: on a
   0.5 grid all three fail at 22.0 and none at 22.5, which does not tell them apart. So the 22.5
   chosen is 0.05 above the least, not the least itself.
-- **B, stereographic: dropped** (2026-12-19), never built. The sign drawn through a stereographic chart, edge kept at 56.7°.
+- **B, stereographic: dropped** (2026-12-19), no figure of it; a test builds it: widths,
+  hoop ledge, ring behind the notch and moves fail. The sign drawn through a stereographic chart, edge kept at 56.7°.
   Predicted infeasible at any twist: the ring narrows ×0.60 in plan (1.98 → 1.19 mm measured < 1.6).
   **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6; only twists 0 and 75
   probed): infeasible at both. Ink and ground both fail ("narrower than 1.60 mm somewhere"; 5

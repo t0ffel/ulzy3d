@@ -4,6 +4,13 @@
    "ground widths"
   ],
   "solved_for": {
+   "drawn": {
+    "band": "('#......#....', '#.####.#.##.', '#.#..#.#..#.', '#.##.#.####.', '#....#......')",
+    "chart": "Orthographic(steep=1.0)",
+    "divisions": "120",
+    "ring_in": "0.85",
+    "segments": "192"
+   },
    "rules": {
     "behind meander": "mesh > 1.36",
     "finger catch": "mesh >= 0.98",

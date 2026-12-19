@@ -50,6 +50,8 @@ class Design:
     constraints: list[Constraint] = field(default_factory=list)
     lock_file: Path | None = None
     variant: str = "base"
+    drawn: dict[str, Any] = field(default_factory=dict)     # what is no number but shapes it
+                                                            # too, for the lock to record (repr)
 
     def __post_init__(self) -> None:
         for key, v in self.vars.items():
@@ -205,7 +207,7 @@ class Design:
         search = {} if v is None else {"goal": f"{self.objective[0]} {v.name}", "from": v.lo,
                                        "to": v.hi, "step": v.step}
         return {"values": {k: env[k] for k in self.vars if v is None or k != v.name},
-                "search": search,
+                "search": search, "drawn": {k: repr(x) for k, x in self.drawn.items()},
                 "rules": {c.name: f"{c.tier} {c.says}".strip() for c in self.constraints}}
 
     def lock(self) -> Solution:

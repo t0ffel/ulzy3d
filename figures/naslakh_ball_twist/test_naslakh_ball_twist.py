@@ -10,8 +10,10 @@ import numpy as np
 import pytest
 from manifold3d import CrossSection, JoinType
 
+from figures.naslakh_ball_twist import design as source
 from figures.naslakh_ball_twist import model as f
 from figures.naslakh_ball_twist.design import BAND, DESIGN, design
+from ulzy3d.ball import Stereographic
 from ulzy3d.design import choice, scan
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.naslakh import RING_IN, naslakh
@@ -249,6 +251,21 @@ def test_a_changed_number_is_not_built_from_the_old_lock(name, value):
     d = replace(d, constraints=[c for c in d.constraints if not c.exprs])
     with pytest.raises(ValueError, match=f"stale lock.*{name} "):
         d.lock()
+
+
+def test_another_chart_is_built_and_judged_by_the_rules_not_by_the_old_lock(monkeypatch):
+    """Stereographic: the ring comes out 1.15 mm wide, under the wall. Its rules say so."""
+    env = DESIGN.lock().env
+    monkeypatch.setattr(source, "CHART", Stereographic())
+    d = design()
+    with pytest.raises(ValueError, match="stale lock.*chart Orthographic.*-> Stereographic"):
+        d.lock()
+    b = d.build(d, env)
+    assert b.top.seam_r(0.95) - b.top.seam_r(RING_IN) == pytest.approx(1.152, abs=1e-3)
+    assert all(len(m.decompose()) == 1 for m in b.assembled().values())
+    errs = d.feasible(env, "mesh")
+    assert {e.split(":")[0] for e in errs} == {"ink widths", "ground widths", "hoop ledge",
+                                               "ring behind notch", "moves"}
 
 
 def test_twist_solved_to_76_the_ground_stops_77():

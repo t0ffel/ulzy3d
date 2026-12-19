@@ -27,7 +27,7 @@ TOL = 0.02                      # mm, tessellation allowed on what is measured o
 RING_OUT = 0.95                 # of the sign's disc; a choice, see `ring_out` below
 BAND = tuple(ORNAMENT1[1:-1])   # soyombo_ball's square meander, on the white hoop
 # How finely it is made, and how the view from above is undone near the rim:
-STEEP, DIVISIONS, SEGMENTS = 1.0, 120, 192
+CHART, DIVISIONS, SEGMENTS = Orthographic(steep=1.0), 120, 192
 
 
 def summary(R: float, twist: float) -> str:
@@ -37,30 +37,22 @@ def summary(R: float, twist: float) -> str:
 
 
 def _build(d, env) -> BallFigure:
-    """The ball composed from its steps. The ring ends and the flat's depth take their radii as
-    c * inset * R, multiplied out in that order, as the meshes were recorded with; the flat band
-    was recorded with `top.seam_r(c)`, which is c * (inset * R) and so may differ from those in
-    the last bit. The parts are made when first asked for: the sections' checks need only
+    """The ball composed from its steps. Every radius of a round seam is `top.seam_r(c)`, where
+    the chart puts it. The parts are made when first asked for: the sections' checks need only
     the steps."""
     R, inset, rings = env["R"], env["inset"], (RING_IN, env["ring_out"])
     sphere = Sphere(R, env["foot_r"], SEGMENTS)
-    top = project(naslakh(joined=True, ring_out=env["ring_out"]), Orthographic(STEEP), sphere,
-                  inset * R)
+    top = project(naslakh(joined=True, ring_out=env["ring_out"]), CHART, sphere, inset * R)
     screw = Screw.through(sphere, env["twist"], DIVISIONS)
     seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
-    # ring ends and flat depth use c * inset * R (byte identity), which is the orthographic seam_r
-    if not isinstance(top.chart, Orthographic):
-        raise NotImplementedError("ring ends and flat depth use c*inset*R; switch them to "
-                                  "top.seam_r(c) for another chart")
-
     def make():
         ends = ring_ends(sphere, seam, [
-            (c * inset * R, env["hoop_end"] if c == max(rings) else env["ring_end"])
+            (top.seam_r(c), env["hoop_end"] if c == max(rings) else env["ring_end"])
             for c in rings])
         band = band_cut(sphere, BAND, int(env["band_n"]), env["band_depth"], env["band_wall"])
         bev = bevels(sphere, seam, env["bevel"])
-        h = flat_depth(sphere, seam, rings[0] * inset * R, env["ring_end"])
+        h = flat_depth(sphere, seam, top.seam_r(rings[0]), env["ring_end"])
         # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
         notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
         flat = flat_band(sphere, seam, top.seam_r(rings[0]), top.seam_r(rings[1]), h, notch,
@@ -92,8 +84,7 @@ def _moves(env, b) -> list[str]:
 
 
 def _flat_above_bed(env, b) -> float:
-    return b.sphere.low - flat_depth(b.sphere, b.seam, RING_IN * env["inset"] * env["R"],
-                                     env["ring_end"])
+    return b.sphere.low - flat_depth(b.sphere, b.seam, b.top.seam_r(RING_IN), env["ring_end"])
 
 
 def _pulled_ring(env, b) -> tuple[float, float]:
@@ -206,7 +197,9 @@ def design(search: str = "twist") -> Design:
         ("design", wanted), ("physical", physical), ("evidence", evidence),
         ("function", works)) for c in rules]
     return Design(NAME, v, objective, _build, cons, lock_file=lock,
-                  variant="base" if search == "twist" else "R")
+                  variant="base" if search == "twist" else "R",
+                  drawn={"chart": CHART, "band": BAND, "ring_in": RING_IN,
+                         "divisions": DIVISIONS, "segments": SEGMENTS})
 
 
 DESIGN = design()
