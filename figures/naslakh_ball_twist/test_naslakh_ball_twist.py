@@ -264,11 +264,14 @@ def test_a_lone_hole_at_56_degrees():
 
 
 @pytest.mark.slow
-def test_the_question_turned_round_lands_on_todays_ball():
-    """A': twist fixed at the solved 76, the smallest ball; at 22.0 the hoop binds (3.37 mm)
-    and both parts' widths fail."""
-    s = design(search="R").solve()
-    assert s.env["R"] == 22.5 and "hoop" in s.binding
+def test_the_question_turned_round_is_stopped_by_the_ground():
+    """A': twist fixed at the solved 76, the smallest ball. The ground's widths stop it just
+    under the 22.5 chosen; the hoop would hold on a smaller one."""
+    d = design(search="R")
+    s = d.solve()
+    assert s.env["R"] == pytest.approx(22.45) and s.binding == ["ground widths"]
+    (_, errs), = scan(d, [22.25])
+    assert errs and not any(m.startswith("hoop") for m in errs)
 
 
 def test_every_number_says_where_it_comes_from():

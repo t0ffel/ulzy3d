@@ -4,8 +4,9 @@ A free variable is solved for its objective: "most" is the highest value on its 
 meets every constraint, "least" the lowest. So maximize walks down from the top of its range
 (hi, hi - step, ...) to the first value that passes, minimize up from the bottom; feasibility
 need not be monotone, and a hole further along (below the most, above the least) does not
-matter. That value is also reported as `<name>_max` / `<name>_min`, and what fails one step
-past it is what binds. A pinned variable builds at its value, which must hold; its headroom is
+matter. That value is also reported as `<name>_max` / `<name>_min`. What binds is what fails
+just past the edge, which is closed in on between that value and the failing one a step on: a
+whole step on, rules that gave way later fail too. A pinned variable builds at its value, which must hold; its headroom is
 bisected outward from the pin only (up for maximize, down for minimize), so a hole on the other
 side is not looked at."""
 from __future__ import annotations
@@ -18,6 +19,9 @@ from pathlib import Path
 from typing import Any
 
 from ulzy3d.design.core import SOURCES, TIERS, Constraint, Env, Tier, Var
+
+
+REFINE = 6      # halvings of the last step, to see which rule gives way first
 
 
 class Infeasible(Exception):
@@ -121,6 +125,18 @@ class Design:
         def fails(x: float) -> list[tuple[str, str]]:
             return self._errors(self._env(**{v.name: x}), upto)
 
+        def binds(good: float, bad: float, errs: list[tuple[str, str]]) -> list[str]:
+            """What fails just past the edge between `good`, which passes, and `bad`, which
+            fails with `errs`, to 1/2**REFINE of the way."""
+            for _ in range(REFINE):
+                mid = (good + bad) / 2
+                seen = fails(mid)
+                if seen:
+                    bad, errs = mid, seen
+                else:
+                    good = mid
+            return list(dict.fromkeys(name for name, _ in errs))
+
         if v.value is None:
             # free: the most (maximize) is the highest grid value that passes, so walk down from
             # hi to the first that does; the least (minimize) mirrors it, up from lo. No
@@ -136,7 +152,7 @@ class Design:
                 seen = fails(at(k))
                 if not seen:
                     edge = at(k)
-                    binding = list(dict.fromkeys(name for name, _ in above))
+                    binding = binds(edge, at(k - 1), above) if above else []
                     return self._solution(self._env(**{v.name: edge}),
                                           {f"{v.name}_{suffix}": edge}, binding, upto)
                 above = seen
@@ -166,7 +182,8 @@ class Design:
         edge = out(good)
         binding: list[str] = []
         if good < n:
-            binding = list(dict.fromkeys(name for name, _ in fails(out(good + 1))))
+            past = out(good + 1)
+            binding = binds(edge, past, fails(past))
         return self._solution(self._env(), {f"{v.name}_{suffix}": edge}, binding, upto)
 
     def _solution(self, env: dict[str, float], headroom: dict[str, float],

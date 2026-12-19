@@ -113,8 +113,8 @@ def design(search: str = "twist") -> Design:
         base = design("twist").lock().env["twist"]
         twist = derived(base, "deg", "the base design's solved twist (solved.lock): as much as "
                                    "the widths allow")
-        R = free(18.0, 30.0, step=0.5, unit="mm",
-                 why="searched: the smallest ball that holds the hoop")
+        R = free(18.0, 30.0, step=0.05, unit="mm",
+                 why="searched: the smallest ball that keeps the widths at that twist")
         objective, lock = minimize(R), None
     layer = limit(LIMITS, "layer", "mm")
     sweep = derived(layer / 2, "mm",

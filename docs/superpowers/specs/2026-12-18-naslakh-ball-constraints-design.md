@@ -129,10 +129,12 @@ an override is thus also checked, so that changing one without reason fails by n
 A **free** variable is solved for its objective, with no margin: "most" (maximise) is the
 highest value on its step grid meeting every constraint, "least" (minimise) the lowest. The
 search walks down from `hi` (up from `lo`) to the first value that passes; that value is the
-solution and `<name>_max` (`_min`), and what fails one step past it binds. A hole further along
-(below the most) does not matter, and walking needs no monotone feasibility, which bisection
-from the low end did: the twist's hole at 56 could mislead it. Walking down from 120 to 76 costs
-45 section checks (`make solve` about 9 s, against about 2 s bisecting).
+solution and `<name>_max` (`_min`), and what fails just past the edge binds (the last step is
+halved 6 times to find it: a whole step on, rules that gave way later fail too). A hole further
+along (below the most) does not matter, and walking needs no monotone feasibility, which
+bisection from the low end did: the twist's hole at 56 could mislead it. Walking down from 120
+to 76 costs 45 section checks, and 6 more for what binds (`make solve` about 9 s, against about
+2 s bisecting).
 
 A **pinned** variable builds at its value but is searched over its range: the solve fails if the
 pinned value is infeasible, and reports the furthest feasible value as headroom, bisected
@@ -285,10 +287,11 @@ for the user's choice.
 - **A, baseline**: twist solved, maximised: 76; binding "ground widths" (77 fails).
   (First: twist pinned 75, headroom 76.)
 - **A′, the question turned round** (test only): twist fixed at the solved 76 (read from
-  `solved.lock`), `R` free 18–30 step 0.5, minimise. Expected 22.5: the hoop binds there
-  (`R · 0.164 − 0.232 > 3.4` needs R > 22.15). **Measured** at 76: 22.5; at 22.0 the hoop
-  (3.37 mm) and both parts' widths fail, so all three bind. (At 75 it was 22.5 too, the hoop
-  binding.)
+  `solved.lock`), `R` free 18–30 step 0.05, minimise. **Measured**: 22.45, binding "ground
+  widths". Going up in R the hoop holds first (from 22.20), then the ink's widths (22.35), then
+  the ground's. At twist 75: 22.35, the ground too. An earlier version said the hoop binds: on a
+  0.5 grid all three fail at 22.0 and none at 22.5, which does not tell them apart. So the 22.5
+  chosen is 0.05 above the least, not the least itself.
 - **B, stereographic**: the sign drawn through a stereographic chart, edge kept at 56.7°.
   Predicted infeasible at any twist: the ring narrows ×0.60 in plan (1.98 → 1.19 mm measured < 1.6).
   **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6; only twists 0 and 75

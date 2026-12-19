@@ -202,3 +202,13 @@ def test_explain_groups_values_by_source():
              if line.startswith(" ") and not line.startswith("  ")]
     assert heads == ["solved", "choice", "override", "limit", "derived", "constraints"]
     assert "wall = 1.6 mm  [override of 1.2 mm]" in out
+
+
+@pytest.mark.parametrize("x, sense", [
+    (free(0, 10, step=1.0), maximize), (pinned(2.0, 0, 10, step=1.0), maximize),
+    (free(-10, 0, step=1.0), minimize)])
+def test_binding_is_what_gives_way_first_not_all_that_fails_a_step_on(x, sense):
+    sign = 1 if sense is maximize else -1
+    cons = [(sign * x <= 4.6).named("late"), (sign * x <= 4.3).named("early")]
+    s = Design("b", {"x": x}, sense(x), lambda d, e: None, cons).solve()
+    assert list(s.headroom.values()) == [sign * 4.0] and s.binding == ["early"]
