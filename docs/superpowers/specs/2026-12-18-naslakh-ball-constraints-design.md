@@ -277,10 +277,9 @@ re-recorded once for it. The ring ends and the flat's
 depth take their radii as `c * inset * R`; the flat band, `top.seam_r(c)`.
 
 Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,
-`fig.features["band"]`, `fig.top.seam_r(...)`. Variant B uses `Stereographic(...)` in place
-of `Orthographic(...)`, and also needs `ring_ends` and `flat_depth` switched to `top.seam_r(c)`,
-which gives up byte identity with today's ball (fine for a new variant); building it still waits
-for the user's choice.
+`fig.features["band"]`, `fig.top.seam_r(...)`. A figure on another
+chart than `Orthographic` also needs `ring_ends` and `flat_depth` switched to `top.seam_r(c)`;
+`design.py` refuses one until then.
 
 ## Variants
 
@@ -292,7 +291,7 @@ for the user's choice.
   the ground's. At twist 75: 22.35, the ground too. An earlier version said the hoop binds: on a
   0.5 grid all three fail at 22.0 and none at 22.5, which does not tell them apart. So the 22.5
   chosen is 0.05 above the least, not the least itself.
-- **B, stereographic**: the sign drawn through a stereographic chart, edge kept at 56.7°.
+- **B, stereographic: dropped** (2026-12-19), never built. The sign drawn through a stereographic chart, edge kept at 56.7°.
   Predicted infeasible at any twist: the ring narrows ×0.60 in plan (1.98 → 1.19 mm measured < 1.6).
   **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6; only twists 0 and 75
   probed): infeasible at both. Ink and ground both fail ("narrower than 1.60 mm somewhere"; 5
@@ -300,10 +299,9 @@ for the user's choice.
   the ink's ring (offset by the gap), so the ring is the likely cause for both. The ring maps to
   17.62–18.81 mm, 1.19 mm wide (1.98 unwarped). A separate opening test on the ring band (not
   `narrow`) has it survive only up to 1.15 mm; the warped ink's widest feature is 2.95 mm.
-  Options for the user: a thinner wall for B, but it is capped at the 1.2 mm print limit, and
-  even there the ring fails by about 0.05 mm (the ring band survives opening only to 1.15 mm, against 1.2 mm), so this option needs a wider ring too; a
-  wider ring; the chart matched at the ring rather than the edge; or drop B. Building B
-  (charts, `--variant`) waits for the choice.
+  A thinner wall does not save it: at the 1.2 mm print limit the ring still fails by 0.05 mm.
+  A wider ring would change the sign, and matching the chart at the ring was not tried. The
+  `Stereographic` chart stays in the engine, tested, with no figure on it.
 
 ## Report (shape)
 
