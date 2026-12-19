@@ -236,7 +236,9 @@ def test_side_walls_swept_for_the_layer_steps():
 # -- the figure as a design ---------------------------------------------------------------
 
 def test_lock_is_fresh():
-    got, pinned = DESIGN.solve().as_lock(), json.loads(DESIGN.lock_file.read_text())["base"]
+    """By the sections' rules; test_mesh_tier_holds asks the rest of the same answer, and the
+    best by the sections that holds in full is the best in full."""
+    got, pinned = DESIGN.solve("section").as_lock(), json.loads(DESIGN.lock_file.read_text())["base"]
     assert got == pinned, "re-solved differs from solved.lock: run `make solve FIG=naslakh_ball_twist`"
 
 
@@ -250,7 +252,7 @@ def test_a_changed_number_is_not_built_from_the_old_lock(name, value):
 
 
 def test_twist_solved_to_76_the_ground_stops_77():
-    s = DESIGN.solve()
+    s = DESIGN.solve("section")
     assert s.env["twist"] == 76.0 and s.headroom == {"twist_max": 76.0}
     assert s.binding == ["ground widths"]
     (_, errs), = scan(DESIGN, [77])
@@ -278,7 +280,7 @@ def test_the_question_turned_round_is_stopped_by_the_ground():
     """A': twist fixed at the solved 76, the smallest ball. The ground's widths stop it just
     under the 22.5 chosen; the hoop is nowhere near the one that peeled."""
     d = design(search="R")
-    s = d.solve()
+    s = d.solve("section")
     assert s.env["R"] == pytest.approx(22.45) and s.binding == ["ground widths"]
     (_, errs), = scan(d, [22.25])
     assert errs and not any(m.startswith("hoop") for m in errs)

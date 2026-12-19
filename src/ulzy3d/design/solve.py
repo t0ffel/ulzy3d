@@ -6,9 +6,14 @@ meets every constraint, "least" the lowest. So maximize walks down from the top 
 need not be monotone, and a hole further along (below the most, above the least) does not
 matter. That value is also reported as `<name>_max` / `<name>_min`. What binds is what fails
 just past the edge, which is closed in on between that value and the failing one a step on: a
-whole step on, rules that gave way later fail too. A pinned variable builds at its value, which must hold; its headroom is
-bisected outward from the pin only (up for maximize, down for minimize), so a hole on the other
-side is not looked at."""
+whole step on, rules that gave way later fail too.
+
+A pinned variable builds at its value, which must hold; its headroom is how far it can go from
+there (up for maximize, down for minimize) with every step on the way holding, so it ends at the
+first hole. A hole narrower than a step is missed, pinned or free.
+
+The answer meets the rules of every tier, the built piece's too: those, slow, are asked only
+where the sections' rules hold."""
 from __future__ import annotations
 
 import json
@@ -52,6 +57,12 @@ class Design:
         searched = [k for k, v in self.vars.items() if v.searched]
         if len(searched) > 1:
             raise ValueError(f"{self.name}: more than one searched variable: {searched}")
+        sense, goal = self.objective
+        if not any(goal is v for v in self.vars.values()):
+            raise ValueError(f"{self.name}: the objective's variable is not in vars")
+        if searched and not goal.searched:
+            raise ValueError(f"{self.name}: to {sense} {goal.name}, which is not searched, says "
+                             f"nothing of {searched[0]}, which is")
         known: set[int] = set()
         for key, v in self.vars.items():
             for u in v.expr.vars() if v.expr is not None else ():
@@ -108,22 +119,29 @@ class Design:
 
     # -- solving ----------------------------------------------------------------------
 
-    def solve(self, upto: Tier = "section") -> Solution:
+    def solve(self, upto: Tier = "mesh") -> Solution:
+        """The objective's best. `upto="section"` is quicker and leaves the built piece's rules
+        unasked: for a look, not for a lock."""
         v = self._searched()
         if v is None:
-            env = self._env()
-            errs = self.feasible(env, upto)
+            errs = self.feasible(self._env(), upto)
             if errs:
                 raise Infeasible(f"{self.name}: " + "; ".join(errs))
-            return self._solution(env, {}, [], upto)
+            return self._solution(self._env(), {}, [], upto)
 
         sense = self.objective[0]
         step = v.step or (v.hi - v.lo) / 1000
         sign = 1 if sense == "maximize" else -1
-        suffix = "max" if sign == 1 else "min"
+        edge_name = f"{v.name}_{'max' if sign == 1 else 'min'}"
+        steps = max(0, math.ceil((v.hi - v.lo) / step - 1e-9))
+
+        def along(start: float, way: int, k: int) -> float:
+            return min(max(start + way * k * step, v.lo), v.hi)
 
         def fails(x: float) -> list[tuple[str, str]]:
-            return self._errors(self._env(**{v.name: x}), upto)
+            env, piece = self._env(**{v.name: x}), []
+            errs = self._errors(env, min(upto, "section", key=TIERS.index), piece)
+            return errs if errs or upto != "mesh" else self._errors(env, upto, piece)
 
         def binds(good: float, bad: float, errs: list[tuple[str, str]]) -> list[str]:
             """What fails just past the edge between `good`, which passes, and `bad`, which
@@ -138,63 +156,44 @@ class Design:
             return list(dict.fromkeys(name for name, _ in errs))
 
         if v.value is None:
-            # free: the most (maximize) is the highest grid value that passes, so walk down from
-            # hi to the first that does; the least (minimize) mirrors it, up from lo. No
-            # bisection: feasibility need not be monotone, and a hole past the first pass is
-            # not the solution's business.
+            # free: from the best end of its range to the first value that passes
             start = v.hi if sign == 1 else v.lo
-            n = max(0, math.ceil((v.hi - v.lo) / step - 1e-9))
-
-            def at(k: int) -> float:
-                return min(max(start - sign * k * step, v.lo), v.hi)
-            above: list[tuple[str, str]] = []      # errors one step past the edge, if any
-            for k in range(n + 1):
-                seen = fails(at(k))
-                if not seen:
-                    edge = at(k)
-                    binding = binds(edge, at(k - 1), above) if above else []
-                    return self._solution(self._env(**{v.name: edge}),
-                                          {f"{v.name}_{suffix}": edge}, binding, upto)
-                above = seen
+            past: tuple[float, list[tuple[str, str]]] | None = None
+            for k in range(steps + 1):
+                x = along(start, -sign, k)
+                errs = fails(x)
+                if not errs:
+                    return self._solution(self._env(**{v.name: x}), {edge_name: x},
+                                          binds(x, *past) if past else [], upto)
+                past = x, errs
+            x, errs = past
             raise Infeasible(f"{self.name}: no {v.name} in {v.lo:g}-{v.hi:g} (step {step:g}) "
-                             "passes; at " + f"{at(n):g}: " + "; ".join(
-                                 f"{name}: {e}" for name, e in above))
+                             f"passes; at {x:g}: " + "; ".join(f"{n}: {e}" for n, e in errs))
 
-        # pinned: it must hold as it stands; headroom is bisected from the pin outward, on a
-        # grid anchored at the pin, so a hole below it is none of the ball's business
-        errs = self.feasible(self._env(), upto)
+        # pinned: it must hold as it stands, then outward, step by step, to the first that fails
+        edge, errs = v.value, fails(v.value)
         if errs:
-            raise Infeasible(f"{self.name}: {v.name} = {v.value:g} fails: " + "; ".join(errs))
-        start = v.value
-        span = (v.hi - v.value) if sign == 1 else (v.value - v.lo)
-        n = max(0, math.ceil(span / step - 1e-9))
-
-        def out(k: int) -> float:
-            return min(max(start + sign * k * step, v.lo), v.hi)
-
-        good, bad = 0, n + 1            # at(good) passes; at(bad) is past the edge or fails
-        while bad - good > 1:
-            mid = (good + bad) // 2
-            if not fails(out(mid)):
-                good = mid
-            else:
-                bad = mid
-        edge = out(good)
+            raise Infeasible(f"{self.name}: {v.name} = {edge:g} fails: "
+                             + "; ".join(f"{n}: {e}" for n, e in errs))
         binding: list[str] = []
-        if good < n:
-            past = out(good + 1)
-            binding = binds(edge, past, fails(past))
-        return self._solution(self._env(), {f"{v.name}_{suffix}": edge}, binding, upto)
+        for k in range(1, steps + 1):
+            x = along(v.value, sign, k)
+            if x == edge:
+                break
+            errs = fails(x)
+            if errs:
+                binding = binds(edge, x, errs)
+                break
+            edge = x
+        return self._solution(self._env(), {edge_name: edge}, binding, upto)
 
     def _solution(self, env: dict[str, float], headroom: dict[str, float],
                   binding: list[str], upto: Tier) -> Solution:
-        cache: list = []
-        self._errors(env, upto, cache)
-        piece = cache[0] if cache else None
-        slack = {c.name: c.slack(env, piece) for c in self.constraints
-                 if c.slack is not None and TIERS.index(c.tier) <= TIERS.index(upto)
-                 and (c.tier == "algebra" or piece is not None)}
-        return Solution(self, env, headroom, binding, slack)
+        rules = [c for c in self.constraints
+                 if c.slack is not None and TIERS.index(c.tier) <= TIERS.index(upto)]
+        piece = self.build(self, env) if any(c.tier != "algebra" for c in rules) else None
+        return Solution(self, env, headroom, binding, {c.name: c.slack(env, piece) for c in rules},
+                        upto)
 
     # -- lock -------------------------------------------------------------------------
 
@@ -243,6 +242,7 @@ class Solution:
     headroom: dict[str, float]
     binding: list[str]
     slack: dict[str, float]
+    upto: Tier = "mesh"     # the dearest rules it was held to
 
     def piece(self) -> Any:
         return self.design.build(self.design, self.env)
@@ -289,6 +289,9 @@ class Solution:
         path = self.design.lock_file
         if path is None:
             raise ValueError(f"{self.design.name}: no lock_file")
+        if self.upto != "mesh":
+            raise ValueError(f"{self.design.name}: solved up to {self.upto} only: the built "
+                             "piece's rules were not asked; solve() in full to lock it")
         path = Path(path)
         data = json.loads(path.read_text()) if path.exists() else {}
         data[self.design.variant] = self.as_lock()

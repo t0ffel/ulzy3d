@@ -247,3 +247,46 @@ def test_a_lock_that_does_not_say_what_it_was_solved_for_is_refused(tmp_path):
     f.write_text('{"base": {"x": 4.0, "x_max": 4.0, "binding": ["size"]}}')
     with pytest.raises(ValueError, match="stale lock"):
         locked_toy(f).lock()
+
+
+# -- traps --------------------------------------------------------------------------------
+
+def test_an_objective_on_another_variable_than_the_searched_is_refused():
+    def d(goal, **v):
+        return Design("g", v, goal, lambda d, e: None)
+    x, y = free(0, 10, step=1.0), choice(3.0)
+    with pytest.raises(ValueError, match="maximize y.*not searched.*nothing of x"):
+        d(maximize(y), x=x, y=y)
+    with pytest.raises(ValueError, match="objective's variable is not in vars"):
+        d(maximize(free(0, 1)), x=x)
+    d(maximize(y), y=y)                                     # nothing searched: only checked
+
+
+@pytest.mark.parametrize("hole", range(3, 9))
+@pytest.mark.parametrize("sign, sense", [(1, maximize), (-1, minimize)])
+def test_pinned_headroom_ends_at_the_first_hole_wherever_it_is(hole, sign, sense):
+    x = pinned(sign * 2.0, *sorted((0, sign * 10)), step=1.0)
+    gap = Constraint("gap", "algebra", lambda e, b: ["gap"] * (abs(e["x"] * sign - hole) < 0.2))
+    s = Design("h", {"x": x}, sense(x), lambda d, e: None, [gap]).solve()
+    assert list(s.headroom.values()) == [sign * (hole - 1.0)] and s.binding == ["gap"]
+
+
+def test_the_answer_holds_at_every_tier_and_meshes_are_built_only_where_sections_hold(tmp_path):
+    asked = []
+
+    def solid(e, b):
+        asked.append(e["x"])
+        return e["x"]
+    x = free(0, 10, step=1.0)
+    d = Design("m", {"x": x}, maximize(x), lambda d, e: "piece",
+               [Measure("slice", "section", lambda e, b: e["x"]) <= 7,
+                Measure("solid", "mesh", solid) <= 5], lock_file=tmp_path / "solved.lock")
+    s = d.solve()
+    assert s.env["x"] == 5.0 and s.binding == ["solid"] and max(asked) == 7.0
+    assert not d.feasible(s.env, "mesh")
+    quick = d.solve("section")
+    assert quick.env["x"] == 7.0
+    with pytest.raises(ValueError, match="solved up to section only"):
+        quick.write_lock()
+    s.write_lock()
+    assert d.lock().env == s.env

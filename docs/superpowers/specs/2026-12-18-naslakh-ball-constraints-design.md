@@ -150,12 +150,17 @@ solution and `<name>_max` (`_min`), and what fails just past the edge binds (the
 halved 6 times to find it: a whole step on, rules that gave way later fail too). A hole further
 along (below the most) does not matter, and walking needs no monotone feasibility, which
 bisection from the low end did: the twist's hole at 56 could mislead it. Walking down from 120
-to 76 costs 45 section checks, and 6 more for what binds (`make solve` about 9 s, against about
-2 s bisecting).
+to 76 costs 45 section checks, and 6 more for what binds (about 9 s; with the mesh
+rules asked of every value that passes its sections, `make solve` takes about 90 s).
 
 A **pinned** variable builds at its value but is searched over its range: the solve fails if the
-pinned value is infeasible, and reports the furthest feasible value as headroom, bisected
-outward from the pinned value. The naslakh ball no longer pins anything.
+pinned value is infeasible, and reports as headroom how far it can go from there with every step
+on the way holding, ending at the first hole. The naslakh ball no longer pins anything. Pinned or
+free, a hole narrower than a step is missed.
+
+The objective must be on the searched variable; on another it is refused. The answer is held to
+the rules of every tier: the mesh's, slow, are asked only where the sections' hold, and if they
+fail the search goes on. `solve("section")` skips them, and such an answer cannot be locked.
 
 ## Constraint tiers
 
@@ -166,8 +171,8 @@ outward from the pinned value. The naslakh ball no longer pins anything.
 | mesh | s | hoop behind the meander > 1.36; hoop ledge; finger catch; ring behind notch; foot edges; ink and ground one piece each; M3 |
 | slicer | min | `test_sliced_figures` |
 
-The twist only changes the sections, so the search runs on the section tier (0.25 s a check),
-no 3D. Mesh tier runs in tests.
+Most twists fail on their sections (0.25 s a check), so only one that passes there is built and
+held to the mesh tier (about 24 s). `solved.lock` is written only from such a solve.
 
 **Measured** (section tier): `narrow` passes 0–76° except 56; ground fails from 77°, ink from 79°.
 A step-1 scan found twist 56 alone infeasible (a ground free end under 1.6 mm), 0–55 and 57–76
@@ -191,7 +196,7 @@ threshold, each named with what it was and is. It first held only the answer, so
 `sweep` or `inset` had changed was built at the old twist, feasible or not.
 
 What it cannot see is code: a rule's function, the sign's drawing or the engine changed under the
-same numbers. Solving at every import would (9 s); a test does it instead, and fails on any
+same numbers. Solving at every import would (90 s); a test does it instead, and fails on any
 difference.
 
 ## Phase 1 interface
