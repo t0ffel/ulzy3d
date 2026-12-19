@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from ulzy3d.design.core import (
-    TIERS, Constraint, Env, Expr, Measure, Tier, Var, fixed, free, pinned,
+    SECTIONS, TIERS, Basis, Constraint, Env, Expr, Measure, Source, Tier, Var, choice, derived, fixed,
+    free, limit, override, pinned,
 )
 from ulzy3d.design.solve import Design, Infeasible, Solution, maximize, minimize, scan
 
 __all__ = [
-    "TIERS", "Constraint", "Design", "Env", "Expr", "Infeasible", "Measure", "Solution",
-    "Tier", "Var", "fixed", "free", "maximize", "minimize", "pinned", "scan",
+    "SECTIONS", "TIERS", "Basis", "Constraint", "Design", "Env", "Expr", "Infeasible", "Measure",
+    "Solution", "Source", "Tier", "Var", "choice", "derived", "fixed", "free", "limit",
+    "maximize", "minimize", "override", "pinned", "scan",
 ]

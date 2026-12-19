@@ -1,19 +1,69 @@
 """The naslakh ball: what is special to it. Its screw, widths and printing are checked in
 checks/ through its joint and `supported_below`."""
+import hashlib
+import json
 import math
+import os
 from dataclasses import replace
 
 import numpy as np
 import pytest
-from manifold3d import CrossSection, JoinType, Manifold
+from manifold3d import CrossSection, JoinType
 
+from figures.naslakh_ball_twist import design as source
 from figures.naslakh_ball_twist import model as f
+from figures.naslakh_ball_twist.design import BAND, DESIGN, design
+from ulzy3d.ball import Stereographic
+from ulzy3d.design import choice, scan
 from ulzy3d.joints.lattice import narrow
-from ulzy3d.ornaments import ORNAMENT1
 from ulzy3d.naslakh import RING_IN, naslakh
+from ulzy3d.ornaments import ORNAMENT1
 
 P = f.PIECE
-R = P.radius
+R = P.sphere.radius
+
+
+def built(**env):
+    """The ball through its design, with some of its variables changed."""
+    return DESIGN.build(DESIGN, {**DESIGN.lock().env, **env})
+
+
+def mesh_hashes(piece) -> dict[str, str]:
+    """Part name -> first 16 hex of sha256(vertices + triangles), C-contiguous."""
+    return {
+        name: hashlib.sha256(np.ascontiguousarray(v).tobytes()
+                             + np.ascontiguousarray(t).tobytes()).hexdigest()[:16]
+        for name, (v, t) in zip(piece.part_names(), piece.parts())
+    }
+
+
+@pytest.mark.skipif(bool(os.environ.get("CI")),
+                    reason="byte hashes hold only on the machine that recorded them")
+def test_meshes_are_todays():
+    # re-recorded when the notch became a finger's catch, 1 mm into the ring (it was 1.08); before
+    # that, at twist 76: c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
+    # recorded when the empty groove, grip and dimple cuts left the composition; before that,
+    # at 62713cf: 67452386.../64ba598f...
+    assert mesh_hashes(P) == {"ink": "84798de42777bf56", "ground": "d3e899b2fd6412de"}
+
+
+def test_shapes_are_todays():
+    """Volume and surface area of each part: what the hashes above check, on any machine.
+    Re-recorded when the notch became 1 mm into the ring; before that, at twist 76: ink
+    (17793.79626, 19949.763293), ground (23807.142802, 22815.963764); at 75 (recorded at 45e8f56 before the
+    split): ink (17794.022842, 19928.897024), ground (23828.237194, 22797.276217)."""
+    got = {n: (m.volume(), m.surface_area()) for n, m in P.assembled().items()}
+    want = {"ink": (17802.349629, 19940.268249), "ground": (23808.150641, 22815.876333)}
+    assert got.keys() == want.keys()
+    for part, (vol, area) in want.items():
+        assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
+
+
+def test_summary_is_todays():
+    # ScrewBall.summary() of this ball, as it was before the ball was composed from its steps,
+    # at today's solved twist
+    assert P.summary() == ("naslakh_ball_twist: 45 mm ball of 2 parts, ornament and ground, "
+                           "that screw together, 76 deg of twist; supports under the lower half")
 
 
 def test_names_match_the_solids():
@@ -23,10 +73,10 @@ def test_names_match_the_solids():
 def test_printed_parts_are_those_of_the_closed_ball_with_open_bottoms():
     """Nothing added to print them: each part's foot is open where the other's columns go."""
     for name, m in P.solids().items():
-        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-6), name
+        assert m.volume() == pytest.approx(P.assembled()[name].volume(), rel=1e-5), name
         foot = m.slice(0.1)
         assert len(foot.decompose()) > 1                        # strips, held by a brim
-        assert foot.area() < 0.6 * math.pi * P.foot_r ** 2
+        assert foot.area() < 0.6 * math.pi * P.sphere.foot_r ** 2
 
 
 def test_a_45_mm_ball_on_two_feet():
@@ -34,14 +84,14 @@ def test_a_45_mm_ball_on_two_feet():
         x0, y0, z0, x1, y1, z1 = m.bounding_box()
         assert z0 == pytest.approx(0, abs=1e-6) and z1 <= 2 * R
         assert m.slice(0.1).area() > 40, name                  # on the bed, with a brim
-    assert 2 * R == 45.0 and 2 * P.foot_r == 22.0
+    assert 2 * R == 45.0 and 2 * P.sphere.foot_r == 22.0
 
 
 @pytest.mark.parametrize("r", [2.5, 6.0, 9.5, 13.0, 15.5])
 def test_from_above_the_ink_is_the_naslakh(r):
     """Out to where the twist is wholly undone (r < R / sqrt 2), the strokes seen on top are the
     sign's, with its lower stub; the ground is the rest, less the clearance."""
-    drawn = naslakh(joined=True, ring_out=f.RING_OUT).scale((P.inset * R, P.inset * R))
+    drawn = naslakh(joined=True, ring_out=f.RING_OUT).scale((P.top.scale, P.top.scale))
     ring = CrossSection.circle(r, 512) - CrossSection.circle(r - 0.3, 512)
     z = math.sqrt(R * R - r * r) - 0.05
     ink, ground = (P.assembled()[k].slice(z) ^ ring for k in ("ink", "ground"))
@@ -52,8 +102,10 @@ def test_from_above_the_ink_is_the_naslakh(r):
 
 
 def test_twist_widths_and_gap():
-    j = P.lattice
-    assert P.twist == 75.0 and P.inset == 0.88 and j.wall == 1.6
+    j, env = P.seam.lattice, DESIGN.lock().env
+    assert env["twist"] == 76.0 and env["inset"] == 0.88 and j.wall == 1.6
+    assert P.top.scale == 0.88 * R
+    assert P.screw.rate == pytest.approx(env["twist"] / (2 * P.sphere.radius))
     assert j.helix_deg(j.wall_r) < 35
     assert j.xy_gap > j.gap
 
@@ -73,15 +125,16 @@ def test_no_slivers_the_slicer_would_leave_out():
 
 def test_the_white_hoop_is_thick_and_ends_in_ledges_three_beads_wide():
     """2.5 mm at most and 0.8 at its ledges, its strands peeled off, worst at the lower ledge
-    over the supports."""
-    inner = f.RING_OUT * P.inset * R + P.lattice.xy_gap
+    over the supports. 3.4 is today's ball, kept from slipping; not a limit."""
+    inner = P.top.seam_r(f.RING_OUT) + P.seam.lattice.xy_gap
     assert R - inner > 3.4                                       # at the middle
     out = CrossSection.circle(R + 1, 384) - CrossSection.circle(inner - 0.05, 384)
-    z = math.sqrt(R * R - (inner + P.hoop_end) ** 2)
-    assert P.hoop_end == 1.2 and 9.5 < z < 10.0
+    end = DESIGN.lock().env["hoop_end"]
+    z = math.sqrt(R * R - (inner + end) ** 2)
+    assert 9.5 < z < 10.0
     for side in (1, -1):
         ledge = P.assembled()["ground"].slice(side * (z - 0.05)) ^ out
-        assert ledge.area() > 0.9 * math.pi * 2 * inner * P.hoop_end
+        assert ledge.area() > 0.9 * math.pi * 2 * inner * end
         assert (P.assembled()["ground"].slice(side * (z + 0.05)) ^ out).is_empty()
 
 
@@ -90,11 +143,11 @@ def test_the_black_ring_is_as_wide_as_the_strokes_across():
 
 
 def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
-    a, cut = P.assembled(), P.band_cut
-    assert P.band == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
+    a, cut = P.assembled(), P.features["band"]
+    assert BAND == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
     assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
-    behind = cut.min_gap(a["ink"], 3.0) - P.lattice.xy_gap      # hoop left behind the cut
-    assert behind >= 2.3
+    behind = cut.min_gap(a["ink"], 3.0) - P.seam.lattice.xy_gap  # hoop left behind the cut
+    assert behind >= 2.3                                        # today's ball, not a limit
     _, _, z0, _, _, z1 = cut.bounding_box()
     assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
 
@@ -103,9 +156,9 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
     """Pushing and pulling, not turning, takes it apart: the black ring's underside is flat, a
     notch round its side to catch a finger, all within the ring, so the parts still screw apart
     both ways. The top keeps the ball's curve. No dish, no grip notches."""
-    a, h, d = P.assembled(), P.flat_h, P.inset * R
+    a, h, d = P.assembled(), P.features["flat_z"], P.top.scale
     s = f.RING_OUT * d                                          # the ring's outside
-    assert P.flats == (RING_IN, f.RING_OUT) and not P.grip and not P.dimple and P.notch == 1.2
+    lip, notch = (DESIGN.lock().env[k] for k in ("lip", "notch"))
     assert 13 < h < 14.5
     band = CrossSection.circle(s, 512) - CrossSection.circle(RING_IN * d + 0.1, 512)
     flat = (a["ink"].slice(-h + 0.05) + a["ground"].slice(-h + 0.05)) ^ band
@@ -113,16 +166,15 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
     for k in ("ink", "ground"):
         assert (a[k].slice(-h - 0.05) ^ band).is_empty()
     assert a["ink"].bounding_box()[3] <= s + 0.01               # nothing past the ring
-    z = -h + P.notch_lip + 0.1                                  # in the notch
+    z = -h + lip + 0.1                                          # in the notch
     ink = a["ink"].slice(z) ^ CrossSection.circle(s + 1, 512)
-    assert (ink - CrossSection.circle(s - P.notch + 0.3, 512)).is_empty()
-    under = a["ink"].slice(-h + P.notch_lip - 0.1)               # the lip it pulls on
+    assert (ink - CrossSection.circle(s - notch + 0.3, 512)).is_empty()
+    under = a["ink"].slice(-h + lip - 0.1)                      # the lip it pulls on
     assert (under ^ (CrossSection.circle(s, 512) - CrossSection.circle(s - 1, 512))).area() > 50
     top = math.sqrt(R * R - (RING_IN * d + 1) ** 2)             # top: still the ball's curve
-    assert P.ball.slice(top - 0.3).area() == pytest.approx(
+    assert P.sphere.solid().slice(top - 0.3).area() == pytest.approx(
         (a["ink"].slice(top - 0.3) + a["ground"].slice(top - 0.3)).offset(0.15, JoinType.Round)
         .area(), rel=0.03)
-    assert P.bevel == 0.3
 
 
 def test_side_walls_swept_for_the_layer_steps():
@@ -131,13 +183,13 @@ def test_side_walls_swept_for_the_layer_steps():
     side walls widened by r * rate * 0.1, round seams not; nothing of the unswept hole outside it but what simplify moves at
     corners; and the strips keep their 1.6 mm, which from 0.12 on the white strips beside the
     frets would not."""
-    assert P.sweep == 0.1
-    plain = replace(P, sweep=0.0)
-    wide, slim = P.sections["hole"], plain.sections["hole"]
+    assert P.seam.sweep == 0.1
+    plain = built(sweep=0.0)
+    wide, slim = P.seam.sections["hole"], plain.seam.sections["hole"]
     assert (slim - wide.offset(0.01, JoinType.Miter)).is_empty()
 
     def play(b):                                       # deg the ground turns freely, both ways
-        ink, ground = b.sections["ink"], b.sections["ground"]
+        ink, ground = b.seam.sections["ink"], b.seam.sections["ground"]
         ends = []
         for way in (1, -1):
             lo, hi = 0.0, 3.0
@@ -146,7 +198,8 @@ def test_side_walls_swept_for_the_layer_steps():
                 lo, hi = (m, hi) if (ink ^ ground.rotate(way * m)).area() < 1e-6 else (lo, m)
             ends.append(lo)
         return sum(ends)
-    assert play(P) - play(plain) == pytest.approx(2 * P.rate * P.sweep, abs=0.01)
+    rate, sweep, wall = P.screw.rate, P.seam.sweep, P.seam.wall
+    assert play(P) - play(plain) == pytest.approx(2 * rate * sweep, abs=0.01)
 
     # Turned by up to a either way, the hole grows by a * r |dr| along each bit of its outline:
     # a side wall by its whole run out, a round seam (dr = 0) not at all. So the area it gains
@@ -154,17 +207,17 @@ def test_side_walls_swept_for_the_layer_steps():
     # alone would be 2% more.
     r_dr = sum(np.abs(np.roll(r2, -1) - r2).sum() / 2
                for r2 in ((np.asarray(q) ** 2).sum(1) for q in slim.to_polygons()))
-    assert (wide - slim).area() == pytest.approx(math.radians(P.rate * P.sweep) * r_dr, rel=0.01)
-    ring_cut = f.RING_OUT * P.inset * R
+    assert (wide - slim).area() == pytest.approx(math.radians(rate * sweep) * r_dr, rel=0.01)
+    ring_cut = P.top.seam_r(f.RING_OUT)
     for k in ("ink", "ground"):
-        assert not narrow(P.sections[k], P.wall), k
-    assert narrow(replace(P, sweep=0.12).sections["ground"], P.wall)
+        assert not narrow(P.seam.sections[k], wall), k
+    assert narrow(built(sweep=0.12).seam.sections["ground"], wall)
 
     # narrow passes the cusps an opening by half a wall leaves in corners (the ring's arc tips,
     # the white tips by its inner seam: corners of 45 to 55 deg). Swept, a section may lose
     # only a sliver as thin as the sweep's own widening more than unswept, nowhere more.
     def opened_off(cs):
-        return cs - cs.offset(-P.wall / 2, JoinType.Round).offset(P.wall / 2, JoinType.Round)
+        return cs - cs.offset(-wall / 2, JoinType.Round).offset(wall / 2, JoinType.Round)
 
     def thickest(cs):                                  # mm, across the thickest bit
         lo, hi = 0.0, 1.0
@@ -174,43 +227,57 @@ def test_side_walls_swept_for_the_layer_steps():
         return 2 * lo
 
     def new_loss(sweep, k):
-        unswept = opened_off(replace(P, sweep=0.0).sections[k]).offset(0.05, JoinType.Round)
-        return opened_off(replace(P, sweep=sweep).sections[k]) - unswept
-    widening = math.radians(P.rate) * P.sweep * ring_cut
+        unswept = opened_off(plain.seam.sections[k]).offset(0.05, JoinType.Round)
+        return opened_off(built(sweep=sweep).seam.sections[k]) - unswept
+    widening = math.radians(rate) * sweep * ring_cut
     for k in ("ink", "ground"):
-        assert thickest(new_loss(P.sweep, k)) < widening + 0.01, k
+        assert thickest(new_loss(sweep, k)) < widening + 0.01, k
     assert thickest(new_loss(0.15, "ground")) > 0.3          # there it takes more
 
 
 # -- the figure as a design ---------------------------------------------------------------
 
-import json
-from dataclasses import fields
-
-from figures.naslakh_ball_twist.design import BASE, DESIGN, design
-from ulzy3d.design import scan
-
-
-def test_piece_is_todays_ball():
-    for fl in fields(BASE):
-        if fl.name != "ink":
-            assert getattr(P, fl.name) == getattr(BASE, fl.name), fl.name
-    assert P.ink.area() == pytest.approx(BASE.ink.area(), rel=1e-12)
-
-
 def test_lock_is_fresh():
-    got, pinned = DESIGN.solve().as_lock(), json.loads(DESIGN.lock_file.read_text())["base"]
+    """By the sections' rules; test_mesh_tier_holds asks the rest of the same answer, and the
+    best by the sections that holds in full is the best in full."""
+    got, pinned = DESIGN.solve("section").as_lock(), json.loads(DESIGN.lock_file.read_text())["base"]
     assert got == pinned, "re-solved differs from solved.lock: run `make solve FIG=naslakh_ball_twist`"
 
 
-def test_twist_pinned_at_75_with_headroom_to_76_set_by_the_ground():
-    s = DESIGN.solve()
-    assert s.env["twist"] == 75.0 and s.headroom == {"twist_max": 76.0}
+@pytest.mark.parametrize("name, value", [("sweep", 0.15), ("inset", 0.95), ("wall", 1.2)])
+def test_a_changed_number_is_not_built_from_the_old_lock(name, value):
+    d = design()
+    d.vars[name] = choice(value)
+    d = replace(d, constraints=[c for c in d.constraints if not c.exprs])
+    with pytest.raises(ValueError, match=f"stale lock.*{name} "):
+        d.lock()
+
+
+def test_another_chart_is_built_and_judged_by_the_rules_not_by_the_old_lock(monkeypatch):
+    """Stereographic: the ring comes out 1.15 mm wide, under the wall. Its rules say so."""
+    env = DESIGN.lock().env
+    monkeypatch.setattr(source, "CHART", Stereographic())
+    d = design()
+    with pytest.raises(ValueError, match="stale lock.*chart Orthographic.*-> Stereographic"):
+        d.lock()
+    b = d.build(d, env)
+    assert b.top.seam_r(0.95) - b.top.seam_r(RING_IN) == pytest.approx(1.152, abs=1e-3)
+    assert all(len(m.decompose()) == 1 for m in b.assembled().values())
+    errs = d.feasible(env, "mesh")
+    assert {e.split(":")[0] for e in errs} == {"ink widths", "ground widths", "hoop ledge",
+                                               "ring behind notch", "moves"}
+
+
+def test_twist_solved_to_76_the_ground_stops_77():
+    s = DESIGN.solve("section")
+    assert s.env["twist"] == 76.0 and s.headroom == {"twist_max": 76.0}
     assert s.binding == ["ground widths"]
+    (_, errs), = scan(DESIGN, [77])
+    assert errs and all(m.startswith("ground widths") for m in errs)
 
 
 @pytest.mark.slow
-def test_feasibility_only_worsens_above_the_pinned_twist():
+def test_feasibility_only_worsens_above_the_solved_twist():
     ok = [not e for _, e in scan(DESIGN, range(75, 121))]
     assert ok == sorted(ok, reverse=True)          # all True, then all False
     assert 75 + ok.count(True) - 1 == 76
@@ -219,17 +286,55 @@ def test_feasibility_only_worsens_above_the_pinned_twist():
 @pytest.mark.slow
 def test_a_lone_hole_at_56_degrees():
     """A free end of the ground under 1.6 mm at 56 deg only, found by the step-1 scan; below
-    the pinned twist, so it does not touch the ball or its headroom."""
+    the solved twist, which is searched from the top down, so it does not touch the ball."""
     res = scan(DESIGN, [55, 56, 57])
     assert [not e for _, e in res] == [True, False, True]
     assert any("ground widths" in m for m in res[1][1])
 
 
 @pytest.mark.slow
-def test_the_question_turned_round_lands_on_todays_ball():
-    """A': twist fixed at 75, the smallest ball; the hoop binds (22.0 gives 3.376 mm)."""
-    s = design(search="R").solve()
-    assert s.env["R"] == 22.5 and "hoop" in s.binding
+def test_the_question_turned_round_is_stopped_by_the_ground():
+    """A': twist fixed at the solved 76, the smallest ball. The ground's widths stop it just
+    under the 22.5 chosen; the hoop is nowhere near the one that peeled."""
+    d = design(search="R")
+    s = d.solve("section")
+    assert s.env["R"] == pytest.approx(22.45) and s.binding == ["ground widths"]
+    (_, errs), = scan(d, [22.25])
+    assert errs and not any(m.startswith("hoop") for m in errs)
+
+
+def test_every_number_and_rule_says_what_it_rests_on():
+    for which in (DESIGN, design("R")):
+        unsaid = [k for k, v in which.vars.items() if v.source == "fixed" or not v.why]
+        unsaid += [c.name for c in which.constraints if c.basis == "unsaid" or not c.why]
+        assert not unsaid, unsaid
+    assert DESIGN.vars["wall"].of == DESIGN.vars["ring_end"].of == 1.2
+
+
+def test_what_was_chosen_is_not_listed_as_a_physical_limit():
+    out = DESIGN.lock().explain()
+    chosen, rest = out.split("\nDESIGN CHOICES")[1].split("\nPHYSICAL LIMITS")
+    physical = rest.split("\nFUNCTION")[0]
+    for name in ("R =", "inset =", "wall =", "ring_end =", "ground widths ["):
+        assert f"\n  {name}" in chosen and f"\n  {name}" not in physical, name
+    for name in ("gap =", "notch =", "hoop ledge [", "hoop [section, a print failed]"):
+        assert f"\n  {name}" in physical and f"\n  {name}" not in chosen, name
+
+
+@pytest.mark.parametrize("name, value, rule", [
+    ("hoop_end", 0.2, "hoop ledge"),
+    ("foot_r", 3.0, "stands without a brim"),
+    ("foot_r", 20.0, "flat above the bed"),
+    ("bevel", 0.0, "foot edges"),
+    ("notch", 0.3, "finger catch"),
+    ("notch", 3.0, "ring behind notch"),
+    ("sweep", 0.0, "layer steps"),
+])
+def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule):
+    env = {**DESIGN.lock().env, name: value}
+    c, = (c for c in DESIGN.constraints if c.name == rule)
+    assert not c.check(DESIGN.lock().env, P)
+    assert c.check(env, None if c.tier == "algebra" else DESIGN.build(DESIGN, env))
 
 
 @pytest.mark.slow

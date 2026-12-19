@@ -2,6 +2,7 @@
 that can check it: "algebra" (numbers only), "section" (a slice) or "mesh" (the built piece)."""
 from __future__ import annotations
 
+import math
 import operator
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -10,6 +11,22 @@ from typing import Any, Literal
 Env = Mapping[str, float]
 Tier = Literal["algebra", "section", "mesh"]
 TIERS: tuple[Tier, ...] = ("algebra", "section", "mesh")
+
+# Where a variable's value comes from, and what a constraint rests on:
+Source = Literal["solved", "choice", "override", "limit", "derived", "fixed"]
+Basis = Literal["design", "physical", "evidence", "function", "unsaid"]
+
+# What `explain` prints, in order, so that what somebody decided is never listed among what the
+# printer, the material or the hand dictates: title, the variables' sources, the rules' bases.
+SECTIONS: tuple[tuple[str, tuple[Source, ...], tuple[Basis, ...]], ...] = (
+    ("SOLVED: the solver's answer", ("solved",), ()),
+    ("DESIGN CHOICES: decided on purpose, free to change", ("choice", "override"), ("design",)),
+    ("PHYSICAL LIMITS: print, material, hand; not ours to choose", ("limit",),
+     ("physical", "evidence")),
+    ("FUNCTION: what it must do to work at all", (), ("function",)),
+    ("COMPUTED from the others", ("derived",), ()),
+    ("NOT SAID where from", ("fixed",), ("unsaid",)),
+)
 
 # comparison -> (sign of the slack, strict, symbol of the violation)
 _CMP = {
@@ -101,6 +118,9 @@ class Var(Expr):
     unit: str = ""
     why: str = ""
     name: str = ""          # set by Design
+    source: Source = "fixed"
+    of: float | None = None     # override: what would stand there otherwise
+    expr: Expr | None = None    # derived: what it is computed from
 
     @property
     def searched(self) -> bool:
@@ -114,28 +134,53 @@ class Var(Expr):
 
 
 def fixed(value: float, unit: str = "", why: str = "") -> Var:
-    """A number the search never moves."""
+    """A number the search never moves, its source not said: see choice, override, limit."""
     return Var(value, value, value, None, unit, why)
+
+
+def choice(value: float, unit: str = "", why: str = "") -> Var:
+    """A number the designer picked for looks or size. Nothing computes it; constraints may
+    still bound it."""
+    return Var(value, value, value, None, unit, why, source="choice")
+
+
+def override(value: float, of: float, unit: str = "", why: str = "") -> Var:
+    """A number set by hand where a limit or a computed value, `of`, would stand."""
+    return Var(value, value, value, None, unit, why, source="override", of=of)
+
+
+def limit(limits: Any, name: str, unit: str = "", why: str = "") -> Var:
+    """The field `name` of `limits` (PrintLimits), as it is."""
+    value = getattr(limits, name)
+    return Var(value, value, value, None, unit, f"{name}: {why}" if why else name,
+               source="limit")
+
+
+def derived(expr: Expr | float, unit: str = "", why: str = "") -> Var:
+    """A number computed from variables listed before it, anew for every value searched."""
+    return Var(math.nan, math.nan, None, None, unit, why, source="derived", expr=_expr(expr))
 
 
 def free(lo: float, hi: float, step: float | None = None, unit: str = "", why: str = "") -> Var:
     """A number the search picks in lo..hi."""
-    return Var(lo, hi, None, step, unit, why)
+    return Var(lo, hi, None, step, unit, why, source="solved")
 
 
 def pinned(value: float, lo: float, hi: float, step: float | None = None, unit: str = "",
            why: str = "") -> Var:
-    """A searched number that builds at `value`, which must lie in lo..hi."""
+    """A searched number that builds at `value`, set by hand over the solver; in lo..hi."""
     if not lo <= value <= hi:
         raise ValueError(f"pinned value {value:g} is outside {lo:g}..{hi:g}")
-    return Var(lo, hi, value, step, unit, why)
+    return Var(lo, hi, value, step, unit, why, source="override")
 
 
 @dataclass(frozen=True)
 class Constraint:
     """A rule checked at one tier. `check(env, built)` returns the errors, empty when met;
     `built` is None for "algebra", else the piece. `exprs` holds the Exprs of an algebra
-    rule so a Design can collect its Vars."""
+    rule so a Design can collect its Vars. `basis` is what it rests on: "design" (somebody
+    wants it so), "physical" (a limit of print, material or hand), "evidence" (a print failed
+    there; the limit itself is not known) or "function" (else it does not work)."""
 
     name: str
     tier: Tier
@@ -143,9 +188,14 @@ class Constraint:
     why: str = ""
     slack: Callable[[Env, Any], float] | None = None
     exprs: tuple[Expr, ...] = ()
+    basis: Basis = "unsaid"
+    says: str = ""          # the comparison, "> 2.5", where there is one to write down
 
     def because(self, why: str) -> Constraint:
         return replace(self, why=why)
+
+    def on(self, basis: Basis) -> Constraint:
+        return replace(self, basis=basis)
 
     def named(self, name: str) -> Constraint:
         return replace(self, name=name)
@@ -166,7 +216,7 @@ class Measure:
         def slack(env: Env, built: Any) -> float:
             return _compare(op, self.fn(env, built), limit)[1]
 
-        return Constraint(self.name, self.tier, check, slack=slack)
+        return Constraint(self.name, self.tier, check, slack=slack, says=f"{op} {limit:g}")
 
     def __ge__(self, limit: float): return self._constraint(">=", limit)
     def __gt__(self, limit: float): return self._constraint(">", limit)

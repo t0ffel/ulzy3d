@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from ulzy3d.design import Constraint, Measure, fixed, free, pinned
+from ulzy3d.design import (Constraint, Measure, choice, derived, fixed, free, limit, override,
+                           pinned)
+from ulzy3d.limits import DEFAULT_LIMITS
 
 
 def test_expr_constraint_with_slack():
@@ -55,7 +57,7 @@ def test_error_shows_both_sides():
 
 import json  # noqa: E402
 
-from ulzy3d.design import Design, Infeasible, maximize, scan  # noqa: E402
+from ulzy3d.design import Design, Infeasible, maximize, minimize, scan  # noqa: E402
 
 
 def toy(x=None, **kw):
@@ -67,6 +69,34 @@ def toy(x=None, **kw):
 def test_maximize_floors_and_names_what_binds():
     s = toy().solve()
     assert s.env["x"] == 6.0 and s.binding == ["cap"]
+
+
+def test_free_maximize_walks_down_to_the_top_feasible_value_past_a_hole():
+    """Most is the highest value that passes: a hole below it does not mislead the search, as
+    bisection from the low end would be (it passes 0, fails 5 and settles under it)."""
+    x = free(0, 10, step=1.0)
+    hole = Constraint("hole", "algebra", lambda env, b: ["x is 5"] if env["x"] == 5 else [])
+    s = Design("toy", {"x": x}, maximize(x), build=lambda d, env: None,
+               constraints=[hole, (x <= 8.0).named("cap")]).solve()
+    assert s.env["x"] == 8.0 and s.headroom == {"x_max": 8.0} and s.binding == ["cap"]
+
+
+def test_free_minimize_walks_up_to_the_least_feasible_value_past_a_hole():
+    x = free(0, 10, step=1.0)
+    hole = Constraint("hole", "algebra", lambda env, b: ["x is 5"] if env["x"] == 5 else [])
+    s = Design("toy", {"x": x}, minimize(x), build=lambda d, env: None,
+               constraints=[hole, (x >= 2.0).named("floor")]).solve()
+    assert s.env["x"] == 2.0 and s.headroom == {"x_min": 2.0} and s.binding == ["floor"]
+
+
+def test_free_at_the_end_of_its_range_binds_nothing():
+    s = toy(free(0, 6, step=0.5)).solve()
+    assert s.env["x"] == 6.0 and s.binding == []
+
+
+def test_free_with_no_feasible_value_names_the_range():
+    with pytest.raises(Infeasible, match=r"no x in 7-10.*cap"):
+        toy(free(7, 10, step=0.5)).solve()
 
 
 def test_pinned_builds_at_its_value_and_reports_headroom():
@@ -141,3 +171,122 @@ def test_explain_shape_for_a_pinned_solution():
 
 def test_scan_lists_errors_per_value():
     assert [bool(e) for _, e in scan(toy(), [5, 7])] == [False, True]
+
+
+# -- where the numbers come from ----------------------------------------------------------
+
+def sourced(**kw):
+    x, layer = free(0, 10, step=1.0), limit(DEFAULT_LIMITS, "layer", "mm")
+    v = {"x": x, "look": choice(3.0), "wall": override(1.6, DEFAULT_LIMITS.min_xy_wall, "mm"),
+         "layer": layer, "half": derived(layer / 2), "twice": derived(x * 2)}
+    return Design("s", v, maximize(x), lambda d, e: None, [(x <= 4).named("cap")], **kw)
+
+
+def test_derived_follows_limits_and_the_searched_value(tmp_path):
+    d = sourced(lock_file=tmp_path / "solved.lock")
+    s = d.solve()
+    assert s.env["half"] == DEFAULT_LIMITS.layer / 2 and s.env["twice"] == 8.0
+    s.write_lock()
+    assert d.lock().env == s.env
+
+
+def test_derived_must_follow_what_it_uses():
+    a = fixed(1.0)
+    with pytest.raises(ValueError, match="b is derived from a"):
+        Design("d", {"b": derived(a * 2), "a": a}, maximize(a), lambda d, e: None)
+
+
+def test_explain_keeps_choices_apart_from_physical_limits():
+    d = sourced()
+    d.constraints.append(Constraint("thin", "algebra", lambda e, b: []).on("evidence"))
+    parts = [p.splitlines() for p in d.solve().explain().split("\n\n")[1:]]
+    names = {head.split(":")[0]: [line.split()[0] for line in body] for head, *body in parts}
+    assert names == {"SOLVED": ["x"], "DESIGN CHOICES": ["look", "wall"],
+                     "PHYSICAL LIMITS": ["layer", "thin"],
+                     "COMPUTED from the others": ["half", "twice"],
+                     "NOT SAID where from": ["cap"]}
+    out = d.solve().explain()
+    assert "wall = 1.6 mm  [override of 1.2 mm]" in out
+    assert "thin [algebra, a print failed]" in out
+
+
+@pytest.mark.parametrize("x, sense", [
+    (free(0, 10, step=1.0), maximize), (pinned(2.0, 0, 10, step=1.0), maximize),
+    (free(-10, 0, step=1.0), minimize)])
+def test_binding_is_what_gives_way_first_not_all_that_fails_a_step_on(x, sense):
+    sign = 1 if sense is maximize else -1
+    cons = [(sign * x <= 4.6).named("late"), (sign * x <= 4.3).named("early")]
+    s = Design("b", {"x": x}, sense(x), lambda d, e: None, cons).solve()
+    assert list(s.headroom.values()) == [sign * 4.0] and s.binding == ["early"]
+
+
+def locked_toy(f, wall=1.6, hi=10, step=1.0, most=4.0, extra=()):
+    """x as large as `most` lets it; the piece is x itself."""
+    x = free(0, hi, step=step)
+    size = Measure("size", "section", lambda e, b: b) <= most
+    return Design("l", {"x": x, "wall": choice(wall)}, maximize(x), lambda d, e: e["x"],
+                  [size, *extra], lock_file=f)
+
+
+@pytest.mark.parametrize("change, named", [
+    ({"wall": 1.2}, r"wall 1\.6 -> 1\.2"), ({"hi": 20}, "to 10 -> 20"),
+    ({"step": 0.5}, r"step 1\.0 -> 0\.5"), ({"most": 3.0}, "size section <= 4 -> section <= 3"),
+    ({"extra": [Constraint("new", "algebra", lambda e, b: [])]}, "new absent -> algebra")])
+def test_a_lock_solved_for_another_design_is_refused(tmp_path, change, named):
+    f = tmp_path / "solved.lock"
+    locked_toy(f).solve().write_lock()
+    assert locked_toy(f).lock().env == {"x": 4.0, "wall": 1.6}
+    with pytest.raises(ValueError, match=f"stale lock.*{named}.*make solve"):
+        locked_toy(f, **change).lock()
+    locked_toy(f, **change).solve().write_lock()
+    locked_toy(f, **change).lock()
+
+
+def test_a_lock_that_does_not_say_what_it_was_solved_for_is_refused(tmp_path):
+    f = tmp_path / "solved.lock"
+    f.write_text('{"base": {"x": 4.0, "x_max": 4.0, "binding": ["size"]}}')
+    with pytest.raises(ValueError, match="stale lock"):
+        locked_toy(f).lock()
+
+
+# -- traps --------------------------------------------------------------------------------
+
+def test_an_objective_on_another_variable_than_the_searched_is_refused():
+    def d(goal, **v):
+        return Design("g", v, goal, lambda d, e: None)
+    x, y = free(0, 10, step=1.0), choice(3.0)
+    with pytest.raises(ValueError, match="maximize y.*not searched.*nothing of x"):
+        d(maximize(y), x=x, y=y)
+    with pytest.raises(ValueError, match="objective's variable is not in vars"):
+        d(maximize(free(0, 1)), x=x)
+    d(maximize(y), y=y)                                     # nothing searched: only checked
+
+
+@pytest.mark.parametrize("hole", range(3, 9))
+@pytest.mark.parametrize("sign, sense", [(1, maximize), (-1, minimize)])
+def test_pinned_headroom_ends_at_the_first_hole_wherever_it_is(hole, sign, sense):
+    x = pinned(sign * 2.0, *sorted((0, sign * 10)), step=1.0)
+    gap = Constraint("gap", "algebra", lambda e, b: ["gap"] * (abs(e["x"] * sign - hole) < 0.2))
+    s = Design("h", {"x": x}, sense(x), lambda d, e: None, [gap]).solve()
+    assert list(s.headroom.values()) == [sign * (hole - 1.0)] and s.binding == ["gap"]
+
+
+def test_the_answer_holds_at_every_tier_and_meshes_are_built_only_where_sections_hold(tmp_path):
+    asked = []
+
+    def solid(e, b):
+        asked.append(e["x"])
+        return e["x"]
+    x = free(0, 10, step=1.0)
+    d = Design("m", {"x": x}, maximize(x), lambda d, e: "piece",
+               [Measure("slice", "section", lambda e, b: e["x"]) <= 7,
+                Measure("solid", "mesh", solid) <= 5], lock_file=tmp_path / "solved.lock")
+    s = d.solve()
+    assert s.env["x"] == 5.0 and s.binding == ["solid"] and max(asked) == 7.0
+    assert not d.feasible(s.env, "mesh")
+    quick = d.solve("section")
+    assert quick.env["x"] == 7.0
+    with pytest.raises(ValueError, match="solved up to section only"):
+        quick.write_lock()
+    s.write_lock()
+    assert d.lock().env == s.env

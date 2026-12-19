@@ -43,7 +43,7 @@ class BayonetSocket(Joint):
     bite: float = 0.12              # a lug squeezes past the bump by this: more is tighter
     bump_at: float = 26.5           # deg from the slot's middle to the bump's
     bump_deg: float = 2.5           # its half width
-    foot: float = 0.3               # edges on the bed drawn back against elephant's foot
+    foot: float = DEFAULT_LIMITS.elephant_foot  # edges on the bed drawn back against it
     bevel: float = 0.4              # cap's outer front edge
     max_play: float = 1.0           # most the ball may shift along the axis
     segments: int = 160

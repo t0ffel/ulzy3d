@@ -3,7 +3,57 @@
   "binding": [
    "ground widths"
   ],
-  "twist": 75.0,
+  "solved_for": {
+   "drawn": {
+    "band": "('#......#....', '#.####.#.##.', '#.#..#.#..#.', '#.##.#.####.', '#....#......')",
+    "chart": "Orthographic(steep=1.0)",
+    "divisions": "120",
+    "ring_in": "0.85",
+    "segments": "192"
+   },
+   "rules": {
+    "behind meander": "mesh > 1.36",
+    "finger catch": "mesh >= 0.98",
+    "flat above the bed": "section > 0",
+    "foot edges": "mesh >= 0.28",
+    "ground one piece": "mesh",
+    "ground widths": "section",
+    "hoop": "section > 2.5",
+    "hoop ledge": "mesh >= 1.18",
+    "ink one piece": "mesh",
+    "ink widths": "section",
+    "joint invariants": "section",
+    "layer steps": "algebra",
+    "moves": "mesh",
+    "ring behind notch": "mesh >= -0.02",
+    "stands without a brim": "section < 5"
+   },
+   "search": {
+    "from": 0,
+    "goal": "maximize twist",
+    "step": 1.0,
+    "to": 120
+   },
+   "values": {
+    "R": 22.5,
+    "band_depth": 0.7,
+    "band_n": 6,
+    "band_wall": 50.0,
+    "bevel": 0.3,
+    "foot_r": 11.0,
+    "gap": 0.2,
+    "hoop_end": 1.2,
+    "inset": 0.88,
+    "layer": 0.2,
+    "lip": 1.5,
+    "notch": 1.0,
+    "ring_end": 0.8,
+    "ring_out": 0.95,
+    "sweep": 0.1,
+    "wall": 1.6
+   }
+  },
+  "twist": 76.0,
   "twist_max": 76.0
  }
 }

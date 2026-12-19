@@ -9,23 +9,29 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 ## Goals
 
 - `figures/naslakh_ball_twist/design.py`: the figure as variables, constraints, objective.
-- **Today's ball does not change.** Twist stays 75°, pinned; the solver reports its headroom.
+- ~~Today's ball does not change: twist pinned at 75.~~ Revised (user decision): twist is solved,
+  maximised with no margin: 76°, set by the ground's widths. The printed ball changes 75 → 76.
 - Every chosen value carries its reason (`why=`); the model's comment history goes.
 - Know whether a stereographic variant is feasible before building anything for it.
 
 ## Non-goals
 
-- New geometry kernel. `ScrewBall` still makes all geometry.
+- New geometry kernel: the ball's steps reuse ScrewBall's code.
 - Other figures. Generalise after this one works.
-- A general optimiser. One searched variable: bisection.
-- Detecting non-monotone feasibility in the solver. Checked once by a scan (below).
+- A general optimiser. One searched variable, on its step grid.
+- Bisecting a free variable: feasibility is not monotone (the hole at 56), so a free variable is
+  walked from the objective's end of its range instead (below).
 
 ## Phases
 
 1. **Constraints against `ScrewBall`.** Variables, constraints, solver, lock; the figure's
    constraints written directly on a built `ScrewBall`. Ships alone.
-2. **The ball interface** (Interface, target) and **charts** (projection as a choice) once a
-   second figure or variant B needs them. Not planned yet.
+2. **The ball and its twist as steps** (section below): `ScrewBall` split into composable steps;
+   the figure composes them; meshes byte-identical. **Done.** Acceptance met: the golden mesh
+   hashes unchanged through the split (naslakh ink `67452386babc9f46`, ground
+   `64ba598f56f17a1c`) and `solved.lock` unchanged. Afterwards the naslakh ball dropped its empty
+   cuts (same shape, new hashes), and CI checks each part's volume and area, as byte hashes
+   differ between machines.
 
 ## Model
 
@@ -37,7 +43,7 @@ Three levels: what both parts share, what each part owns, what holds between the
 - `top`: the sign (`naslakh(joined=True, ring_out=0.95)`) scaled to `inset` = 0.88 of R and
   projected orthographically onto the top. Its ink ends at 0.836 R: 56.7° from the pole.
   Outside that is ground: the hoop. It is not a separate body.
-- `screw`: twist 75° over the height (rate 1.667°/mm). The twist *is* this motion.
+- `screw`: twist 76° over the height (rate 1.689°/mm; solved, was 75). The twist *is* this motion.
 - `seam`: the ink's outline carried along the screw through the ball. One helical surface.
 - Exact top view, **soft**: `ScrewBall.seen()` undoes the twist up to where the top falls
   `steep` = 1 mm per mm (r = 15.9 mm, 45° on the ball), less beyond. At the ink's edge the top
@@ -49,17 +55,17 @@ Three levels: what both parts share, what each part owns, what holds between the
 **Ground (white)**: the ball outside the seam's `hole`. The hole is the ink offset by the gap in
 a horizontal section (`xy_gap` = 0.2 / cos 30.6° = 0.232), then swept 0.1 mm along the screw
 each way (room for layer steps; it widens the gap only where a wall faces round).
-- Hoop at the middle: `R − (ring_out · inset · R + xy_gap)` > **3.4 mm** (3.458 today; 3.5
-  nominal; 2.5 peeled off). Ends in 1.2 mm ledges (`hoop_end`, three beads), 9.8 mm above and
+- Hoop at the middle: `R − (ring_out · inset · R + xy_gap)` > **2.5 mm**, which peeled
+  (3.457 today). Ends in 1.2 mm ledges (`hoop_end`, three beads), 9.8 mm above and
   below the middle.
 - Meander: `ORNAMENT1[1:-1]`, 6 periods, its ground cut 0.7 deep, Mercator cells, at ±12.4°
   latitude (derived from 5 rows × 12 columns × 6 periods). Down-facing walls ≥ 50° from flat.
-  Hoop behind it: `band_cut.min_gap(ink) − xy_gap` ≥ 2.3 mm (3D; about 2.35 today).
+  Hoop behind it: `band_cut.min_gap(ink) − xy_gap` > 1.36 mm, which peeled (3D; 2.35 today).
 
 **Both parts, within the ring's band** (`flats`, ring_in to ring_out):
 - Pull flat 13.7 mm below the centre, as deep as the ring's inner ledge on top; ink strokes and
   the ground crossing them both, so the flat is whole.
-- Notch: 1.2 deep, 1.5 above the flat, roof at 45°, cut from both.
+- Notch: 1.0 into the ring (a finger's catch), 1.5 above the flat, roof at 45°, cut from both.
 - Bevel at the foot: 0.3, both parts' edges drawn back from each other.
 
 **Between**: the screw joint (`ScrewLattice.check_invariants`): gap ≥ `min_gap`; helix at the
@@ -75,9 +81,9 @@ never touching and never tighter than the gap.
 
 - **M1, by construction.** Both bodies are one seam carried by the same screw that moves them.
   Only a constant rate does this: one twist value feeds both the seam and the joint.
-- **M2, by construction, untested.** Cuts never block the motion. The only addition, the pull
+- **M2, by construction, enforced by `Part.add`.** Cuts never block the motion. The only addition, the pull
   flat, is built as `below ∩ extruded(own section)`. A test of that would be a tautology;
-  enforcing it needs `Part.add()` (phase 2).
+  enforcing it needs `Part.add()` (phase 2, done: see below).
 - **M3, verified on the finished parts** (`ScrewLattice.check_mechanics`, slow test
   `test_joint_mechanics`): closed, overlap ≤ 0.001 mm³ and gap ≥ 0.2 − 0.01; the ground slid by
   dz ∈ (0, 2R + 1], 12 steps, both ways: no overlap, gap kept all the way; at full travel,
@@ -88,49 +94,116 @@ never touching and never tighter than the gap.
 
 ## Variables
 
-| Key | Kind | Value | Why |
-|---|---|---|---|
-| `twist` | **pinned** 75, searched 0–120 step 1 | 75 | printed and tested; solver reports headroom |
-| `R` | fixed (free in A′) | 22.5 | 45 mm across, the reference ball's size |
-| `inset` | fixed | 0.88 | the sign fills 88% of the ball |
-| `wall` | fixed | 1.6 | strips tall and thin: 1.2 limit plus margin |
-| `gap` | fixed | 0.2 | square to the helical walls |
-| `sweep` | fixed | 0.1 | layer steps rubbed; 0.12 pinches the ground |
+Every number says where it comes from; `explain()` (printed by `make solve`) groups them so,
+and a test refuses one that does not say.
+
+| Source | Meaning | Here |
+|---|---|---|
+| **solved** `free` | the solver's answer | `twist` 76: the most the widths allow |
+| **choice** `choice` | looks and size; nothing computes it, constraints may bound it | `R` 22.5, `inset` 0.88, `ring_out` 0.95, `foot_r` 11, `lip` 1.5, the meander's `band_n` 6, `band_depth` 0.7, `band_wall` 50 |
+| **override** `override`, `pinned` | set by hand where a limit, or the solver, would stand; keeps what it replaces | `wall` 1.6 (of 1.2), `ring_end` 0.8 (of 1.2) |
+| **limit** `limit` | a field of `PrintLimits` (print, material, hand), as it is | `gap` = `min_gap`, `layer`, `hoop_end` = `min_xy_wall`, `notch` = `finger_catch`, `bevel` = `elephant_foot` |
+| **derived** `derived` | computed from those listed before it | `sweep` = `layer / 2` |
+
+Constraints are what must hold of the built ball, whoever set the numbers, and each says what it
+rests on. What somebody decided is kept apart from what the printer, the material or the hand
+dictates, in `design.py` and in what `make solve` prints:
+
+| Section | Numbers | Rules |
+|---|---|---|
+| **Design choices**: on purpose, free to change | choices, overrides | ink and ground widths ≥ `wall`; ring behind notch ≥ `ring_end` |
+| **Physical limits**: not ours to choose | limits | layer steps; joint invariants; no brim needed; hoop ledge; finger catch; foot edges |
+| of these, **a print failed** there, the limit itself unknown | | hoop > 2.5; hoop behind the meander > 1.36 |
+| **Function**: else it does not work | | flat above the bed; one piece each; moves |
+
+So the twist is stopped by a choice, not by a limit: `wall` 1.6 gives 76, 1.4 gives 97 and the
+print limit's 1.2 gives 118 (section tier only).
+
+A limit or an override changed without reason fails by name:
+
+| Changed | Fails |
+|---|---|
+| `hoop_end` 1.2 → 0.2 | hoop ledge ≥ `min_xy_wall` |
+| `foot_r` 11 → 3 | stands without a brim (passes from 7.5) |
+| `foot_r` 11 → 20 | flat above the bed (passes to 17.5) |
+| `bevel` 0.3 → 0 | foot edges ≥ `elephant_foot` |
+| `notch` 1.0 → 0.3 / 3 | finger catch ≥ `finger_catch` / ring behind notch ≥ `ring_end` |
+| `sweep` 0.1 → 0 | layer steps: `sweep ≥ layer / 2` (above, from 0.12, the ground widths) |
+
+- **Layer steps.** A layer is level, so its sides are off the screw by up to half a layer along it.
+- **Brim.** No published rule for a foot's size was found; this is the slicer's own
+  (`configBrimWidthByVolumeGroups`, Bambu Studio and OrcaSlicer, `ulzy3d/brim.py`), from height,
+  the first layer's second moments and the profile's top speed. A brim under 5 mm is omitted. It
+  is a heuristic, not a test of adhesion. The ball is printed with a 5 mm brim all the same.
+- **Ring behind the notch.** The ring is 1.98 mm wide: 1.0 for the finger leaves 0.98, under the
+  1.2 limit, hence `ring_end`'s override.
+- **The hoop.** One print is known to have peeled, 2.5 mm thick and 1.36 behind the meander, its
+  ledges 0.8 wide; worst at the lower ledge. Hoop and ledges were thickened together, so which
+  did it is not known, nor how much is enough. The design had > 3.4 and ≥ 2.3 here, set just
+  under that fix's own 3.46 and 2.35: today's ball, not a limit. They are now only in the
+  figure's tests. Short hoops printed at 2.5, 3.0 and 3.5 with 1.2 ledges would find the limit.
+
+A **free** variable is solved for its objective, with no margin: "most" (maximise) is the
+highest value on its step grid meeting every constraint, "least" (minimise) the lowest. The
+search walks down from `hi` (up from `lo`) to the first value that passes; that value is the
+solution and `<name>_max` (`_min`), and what fails just past the edge binds (the last step is
+halved 6 times to find it: a whole step on, rules that gave way later fail too). A hole further
+along (below the most) does not matter, and walking needs no monotone feasibility, which
+bisection from the low end did: the twist's hole at 56 could mislead it. Walking down from 120
+to 76 costs 45 section checks, and 6 more for what binds (about 9 s; with the mesh
+rules asked of every value that passes its sections, `make solve` takes about 90 s).
 
 A **pinned** variable builds at its value but is searched over its range: the solve fails if the
-pinned value is infeasible, and reports the furthest feasible value as headroom, searched
-outward from the pinned value.
+pinned value is infeasible, and reports as headroom how far it can go from there with every step
+on the way holding, ending at the first hole. The naslakh ball no longer pins anything. Pinned or
+free, a hole narrower than a step is missed.
+
+The objective must be on the searched variable; on another it is refused. The answer is held to
+the rules of every tier: the mesh's, slow, are asked only where the sections' hold, and if they
+fail the search goes on. `solve("section")` skips them, and such an answer cannot be locked.
 
 ## Constraint tiers
 
 | Tier | Cost | Here |
 |---|---|---|
-| algebra | µs | `gap ≥ min_gap`, `ring_out − ring_in = 0.10` |
-| section | ms | ink and ground `narrow` at `wall`; hoop > 3.4; joint invariants |
-| mesh | s | hoop behind the meander ≥ 2.3; ink and ground one piece each; M3; slivers; plate fit |
+| algebra | µs | layer steps |
+| section | ms | ink and ground `narrow` at `wall`; hoop > 2.5; joint invariants; brim; flat above the bed |
+| mesh | s | hoop behind the meander > 1.36; hoop ledge; finger catch; ring behind notch; foot edges; ink and ground one piece each; M3 |
 | slicer | min | `test_sliced_figures` |
 
-The twist only changes the sections, so the search runs on the section tier (0.25 s a check),
-no 3D. Mesh tier runs in tests.
+Most twists fail on their sections (0.25 s a check), so only one that passes there is built and
+held to the mesh tier (about 24 s). `solved.lock` is written only from such a solve.
 
 **Measured** (section tier): `narrow` passes 0–76° except 56; ground fails from 77°, ink from 79°.
 A step-1 scan found twist 56 alone infeasible (a ground free end under 1.6 mm), 0–55 and 57–76
-feasible, 77+ infeasible. So a pinned value's headroom is searched from the pin toward the
-objective, where feasibility does only worsen (75–120 scanned); slow tests keep both the 75–120
-scan and the 56 hole.
+feasible, 77+ infeasible. So the twist is searched from the top down, and the hole below the
+solution does not touch it; slow tests keep both the 75–120 scan and the 56 hole.
 
 ## Lock
 
 `figures/naslakh_ball_twist/solved.lock`, JSON, one table per variant:
 
 ```json
-{"base": {"twist": 75.0, "twist_max": 76.0, "binding": ["ground widths"]}}
+{"base": {"twist": 76.0, "twist_max": 76.0, "binding": ["ground widths"],
+          "solved_for": {"values": {"R": 22.5, "inset": 0.88, "sweep": 0.1, "...": 0},
+                         "search": {"goal": "maximize twist", "from": 0, "to": 120, "step": 1.0},
+                         "rules": {"hoop": "section > 2.5", "ground widths": "section"},
+                         "drawn": {"chart": "Orthographic(steep=1.0)", "...": ""}}}}
 ```
 
-Binding holds constraint names only, no coordinates. `model.py` builds from the lock. A test
-re-solves the cheap tiers and fails on any difference, naming the key and both values.
+Binding holds constraint names only, no coordinates. `model.py` builds from the lock, and
+`lock()` refuses one whose `solved_for` is not the design's: another value, search, rule,
+threshold or thing drawn (the chart, the meander), each named with what it was and is. It first held only the answer, so a ball whose
+`sweep` or `inset` had changed was built at the old twist, feasible or not.
+
+What it cannot see is code: a rule's function, the sign's drawing or the engine changed under the
+same numbers. Solving at every import would (90 s); a test does it instead, and fails on any
+difference.
 
 ## Phase 1 interface
+
+(As first written: the twist pinned at 75. Today it is `free(0, 120, step=1.0, unit="deg")`
+with `maximize(twist)`.)
 
 ```python
 twist = pinned(75.0, lo=0.0, hi=120.0, step=1.0, unit="deg",
@@ -154,44 +227,97 @@ DESIGN = Design("naslakh_ball_twist", vars={"twist": twist, "R": R, ...},
                 build=lambda d, env: replace(BASE, twist=env["twist"], radius=env["R"], ...))
 ```
 
-## Interface, target (phase 2)
+## Phase 2: the ball and its twist as steps
 
-The same figure on a ball interface: the projection a choice, parts explicit, the seam shared.
+`ScrewBall` does every step of the model, fused in one class of ~40 fields. Phase 2 splits it
+into steps a figure composes, so the figure reads as the model does: a ball; the sign projected
+on it; the screw carrying that through the ball; two parts on either side of the seam; their
+features. `ScrewBall` stays, rebuilt as one composition of these steps, for the engine tests and
+the straight sketch.
+
+**Acceptance: byte-identical meshes.** Golden hashes of today's parts (the naslakh ball and the
+engine's toy balls) are recorded before any code moves, and must hold after. Builds are
+deterministic; the steps keep every boolean operation in today's order. Byte hashes hold only
+on the machine that recorded them; each part's volume and surface area (to 1e-5) hold anywhere,
+and are what CI checks.
+
+### Steps (`src/ulzy3d/ball/`, geometry; `ulzy3d.design` stays geometry-free)
+
+| Step | Object | Today in `ScrewBall` |
+|---|---|---|
+| ball | `Sphere(radius, foot_r, segments)`: `solid()`, `low`, `supported_below` | `ball`, `low` |
+| view | `Orthographic(steep)`, `Stereographic(steep)`: `radial(r, edge, R)` sign mm → section mm, `seen(r, R)` | `seen()`; identity radial |
+| sign on the ball | `project(sign, chart, sphere, scale) -> Top`: `seam_r(c)`, `edge` | `ink.scale(inset·R)`, `c·inset·R` |
+| screw | `Screw(rate, start, height, divisions)`: `turned(z)`, `extrude(cs)`, `slide(m, dz)` | `rate`, `turned`, `_extruded`, `slide` |
+| seam | `carry(top, screw, gap, sweep, wall) -> Seam`: `sections` (ink, hole, ground), `lattice`, `extruded(name)` | `_unwarp`, `sections`, `_swept`, `lattice` |
+| features | functions: `ring_ends`, `flat_depth`, `band_cut`, `flat_band`, `bevels`, `seam_groove`, `dimple_cut`, `dimple_rim`, `grip_cut` | the methods of the same names |
+| parts | `seam.part(name) -> Part(name, body, side)` (replaces `inside()`/`outside()`): `add(m)`, `cut(m)`, `solid()` (adds, then cuts, in call order) | `_assembled` |
+| figure | `BallFigure(name, sphere, top, screw, seam, make, summary_text)`: the `Piece`. `make()` returns `(parts, features)`, called on first use (built eagerly, `make solve` took 24 s, not 2 s); `members`, `features` are properties | `solids`, `parts`, `joints`, … |
+
+### Decided (were open)
+
+- `wall_r` = `chart.radial(edge) + 0.5`, where `edge` = `scale` (the disc's rim, as
+  `inset · R` today). Orthographic: unchanged.
+- `seen()` takes the radius after the chart: where the point lies in the section.
+- Nothing divides by r yet; when something does, the chart supplies the limit.
+- The safety net is the golden hashes, recorded first (see Acceptance).
+- **M2 enforced:** `Part.add(m)` refuses `m` unless it lies inside the part's own side of the
+  seam (`side` = the screw's extrusion of its section; `(m − side).volume() ≤ 1e-6`). Cuts are
+  free. Known limit: the ground body sits about 0.004 mm³ outside `extruded("ground")` on a toy
+  ball (the sphere's facets against the circle), so an addition built from the sphere surface
+  could be refused by the 1e-6 threshold.
+
+### The figure, composed (`design.py`)
 
 ```python
-ball  = Sphere(R).flat(pole=-1, radius=foot_r)
-sign  = Naslakh(joined=True, ring_out=RING_IN + 0.10)
-top   = project(sign, Orthographic(+1), onto=ball, scale=inset, exact=soft(steep=1.0))
-screw = Screw(axis=ball.axis, twist=twist)
-seam  = carry(top.boundary("ink"), screw, through=ball)
+def _build(d, env) -> BallFigure:
+    R, inset, rings = env["R"], env["inset"], (RING_IN, env["ring_out"])
+    sphere = Sphere(R, env["foot_r"], SEGMENTS)
+    top = project(naslakh(joined=True, ring_out=env["ring_out"]), CHART, sphere, inset * R)
+    screw = Screw.through(sphere, env["twist"], DIVISIONS)
+    seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
-ink    = Part("ink", body=seam.inside(), color="black", stands_on=ball.foot)
-ground = Part("ground", body=seam.outside(gap=gap, sweep=sweep), color="white",
-              stands_on=ball.foot)
-ink.end_at(top.seam(RING_IN), ledge=0.8)
-ground.end_at(top.seam(sign.ring_out), ledge=1.2)
-ground.cut(project(Band(ORNAMENT1[1:-1], periods=6), Mercator(), onto=ball).ground(depth=0.7))
-for p in (ink, ground):
-    p.level(top.band(RING_IN, sign.ring_out))
-    p.notch(top.band(RING_IN, sign.ring_out), depth=1.2, above=1.5)
-    p.bevel(at=ball.foot, size=0.3)
-joint = Joint(ink, ground, screw, along=seam, gap=gap, travel=2 * R + 1)
+    def make():
+        ends = ring_ends(sphere, seam, [
+            (top.seam_r(c), env["hoop_end"] if c == max(rings) else env["ring_end"])
+            for c in rings])
+        band = band_cut(sphere, BAND, int(env["band_n"]), env["band_depth"], env["band_wall"])
+        bev = bevels(sphere, seam, env["bevel"])
+        h = flat_depth(sphere, seam, top.seam_r(rings[0]), env["ring_end"])
+        # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
+        notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
+        flat = flat_band(sphere, seam, top.seam_r(rings[0]), top.seam_r(rings[1]), h, notch,
+                         env["lip"])
+        shared = ends + flat["cut"]
+        ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
+        ground = seam.part("ground").add(flat["ground"]).cut(shared).cut(band).cut(bev["ground"])
+        return [ink, ground], {"ring_ends": ends, "band": band, "flat": flat, "flat_z": h,
+                               "bevels": bev}
+    return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist"]))
 ```
 
-Open for phase 2, before charts go into `ScrewBall`:
-- `wall_r = inset · R + 0.5` has no seam factor: map it at the chart's edge, not `seam_r(1.0)`.
-- `seen()` takes the radius *after* the chart (where the point lies in the section).
-- The radial scale `radial(r) / r` needs its limit at r = 0.
-- A safety test must compare against volumes and `xy_gap` recorded *before* the change.
-- `Part.add()` refusing additions outside its side (M2 enforced).
+The ball has no seam groove, grip or dimple, so it makes no cut for them. ScrewBall still
+subtracts them empty, so this composition's meshes differ from ScrewBall's in the last bit; the
+shape is the same (volume and area, `test_shapes_are_todays`), and the byte hashes were
+re-recorded once for it. Every radius of a round
+seam is `top.seam_r(c)`. Two were `c * inset * R`, to keep the recorded bytes, and any other chart
+was refused; the bytes turned out the same without.
+
+Constraints read the figure: `fig.seam.sections`, `fig.seam.lattice`, `fig.assembled()`,
+`fig.features["band"]`, `fig.top.seam_r(...)`. `CHART` may be any chart; the rules judge the
+ball it gives.
 
 ## Variants
 
-- **A, baseline**: twist pinned 75. Acceptance: feasible; headroom 76; binding "ground widths".
-- **A′, the question turned round** (test only): twist fixed 75, `R` free 18–30 step 0.5,
-  minimise. Expect 22.5: the hoop binds there (`R · 0.164 − 0.232 > 3.4` needs R > 22.15), not
-  the widths. A miss is a finding, not a test to loosen.
-- **B, stereographic**: the sign drawn through a stereographic chart, edge kept at 56.7°.
+- **A, baseline**: twist solved, maximised: 76; binding "ground widths" (77 fails).
+  (First: twist pinned 75, headroom 76.)
+- **A′, the question turned round** (test only): twist fixed at the solved 76 (read from
+  `solved.lock`), `R` free 18–30 step 0.05, minimise. **Measured**: 22.45, binding "ground
+  widths". Going up in R the ink's widths hold first (from 22.35), then the ground's. At twist 75: 22.35, the ground too. An earlier version said the hoop binds, then held to 3.4: on a
+  0.5 grid all three fail at 22.0 and none at 22.5, which does not tell them apart. So the 22.5
+  chosen is 0.05 above the least, not the least itself.
+- **B, stereographic: dropped** (2026-12-19), no figure of it; a test builds it: widths,
+  hoop ledge, ring behind the notch and moves fail. The sign drawn through a stereographic chart, edge kept at 56.7°.
   Predicted infeasible at any twist: the ring narrows ×0.60 in plan (1.98 → 1.19 mm measured < 1.6).
   **Measured** (one-off probe, sign warped radially, `narrow` at wall 1.6; only twists 0 and 75
   probed): infeasible at both. Ink and ground both fail ("narrower than 1.60 mm somewhere"; 5
@@ -199,21 +325,20 @@ Open for phase 2, before charts go into `ScrewBall`:
   the ink's ring (offset by the gap), so the ring is the likely cause for both. The ring maps to
   17.62–18.81 mm, 1.19 mm wide (1.98 unwarped). A separate opening test on the ring band (not
   `narrow`) has it survive only up to 1.15 mm; the warped ink's widest feature is 2.95 mm.
-  Options for the user: a thinner wall for B, but it is capped at the 1.2 mm print limit, and
-  even there the ring fails by about 0.05 mm (the ring band survives opening only to 1.15 mm, against 1.2 mm), so this option needs a wider ring too; a
-  wider ring; the chart matched at the ring rather than the edge; or drop B. Building B
-  (charts, `--variant`) waits for the choice.
+  A thinner wall does not save it: at the 1.2 mm print limit the ring still fails by 0.05 mm.
+  A wider ring would change the sign, and matching the chart at the ring was not tried. The
+  `Stereographic` chart stays in the engine, tested, with no figure on it.
 
 ## Report (shape)
 
 ```
-twist    75     pinned; headroom to 76, then ground widths fail
-hoop     3.46   > 3.4 (slack 0.06)          3.5 nominal; 2.5 mm peeled off
-behind   2.35   ≥ 2.3 (slack 0.05)          [mesh]
+twist    76     solved (most); 77: ground widths fail
+hoop     3.46   > 2.5 (slack 0.96)          a print peeled at 2.5
+behind   2.35   > 1.36                      [mesh] the same print
 ```
 
 ## Open
 
 - Surface widths and thickness square to the seam (×0.86 at the rim) as constraints: both would
-  lower the headroom below 75.
+  lower the solved twist below 76.
 - Free `inset`: trades sign size for hoop strength; needs a second objective.

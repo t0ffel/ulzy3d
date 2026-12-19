@@ -49,7 +49,7 @@ together by hand, are one object per part. No supports, except under naslakh_bal
 - **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
   sign: the black part is its strokes, the white part its ground, a hoop round the middle,
-  3.5 mm thick, holding the ground together. They interlock right through the ball along a 75° twist, so from
+  3.5 mm thick, holding the ground together. They interlock right through the ball along a 76° twist (the most the widths allow), so from
   below the sign comes out swirled. Round its middle, on the white hoop, runs the square
   meander of soyombo_ball, raised 0.7 mm. Each part prints upright on its foot with **tree supports**
   under the lower half of the ball, as the vortex ball it is after is printed: support type
@@ -77,7 +77,10 @@ what sets it apart from its siblings, a bracelet's ornament or how a Soyombo mov
    (`piece.py`), `name` the same as the folder's, and its mechanism a `Joint`. It never imports
    the sketch. Now `make figure` and `make test` know it.
 3. **Design**, `design.py`, optional: a figure may define itself as variables with their
-   reasons, constraints and an objective (`ulzy3d.design`). `model.py` then builds `PIECE` from
+   reasons, constraints and an objective (`ulzy3d.design`). Each variable says where its value
+   comes from: `free` (solved), `choice`, `override` of a limit, `limit` or `derived`; each
+   constraint what it rests on: design, physical, evidence (a print failed) or function. Keep
+   what was decided apart from what is dictated. `model.py` then builds `PIECE` from
    `solved.lock`, and `make solve FIG=NAME` rewrites the lock when the design changes (a test
    fails on a stale lock).
 4. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
@@ -108,6 +111,7 @@ src/ulzy3d/             the engine
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   ornaments.py          ornament motifs as grids
   limits.py             PrintLimits: every print and material limit, in one place
+  brim.py               would the slicer give a part a brim, from its foot and height
   joints/               composable joint primitives + built-in mechanical verification contracts:
     base.py               Joint, BoundJoint, verify_all
     beam.py               cantilever strain (no CAD)
@@ -129,8 +133,16 @@ src/ulzy3d/             the engine
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's moon and flame from the front, for the flat figures
   naslakh.py            the түмэн наслах, the round longevity sign, as a 2D section
-  screwball.py          ScrewBall: a ball of an ornament's strokes and its ground, screwed together,
-                        a meander round its middle
+  ball/                 a ball of two parts that screw together, in steps:
+    sphere.py             Sphere, and project(): a sign projected onto its top (Top)
+    charts.py             Chart: Orthographic, Stereographic
+    screw.py              Screw: a constant twist along z
+    seam.py               carry(): the sign carried down the screw as a Seam (sections, lattice, parts)
+    features.py           ring ends, band, flat, bevels, groove, dimple, grip: cuts and additions
+    figure.py             Part (body, additions, cuts) and BallFigure, the Piece
+    measure.py            what a built ball measures, for constraints: ledge, notch, foot, brim
+  screwball.py          ScrewBall: the steps of `ball/` composed into one class, for the
+                        straight sketch and the engine's tests
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over);
