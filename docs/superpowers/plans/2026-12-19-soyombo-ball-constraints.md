@@ -20,16 +20,17 @@ shape (height pinned at 11); the last task frees the height.
 - Every `Var` has a source other than `fixed` and a `why`; every rule a `basis` and a `why`.
 - Move the reasons now in `model.py`'s comments into `why=`; do not lose any.
 - One searched variable: `height`. No change to `ulzy3d.design`.
-- Shapes hold to `rel=1e-5` (spec, Safety net) through Task 4, but for the body's one
-  re-recording in Task 2.
+- Shapes hold to `rel=1e-5` (spec, Safety net) through Task 5, but for two
+  re-recordings: the body in Task 2, the cap in Task 4.
+- Art carries no millimetres; the steps that make it solid know no art by name.
 
 ## Review Focus
 
 - Heights where the mouth does not hold the ball at all: `play` is infinite, not a NaN or an error (Task 1).
-- `_build` at a hopeless height: checking section rules must not build the parts or raise (Task 4).
-- The joint's defaults changed later: the lock is refused as stale (Task 4).
-- A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 3).
-- `band_n` arrives as a float from the env: used as an int where it counts (Task 3).
+- `_build` at a hopeless height: checking section rules must not build the parts or raise (Task 5).
+- The joint's defaults changed later: the lock is refused as stale (Task 5).
+- A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 4).
+- `band_n` arrives as a float from the env: used as an int where it counts (Task 4).
 
 ---
 
@@ -102,7 +103,85 @@ def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying
 - [ ] **Step 6: Run** `make test FIG=soyombo_ball` — PASS. Commit "soyombo_ball: the moon ridged as
   the flame is".
 
-### Task 3: Art, parts, connectors
+### Task 3: The Art record
+
+**Files:**
+- Create: `src/ulzy3d/art.py`, `tests/test_art.py`
+- Modify: `src/ulzy3d/emblem.py` (`FLAME`, `MOON`), `src/ulzy3d/ornaments.py` (`MEANDER`),
+  `src/ulzy3d/relief.py` (`raised`), `tests/test_relief.py`
+
+**Interfaces:**
+
+```python
+@dataclass(frozen=True)
+class Art:
+    name: str
+    draw: Callable[[], CrossSection]
+    unit: str                                   # "112 = ring radius"
+    pieces: int = 1
+    holes: int = 0
+    convex: bool = False
+    tile: tuple[float, float] | None = None     # repeats along x; drawn within (0, 0)..tile
+    anchors: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    outline: CrossSection                       # cached property
+    def check(self) -> list[str]                # each error starts with the name
+    def place(self, scale, at=(0, 0), turn=0.0, round_r=0.0) -> CrossSection    # mm; scaled, turned, moved, points rounded
+    def anchor(self, name, scale, at=(0, 0), turn=0.0) -> np.ndarray            # as place moves it
+    def ground(self) -> CrossSection            # tile less outline; ValueError without a tile
+    def digest(self) -> str                     # 12 hex of sha256: sorted contours to 1e-4, frame, anchors
+
+def grid_art(name, rows: Sequence[str], unit="1 = a cell", **frame) -> Art      # '#' drawn; first row on top
+raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; convex only, else ValueError
+```
+
+  `MEANDER = grid_art("meander", ORNAMENT1[1:-1], pieces=3)`. `raised` is the hull of the outline
+  at 0 and at `height - bevel`, and of it offset inward by `bevel` (miter) at `height`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_shared_art_keeps_to_its_frame():
+    for a in (emblem.FLAME, emblem.MOON, ornaments.MEANDER):
+        assert not a.check(), a.name
+
+@pytest.mark.parametrize("change, says", [
+    (dict(draw=lambda: FLAME.outline - CrossSection.circle(5)), "hole"),
+    (dict(draw=lambda: FLAME.outline + CrossSection.circle(5).translate((300, 0))), "2 outlines"),
+    (dict(convex=True), "convex"),
+    (dict(tile=(10.0, 10.0)), "tile"),
+])
+def test_art_out_of_its_frame_is_named(change, says):
+    errs = replace(FLAME, **change).check()
+    assert errs and errs[0].startswith("flame") and says in errs[0]
+
+def test_grid_rows_must_be_equally_long():
+    with pytest.raises(ValueError, match="rows"): grid_art("bad", ("#..", "#."))
+
+def test_place_scales_turns_then_moves():
+    a = Art("dot", lambda: CrossSection.square((1, 1)), "1 = side", anchors={"corner": (1, 0)})
+    assert a.place(2, at=(5, 0), turn=90).bounds() == pytest.approx((3, 0, 5, 2))
+    assert a.anchor("corner", 2, at=(5, 0), turn=90) == pytest.approx((5, 2))
+
+def test_digest_tells_a_redrawing():
+    moved = replace(FLAME, anchors={**FLAME.anchors, "cord": (4, 60)})
+    redrawn = replace(FLAME, draw=lambda: FLAME.outline.scale((1.01, 1)))
+    assert replace(FLAME).digest() == FLAME.digest()
+    assert len({FLAME.digest(), moved.digest(), redrawn.digest()}) == 3
+
+def test_raised_is_flat_on_top_with_a_bevelled_edge():
+    m = raised(CrossSection.square((10, 10)), height=3, bevel=0.5)
+    assert m.volume() == pytest.approx(10 * 10 * 2.5 + (100 + 81 + 90) / 3 * 0.5, rel=1e-4)
+    with pytest.raises(ValueError, match="convex"): raised(MOON.outline, 3, 0.5)
+```
+
+- [ ] **Step 2: Run** `uv run pytest tests/test_art.py tests/test_relief.py` — FAIL, no `ulzy3d.art`.
+- [ ] **Step 3: Implement.** Leave `flame_section`, `moon_circles` and `ORNAMENT1` as they are:
+  spinner, gear, twist and the naslakh ball use them.
+- [ ] **Step 4: Run** the same — PASS; `uv run pytest tests/test_figures.py` — PASS (the engine
+  imports no figure).
+- [ ] **Step 5: Commit** "Art: flat drawings with a unit, a frame and anchors; shared ones named".
+
+### Task 4: Art, parts, connectors
 
 **Files:**
 - Create, in `figures/soyombo_ball/`: `art.py`, `parts.py`, `connectors.py`, `figure.py`
@@ -111,27 +190,22 @@ def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying
 **Interfaces** (lengths mm; bodies are today's, with globals made arguments):
 
 ```python
-# art.py: imports nothing from the other three
-MEANDER: tuple[str, ...]                   # ORNAMENT1[1:-1]
-HANG = (3.5, 60)                           # flame units: where the art leaves room for the cord
-FLAME_WIDTH = 112                          # ring radius in flame units
-def flame() -> CrossSection                # flame units, bulb's centre at the origin
-def moon() -> CrossSection                 # ring radius 1, ring's centre at the origin
-def ray(out, foot_r, tip_r) -> tuple[tuple[float, float], tuple[float, float]]
-    # (mm beyond the ring, radius) of a drop's two discs: (-0.6, foot_r), (out - tip_r, tip_r)
-def halo(r, d) -> list[tuple[float, float]]    # V groove's section, (radius, depth)
-def check(flame=None, moon=None, meander=None) -> list[str]    # frames; None: this module's own
+# art.py: the list of all art on this figure
+from ulzy3d.emblem import FLAME, MOON
+from ulzy3d.ornaments import MEANDER
+RAY, RAY_SHORT: Art        # hull of two 32-sided discs on the y axis, 1 = ring radius, convex:
+                           # (R - 0.6, 2.1) and (R + out - 0.6, 0.6), over R = 19.3; out 5.0, 2.8
+ART = (FLAME, MOON, MEANDER, RAY, RAY_SHORT)
 
 # parts.py
 @dataclass(frozen=True)
 class Sun:   dome: Manifold; pin: Manifold     # two of the domes
 @dataclass(frozen=True)
 class Ring:  hoop: Manifold; cap: Manifold
-def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band_n, band_cut, band_wall) -> Sun
-def ring(socket, rays: int, ray_long, ray_short, ray_foot, ray_tip, halo_r, halo_d) -> Ring
-def placed(art: CrossSection, scale, y, tip_r) -> CrossSection      # scaled, moved, points rounded
+def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band: Art, band_n, band_cut, band_wall) -> Sun
+def ring(socket, ray: CrossSection, ray_short: CrossSection, rays: int, halo_r, halo_d) -> Ring    # placed, in mm
 def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold
-def band_cell(ball_r, band, n: int) -> float   # narrowest: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
+def band_cell(ball_r, band: Art, n: int) -> float   # narrowest: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
 
 # connectors.py: knows sizes and places, imports neither art nor parts
 @dataclass(frozen=True)
@@ -170,12 +244,9 @@ def test_only_the_webs_join_the_body():
         assert (web ^ its).volume() > 1 and (web ^ b.ring.hoop).volume() > 1
         assert (web ^ other).volume() == 0
 
-def test_art_is_held_to_its_frame():
-    assert not art.check()
-    holed = art.flame() - CrossSection.circle(5)
-    assert "flame" in " ".join(art.check(flame=holed))
-    assert "moon" in " ".join(art.check(moon=art.moon() + CrossSection.circle(0.1).translate((9, 9))))
-    assert "meander" in " ".join(art.check(meander=("#..", "#.")))
+def test_art_is_listed_and_in_its_frame():
+    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "ray", "short ray"]
+    assert not [e for a in art.ART for e in a.check()]
 
 def test_band_cells():
     assert parts.band_cell(15.0, art.MEANDER, 6) == pytest.approx(1.278, abs=1e-3)
@@ -194,18 +265,20 @@ def test_pieces_are_made_only_when_asked_for():
   each asserts.
 - [ ] **Step 4: Look for leftovers.** `grep -nE "\b(15|19\.3|112)\b" figures/soyombo_ball/{parts,connectors,figure}.py`
   finds no size that should have been an argument.
-- [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS, `test_shapes_are_todays` among them.
+- [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS but for the cap's shape. Check that old and
+  new cap differ by under 0.1 mm^3 in all, then re-record `SHAPES["cap"]`. Others unchanged.
 - [ ] **Step 6: Commit** "soyombo_ball: art, parts and connectors apart".
 
-### Task 4: The design, height pinned at 11
+### Task 5: The design, height pinned at 11
 
 **Files:**
 - Create: `figures/soyombo_ball/design.py`, `figures/soyombo_ball/solved.lock` (by `make solve`)
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces:**
-- Consumes: Task 1's `play`, Task 3's `art`, `parts`, `connectors`, `figure`.
-- Produces: `design() -> Design`, `DESIGN`; lock variant `"base"`.
+- Consumes: Task 1's `play`, Task 4's `art`, `parts`, `connectors`, `figure`.
+- Produces: `design(**art: Art) -> Design`, `DESIGN`; lock variant `"base"`. `art` swaps drawings by
+  keyword (`flame`, `moon`, `meander`, `ray`, `ray_short`); `drawn` holds each one's `digest()`.
 
 Variables, rules, tiers and bases: exactly the spec's two tables, rule names as below. The choices
 stand under the headings sun, ring, moon, flame, connectors.
@@ -226,7 +299,7 @@ above 0 and at most `pin_play`; turned 4 deg either way, it hits.
     ("hang_r", 2.3, "wall round the cord"), ("web_flame", 2.5, "webs"),
     ("band_wall", 40.0, "prints without supports"),
     ("pin_play", 0.25, "pin push fit"),     ("pin_play", -0.05, "parts apart"),
-    ("ray_long", 10.0, "rays clear"),       ("halo_r", 18.5, "halo on the cap's front"),
+    ("halo_r", 18.5, "halo on the cap's front"),
 ])
 def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule): ...
     # env = DESIGN._env(**{"height": DESIGN.lock().env["height"], name: value}): derived ones follow
@@ -240,10 +313,12 @@ def test_lock_is_stale_when_the_joints_defaults_change():
         d.lock()
 ```
 
-  "webs join" has its control in Task 3: without webs the body is three pieces.
+  "webs join" has its control in Task 4: without webs the body is three pieces.
 
-  "hangs upright" depends on `HANG`, drawn, not a variable. Its control: the rule's measure with
-  the piece's `hang_at` moved to flame units (10, 60) gives 2.27 deg, over 1.5.
+  And redrawings, through `design(...)`, each with the rule it breaks: a ray 10 mm out
+  (`(R + 10 - 0.6) / R`) breaks "rays clear"; a flame with its `cord` at (10, 60) breaks "hangs upright"
+  (2.27 deg); a flame with a hole breaks "art fits its frame"; any of them makes `lock()` raise
+  "stale lock".
 
 - [ ] **Step 2: Run them** — FAIL, no module `design`.
 - [ ] **Step 3: Write `design.py`.** Run `make solve FIG=soyombo_ball` (about 2 minutes: some 8
@@ -256,7 +331,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   shapes unchanged.
 - [ ] **Step 6: Commit** "soyombo_ball: defined by its constraints, height pinned at 11, locked".
 
-### Task 5: The height solved (only if 10.8 is chosen)
+### Task 6: The height solved (only if 10.8 is chosen)
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
