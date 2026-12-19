@@ -198,6 +198,17 @@ class Design:
 
     # -- lock -------------------------------------------------------------------------
 
+    def _solved_for(self, env: Env) -> dict[str, dict]:
+        """All a solution rests on that can be written down: the other variables, what was
+        searched and how, and the rules. Not the code: a rule's function or the engine may
+        change unseen here, which only solving again tells."""
+        v = self._searched()
+        search = {} if v is None else {"goal": f"{self.objective[0]} {v.name}", "from": v.lo,
+                                       "to": v.hi, "step": v.step}
+        return {"values": {k: env[k] for k in self.vars if v is None or k != v.name},
+                "search": search,
+                "rules": {c.name: f"{c.tier} {c.says}".strip() for c in self.constraints}}
+
     def lock(self) -> Solution:
         path = self.lock_file
         hint = f"run `make solve FIG={self.name}`"
@@ -211,10 +222,16 @@ class Design:
         env = self._env()
         v = self._searched()
         if v is not None and v.name not in env:
+            if v.name not in table:
+                raise ValueError(f"{path}: stale lock: it solves no {v.name}; {hint}")
             env = self._env(**{v.name: table[v.name]})
         elif v is not None and table.get(v.name) != env[v.name]:
             raise ValueError(f"{path}: stale lock: {v.name} is {env[v.name]:g} in the design "
                              f"but {table.get(v.name)} in the lock; {hint}")
+        changed = _differences(table.get("solved_for", {}), self._solved_for(env))
+        if changed:
+            raise ValueError(f"{path}: stale lock, solved for another design: "
+                             + "; ".join(changed) + f"; {hint}")
         headroom = {k: x for k, x in table.items() if k.endswith(("_max", "_min"))}
         return Solution(self, env, headroom, list(table.get("binding", [])), {})
 
@@ -265,6 +282,7 @@ class Solution:
             out[v.name] = self.env[v.name]
         out.update(self.headroom)
         out["binding"] = list(self.binding)
+        out["solved_for"] = self.design._solved_for(self.env)
         return out
 
     def write_lock(self) -> None:
@@ -275,6 +293,17 @@ class Solution:
         data = json.loads(path.read_text()) if path.exists() else {}
         data[self.design.variant] = self.as_lock()
         path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
+
+
+def _differences(locked: dict[str, dict], now: dict[str, dict]) -> list[str]:
+    """What is not the same in two `Design._solved_for`, each "name was -> is"."""
+    out = []
+    for part, new in now.items():
+        old = locked.get(part, {})
+        out += [f"{k} {old.get(k, 'absent')} -> {new.get(k, 'absent')}"
+                for k in dict.fromkeys([*old, *new])
+                if k not in old or k not in new or old[k] != new[k]]
+    return out
 
 
 def scan(design: Design, values: Iterable[float], upto: Tier = "section"

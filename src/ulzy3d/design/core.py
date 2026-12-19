@@ -189,6 +189,7 @@ class Constraint:
     slack: Callable[[Env, Any], float] | None = None
     exprs: tuple[Expr, ...] = ()
     basis: Basis = "unsaid"
+    says: str = ""          # the comparison, "> 2.5", where there is one to write down
 
     def because(self, why: str) -> Constraint:
         return replace(self, why=why)
@@ -215,7 +216,7 @@ class Measure:
         def slack(env: Env, built: Any) -> float:
             return _compare(op, self.fn(env, built), limit)[1]
 
-        return Constraint(self.name, self.tier, check, slack=slack)
+        return Constraint(self.name, self.tier, check, slack=slack, says=f"{op} {limit:g}")
 
     def __ge__(self, limit: float): return self._constraint(">=", limit)
     def __gt__(self, limit: float): return self._constraint(">", limit)

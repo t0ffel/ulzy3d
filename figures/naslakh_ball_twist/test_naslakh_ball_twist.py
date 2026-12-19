@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -11,7 +12,7 @@ from manifold3d import CrossSection, JoinType
 
 from figures.naslakh_ball_twist import model as f
 from figures.naslakh_ball_twist.design import BAND, DESIGN, design
-from ulzy3d.design import scan
+from ulzy3d.design import choice, scan
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
@@ -237,6 +238,15 @@ def test_side_walls_swept_for_the_layer_steps():
 def test_lock_is_fresh():
     got, pinned = DESIGN.solve().as_lock(), json.loads(DESIGN.lock_file.read_text())["base"]
     assert got == pinned, "re-solved differs from solved.lock: run `make solve FIG=naslakh_ball_twist`"
+
+
+@pytest.mark.parametrize("name, value", [("sweep", 0.15), ("inset", 0.95), ("wall", 1.2)])
+def test_a_changed_number_is_not_built_from_the_old_lock(name, value):
+    d = design()
+    d.vars[name] = choice(value)
+    d = replace(d, constraints=[c for c in d.constraints if not c.exprs])
+    with pytest.raises(ValueError, match=f"stale lock.*{name} "):
+        d.lock()
 
 
 def test_twist_solved_to_76_the_ground_stops_77():

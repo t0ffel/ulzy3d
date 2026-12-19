@@ -218,3 +218,32 @@ def test_binding_is_what_gives_way_first_not_all_that_fails_a_step_on(x, sense):
     cons = [(sign * x <= 4.6).named("late"), (sign * x <= 4.3).named("early")]
     s = Design("b", {"x": x}, sense(x), lambda d, e: None, cons).solve()
     assert list(s.headroom.values()) == [sign * 4.0] and s.binding == ["early"]
+
+
+def locked_toy(f, wall=1.6, hi=10, step=1.0, most=4.0, extra=()):
+    """x as large as `most` lets it; the piece is x itself."""
+    x = free(0, hi, step=step)
+    size = Measure("size", "section", lambda e, b: b) <= most
+    return Design("l", {"x": x, "wall": choice(wall)}, maximize(x), lambda d, e: e["x"],
+                  [size, *extra], lock_file=f)
+
+
+@pytest.mark.parametrize("change, named", [
+    ({"wall": 1.2}, r"wall 1\.6 -> 1\.2"), ({"hi": 20}, "to 10 -> 20"),
+    ({"step": 0.5}, r"step 1\.0 -> 0\.5"), ({"most": 3.0}, "size section <= 4 -> section <= 3"),
+    ({"extra": [Constraint("new", "algebra", lambda e, b: [])]}, "new absent -> algebra")])
+def test_a_lock_solved_for_another_design_is_refused(tmp_path, change, named):
+    f = tmp_path / "solved.lock"
+    locked_toy(f).solve().write_lock()
+    assert locked_toy(f).lock().env == {"x": 4.0, "wall": 1.6}
+    with pytest.raises(ValueError, match=f"stale lock.*{named}.*make solve"):
+        locked_toy(f, **change).lock()
+    locked_toy(f, **change).solve().write_lock()
+    locked_toy(f, **change).lock()
+
+
+def test_a_lock_that_does_not_say_what_it_was_solved_for_is_refused(tmp_path):
+    f = tmp_path / "solved.lock"
+    f.write_text('{"base": {"x": 4.0, "x_max": 4.0, "binding": ["size"]}}')
+    with pytest.raises(ValueError, match="stale lock"):
+        locked_toy(f).lock()

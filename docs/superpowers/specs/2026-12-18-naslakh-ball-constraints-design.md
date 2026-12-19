@@ -179,11 +179,20 @@ solution does not touch it; slow tests keep both the 75–120 scan and the 56 ho
 `figures/naslakh_ball_twist/solved.lock`, JSON, one table per variant:
 
 ```json
-{"base": {"twist": 76.0, "twist_max": 76.0, "binding": ["ground widths"]}}
+{"base": {"twist": 76.0, "twist_max": 76.0, "binding": ["ground widths"],
+          "solved_for": {"values": {"R": 22.5, "inset": 0.88, "sweep": 0.1, "...": 0},
+                         "search": {"goal": "maximize twist", "from": 0, "to": 120, "step": 1.0},
+                         "rules": {"hoop": "section > 2.5", "ground widths": "section"}}}}
 ```
 
-Binding holds constraint names only, no coordinates. `model.py` builds from the lock. A test
-re-solves the cheap tiers and fails on any difference, naming the key and both values.
+Binding holds constraint names only, no coordinates. `model.py` builds from the lock, and
+`lock()` refuses one whose `solved_for` is not the design's: another value, search, rule or
+threshold, each named with what it was and is. It first held only the answer, so a ball whose
+`sweep` or `inset` had changed was built at the old twist, feasible or not.
+
+What it cannot see is code: a rule's function, the sign's drawing or the engine changed under the
+same numbers. Solving at every import would (9 s); a test does it instead, and fails on any
+difference.
 
 ## Phase 1 interface
 
