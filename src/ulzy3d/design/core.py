@@ -12,16 +12,21 @@ Env = Mapping[str, float]
 Tier = Literal["algebra", "section", "mesh"]
 TIERS: tuple[Tier, ...] = ("algebra", "section", "mesh")
 
-# Where a variable's value comes from, in the order `explain` lists them:
+# Where a variable's value comes from, and what a constraint rests on:
 Source = Literal["solved", "choice", "override", "limit", "derived", "fixed"]
-SOURCES: dict[Source, str] = {
-    "solved": "the solver's answer",
-    "choice": "design choices: looks, size",
-    "override": "set by hand over a limit or the solver",
-    "limit": "print, material and hand limits, taken as they are",
-    "derived": "computed from the others",
-    "fixed": "fixed, source not given",
-}
+Basis = Literal["design", "physical", "evidence", "function", "unsaid"]
+
+# What `explain` prints, in order, so that what somebody decided is never listed among what the
+# printer, the material or the hand dictates: title, the variables' sources, the rules' bases.
+SECTIONS: tuple[tuple[str, tuple[Source, ...], tuple[Basis, ...]], ...] = (
+    ("SOLVED: the solver's answer", ("solved",), ()),
+    ("DESIGN CHOICES: decided on purpose, free to change", ("choice", "override"), ("design",)),
+    ("PHYSICAL LIMITS: print, material, hand; not ours to choose", ("limit",),
+     ("physical", "evidence")),
+    ("FUNCTION: what it must do to work at all", (), ("function",)),
+    ("COMPUTED from the others", ("derived",), ()),
+    ("NOT SAID where from", ("fixed",), ("unsaid",)),
+)
 
 # comparison -> (sign of the slack, strict, symbol of the violation)
 _CMP = {
@@ -173,7 +178,9 @@ def pinned(value: float, lo: float, hi: float, step: float | None = None, unit: 
 class Constraint:
     """A rule checked at one tier. `check(env, built)` returns the errors, empty when met;
     `built` is None for "algebra", else the piece. `exprs` holds the Exprs of an algebra
-    rule so a Design can collect its Vars."""
+    rule so a Design can collect its Vars. `basis` is what it rests on: "design" (somebody
+    wants it so), "physical" (a limit of print, material or hand), "evidence" (a print failed
+    there; the limit itself is not known) or "function" (else it does not work)."""
 
     name: str
     tier: Tier
@@ -181,9 +188,13 @@ class Constraint:
     why: str = ""
     slack: Callable[[Env, Any], float] | None = None
     exprs: tuple[Expr, ...] = ()
+    basis: Basis = "unsaid"
 
     def because(self, why: str) -> Constraint:
         return replace(self, why=why)
+
+    def on(self, basis: Basis) -> Constraint:
+        return replace(self, basis=basis)
 
     def named(self, name: str) -> Constraint:
         return replace(self, name=name)

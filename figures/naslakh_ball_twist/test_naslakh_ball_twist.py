@@ -122,7 +122,7 @@ def test_no_slivers_the_slicer_would_leave_out():
 
 def test_the_white_hoop_is_thick_and_ends_in_ledges_three_beads_wide():
     """2.5 mm at most and 0.8 at its ledges, its strands peeled off, worst at the lower ledge
-    over the supports."""
+    over the supports. 3.4 is today's ball, kept from slipping; not a limit."""
     inner = P.top.seam_r(f.RING_OUT) + P.seam.lattice.xy_gap
     assert R - inner > 3.4                                       # at the middle
     out = CrossSection.circle(R + 1, 384) - CrossSection.circle(inner - 0.05, 384)
@@ -144,7 +144,7 @@ def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
     assert BAND == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
     assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
     behind = cut.min_gap(a["ink"], 3.0) - P.seam.lattice.xy_gap  # hoop left behind the cut
-    assert behind >= 2.3
+    assert behind >= 2.3                                        # today's ball, not a limit
     _, _, z0, _, _, z1 = cut.bounding_box()
     assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
 
@@ -266,7 +266,7 @@ def test_a_lone_hole_at_56_degrees():
 @pytest.mark.slow
 def test_the_question_turned_round_is_stopped_by_the_ground():
     """A': twist fixed at the solved 76, the smallest ball. The ground's widths stop it just
-    under the 22.5 chosen; the hoop would hold on a smaller one."""
+    under the 22.5 chosen; the hoop is nowhere near the one that peeled."""
     d = design(search="R")
     s = d.solve()
     assert s.env["R"] == pytest.approx(22.45) and s.binding == ["ground widths"]
@@ -274,11 +274,22 @@ def test_the_question_turned_round_is_stopped_by_the_ground():
     assert errs and not any(m.startswith("hoop") for m in errs)
 
 
-def test_every_number_says_where_it_comes_from():
+def test_every_number_and_rule_says_what_it_rests_on():
     for which in (DESIGN, design("R")):
         unsaid = [k for k, v in which.vars.items() if v.source == "fixed" or not v.why]
+        unsaid += [c.name for c in which.constraints if c.basis == "unsaid" or not c.why]
         assert not unsaid, unsaid
     assert DESIGN.vars["wall"].of == DESIGN.vars["ring_end"].of == 1.2
+
+
+def test_what_was_chosen_is_not_listed_as_a_physical_limit():
+    out = DESIGN.lock().explain()
+    chosen, rest = out.split("\nDESIGN CHOICES")[1].split("\nPHYSICAL LIMITS")
+    physical = rest.split("\nFUNCTION")[0]
+    for name in ("R =", "inset =", "wall =", "ring_end =", "ground widths ["):
+        assert f"\n  {name}" in chosen and f"\n  {name}" not in physical, name
+    for name in ("gap =", "notch =", "hoop ledge [", "hoop [section, a print failed]"):
+        assert f"\n  {name}" in physical and f"\n  {name}" not in chosen, name
 
 
 @pytest.mark.parametrize("name, value, rule", [

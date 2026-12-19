@@ -196,12 +196,18 @@ def test_derived_must_follow_what_it_uses():
         Design("d", {"b": derived(a * 2), "a": a}, maximize(a), lambda d, e: None)
 
 
-def test_explain_groups_values_by_source():
-    out = sourced().solve().explain()
-    heads = [line.split(":")[0].strip() for line in out.splitlines()
-             if line.startswith(" ") and not line.startswith("  ")]
-    assert heads == ["solved", "choice", "override", "limit", "derived", "constraints"]
+def test_explain_keeps_choices_apart_from_physical_limits():
+    d = sourced()
+    d.constraints.append(Constraint("thin", "algebra", lambda e, b: []).on("evidence"))
+    parts = [p.splitlines() for p in d.solve().explain().split("\n\n")[1:]]
+    names = {head.split(":")[0]: [line.split()[0] for line in body] for head, *body in parts}
+    assert names == {"SOLVED": ["x"], "DESIGN CHOICES": ["look", "wall"],
+                     "PHYSICAL LIMITS": ["layer", "thin"],
+                     "COMPUTED from the others": ["half", "twice"],
+                     "NOT SAID where from": ["cap"]}
+    out = d.solve().explain()
     assert "wall = 1.6 mm  [override of 1.2 mm]" in out
+    assert "thin [algebra, a print failed]" in out
 
 
 @pytest.mark.parametrize("x, sense", [

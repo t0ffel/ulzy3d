@@ -55,12 +55,12 @@ Three levels: what both parts share, what each part owns, what holds between the
 **Ground (white)**: the ball outside the seam's `hole`. The hole is the ink offset by the gap in
 a horizontal section (`xy_gap` = 0.2 / cos 30.6° = 0.232), then swept 0.1 mm along the screw
 each way (room for layer steps; it widens the gap only where a wall faces round).
-- Hoop at the middle: `R − (ring_out · inset · R + xy_gap)` > **3.4 mm** (3.458 today; 3.5
-  nominal; 2.5 peeled off). Ends in 1.2 mm ledges (`hoop_end`, three beads), 9.8 mm above and
+- Hoop at the middle: `R − (ring_out · inset · R + xy_gap)` > **2.5 mm**, which peeled
+  (3.457 today). Ends in 1.2 mm ledges (`hoop_end`, three beads), 9.8 mm above and
   below the middle.
 - Meander: `ORNAMENT1[1:-1]`, 6 periods, its ground cut 0.7 deep, Mercator cells, at ±12.4°
   latitude (derived from 5 rows × 12 columns × 6 periods). Down-facing walls ≥ 50° from flat.
-  Hoop behind it: `band_cut.min_gap(ink) − xy_gap` ≥ 2.3 mm (3D; about 2.35 today).
+  Hoop behind it: `band_cut.min_gap(ink) − xy_gap` > 1.36 mm, which peeled (3D; 2.35 today).
 
 **Both parts, within the ring's band** (`flats`, ring_in to ring_out):
 - Pull flat 13.7 mm below the centre, as deep as the ring's inner ledge on top; ink strokes and
@@ -105,8 +105,21 @@ and a test refuses one that does not say.
 | **limit** `limit` | a field of `PrintLimits` (print, material, hand), as it is | `gap` = `min_gap`, `layer`, `hoop_end` = `min_xy_wall`, `notch` = `finger_catch`, `bevel` = `elephant_foot` |
 | **derived** `derived` | computed from those listed before it | `sweep` = `layer / 2` |
 
-Constraints are the rest: what must hold of the built ball, whoever set the numbers. A limit or
-an override is thus also checked, so that changing one without reason fails by name:
+Constraints are what must hold of the built ball, whoever set the numbers, and each says what it
+rests on. What somebody decided is kept apart from what the printer, the material or the hand
+dictates, in `design.py` and in what `make solve` prints:
+
+| Section | Numbers | Rules |
+|---|---|---|
+| **Design choices**: on purpose, free to change | choices, overrides | ink and ground widths ≥ `wall`; ring behind notch ≥ `ring_end` |
+| **Physical limits**: not ours to choose | limits | layer steps; joint invariants; no brim needed; hoop ledge; finger catch; foot edges |
+| of these, **a print failed** there, the limit itself unknown | | hoop > 2.5; hoop behind the meander > 1.36 |
+| **Function**: else it does not work | | flat above the bed; one piece each; moves |
+
+So the twist is stopped by a choice, not by a limit: `wall` 1.6 gives 76, 1.4 gives 97 and the
+print limit's 1.2 gives 118 (section tier only).
+
+A limit or an override changed without reason fails by name:
 
 | Changed | Fails |
 |---|---|
@@ -124,7 +137,11 @@ an override is thus also checked, so that changing one without reason fails by n
   is a heuristic, not a test of adhesion. The ball is printed with a 5 mm brim all the same.
 - **Ring behind the notch.** The ring is 1.98 mm wide: 1.0 for the finger leaves 0.98, under the
   1.2 limit, hence `ring_end`'s override.
-- **Still from prints alone**, not from a limit: hoop > 3.4 and hoop behind the meander ≥ 2.3.
+- **The hoop.** One print is known to have peeled, 2.5 mm thick and 1.36 behind the meander, its
+  ledges 0.8 wide; worst at the lower ledge. Hoop and ledges were thickened together, so which
+  did it is not known, nor how much is enough. The design had > 3.4 and ≥ 2.3 here, set just
+  under that fix's own 3.46 and 2.35: today's ball, not a limit. They are now only in the
+  figure's tests. Short hoops printed at 2.5, 3.0 and 3.5 with 1.2 ledges would find the limit.
 
 A **free** variable is solved for its objective, with no margin: "most" (maximise) is the
 highest value on its step grid meeting every constraint, "least" (minimise) the lowest. The
@@ -145,8 +162,8 @@ outward from the pinned value. The naslakh ball no longer pins anything.
 | Tier | Cost | Here |
 |---|---|---|
 | algebra | µs | layer steps |
-| section | ms | ink and ground `narrow` at `wall`; hoop > 3.4; joint invariants; brim; flat above the bed |
-| mesh | s | hoop behind the meander ≥ 2.3; hoop ledge; finger catch; ring behind notch; foot edges; ink and ground one piece each; M3 |
+| section | ms | ink and ground `narrow` at `wall`; hoop > 2.5; joint invariants; brim; flat above the bed |
+| mesh | s | hoop behind the meander > 1.36; hoop ledge; finger catch; ring behind notch; foot edges; ink and ground one piece each; M3 |
 | slicer | min | `test_sliced_figures` |
 
 The twist only changes the sections, so the search runs on the section tier (0.25 s a check),
@@ -287,8 +304,7 @@ chart than `Orthographic` also needs `ring_ends` and `flat_depth` switched to `t
   (First: twist pinned 75, headroom 76.)
 - **A′, the question turned round** (test only): twist fixed at the solved 76 (read from
   `solved.lock`), `R` free 18–30 step 0.05, minimise. **Measured**: 22.45, binding "ground
-  widths". Going up in R the hoop holds first (from 22.20), then the ink's widths (22.35), then
-  the ground's. At twist 75: 22.35, the ground too. An earlier version said the hoop binds: on a
+  widths". Going up in R the ink's widths hold first (from 22.35), then the ground's. At twist 75: 22.35, the ground too. An earlier version said the hoop binds, then held to 3.4: on a
   0.5 grid all three fail at 22.0 and none at 22.5, which does not tell them apart. So the 22.5
   chosen is 0.05 above the least, not the least itself.
 - **B, stereographic: dropped** (2026-12-19), never built. The sign drawn through a stereographic chart, edge kept at 56.7°.
@@ -307,8 +323,8 @@ chart than `Orthographic` also needs `ring_ends` and `flat_depth` switched to `t
 
 ```
 twist    76     solved (most); 77: ground widths fail
-hoop     3.46   > 3.4 (slack 0.06)          3.5 nominal; 2.5 mm peeled off
-behind   2.35   ≥ 2.3 (slack 0.05)          [mesh]
+hoop     3.46   > 2.5 (slack 0.96)          a print peeled at 2.5
+behind   2.35   > 1.36                      [mesh] the same print
 ```
 
 ## Open

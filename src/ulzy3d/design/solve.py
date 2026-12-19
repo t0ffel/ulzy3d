@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ulzy3d.design.core import SOURCES, TIERS, Constraint, Env, Tier, Var
+from ulzy3d.design.core import SECTIONS, TIERS, Constraint, Env, Tier, Var
 
 
 REFINE = 6      # halvings of the last step, to see which rule gives way first
@@ -232,27 +232,31 @@ class Solution:
 
     def explain(self) -> str:
         lines = [f"{self.design.name} ({self.design.variant})"]
-        for source, means in SOURCES.items():
-            of_it = {k: v for k, v in self.design.vars.items() if v.source == source}
-            if of_it:
-                lines.append(f" {source}: {means}")
-            for k, v in of_it.items():
-                kind = "pinned" if v.searched and v.value is not None else source
-                room = "".join(f"  {h}={x:g}" for h, x in self.headroom.items()
-                               if h.rsplit("_", 1)[0] == k)
-                unit = f" {v.unit}" if v.unit else ""
-                over = f" of {v.of:g}{unit}" if v.of is not None else ""
-                lines.append(f"  {k} = {self.env[k]:g}{unit}  [{kind}{over}]{room}"
-                             + (f"  {v.why}" if v.why else ""))
-        lines.append(" constraints: what must hold, whoever set the numbers")
-        for c in self.design.constraints:
-            s = self.slack.get(c.name)
-            edge = next(iter(self.headroom), "the edge")
-            bind = (f"  (binds past {edge})" if self.design._pinned() else "  (binding)"
-                    ) if c.name in self.binding else ""
-            lines.append(f"  {c.name} [{c.tier}]" + (f"  slack {s:.3g}" if s is not None else "")
-                         + bind + (f"  {c.why}" if c.why else ""))
+        for title, sources, bases in SECTIONS:
+            found = [self._var_line(k, v) for k, v in self.design.vars.items()
+                     if v.source in sources]
+            found += [self._rule_line(c) for c in self.design.constraints if c.basis in bases]
+            if found:
+                lines += ["", title, *found]
         return "\n".join(lines)
+
+    def _var_line(self, k: str, v: Var) -> str:
+        kind = "pinned" if v.searched and v.value is not None else v.source
+        room = "".join(f"  {h}={x:g}" for h, x in self.headroom.items()
+                       if h.rsplit("_", 1)[0] == k)
+        unit = f" {v.unit}" if v.unit else ""
+        over = f" of {v.of:g}{unit}" if v.of is not None else ""
+        return (f"  {k} = {self.env[k]:g}{unit}  [{kind}{over}]{room}"
+                + (f"  {v.why}" if v.why else ""))
+
+    def _rule_line(self, c: Constraint) -> str:
+        s = self.slack.get(c.name)
+        edge = next(iter(self.headroom), "the edge")
+        bind = (f"  (binds past {edge})" if self.design._pinned() else "  (binding)"
+                ) if c.name in self.binding else ""
+        tier = f"{c.tier}, a print failed" if c.basis == "evidence" else c.tier
+        return (f"  {c.name} [{tier}]" + (f"  slack {s:.3g}" if s is not None else "")
+                + bind + (f"  {c.why}" if c.why else ""))
 
     def as_lock(self) -> dict:
         out: dict[str, Any] = {}

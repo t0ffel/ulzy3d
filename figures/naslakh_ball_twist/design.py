@@ -20,6 +20,7 @@ from ulzy3d.ornaments import ORNAMENT1
 NAME = "naslakh_ball_twist"
 
 LIMITS = DEFAULT_LIMITS
+HOOP_PEELED, BEHIND_PEELED = 2.5, 1.36      # mm, of the one print whose hoop peeled
 TOL = 0.02                      # mm, tessellation allowed on what is measured on the built ball
 
 # What is drawn, no number to solve or check:
@@ -106,8 +107,7 @@ def design(search: str = "twist") -> Design:
         twist = free(0, 120, step=1.0, unit="deg",
                      why="solved: as much twist as the widths allow")
         R = choice(22.5, "mm", "45 mm across, the reference ball's size; on 40 mm the white "
-                             "channels, 2 mm less the clearance, come out under a wall's width "
-                             "where the twist is undone near the rim")
+                               "channels come out under the `wall` chosen near the rim")
         objective, lock = maximize(twist), Path(__file__).with_name("solved.lock")
     else:
         base = design("twist").lock().env["twist"]
@@ -116,12 +116,9 @@ def design(search: str = "twist") -> Design:
         R = free(18.0, 30.0, step=0.05, unit="mm",
                  why="searched: the smallest ball that keeps the widths at that twist")
         objective, lock = minimize(R), None
-    layer = limit(LIMITS, "layer", "mm")
-    sweep = derived(layer / 2, "mm",
-                    "half a layer: a layer is level, so its sides are off by up to that along "
-                    "the screw, and rubbed; the hole is swept along it as far each way")
-    v = {
-        "twist": twist,
+
+    # ---- DESIGN CHOICES: decided on purpose, free to change --------------------------------
+    chosen = {
         "R": R,
         "inset": choice(0.88, "", "the sign fills 88% of the ball; outside it the white hoop, "
                                   "3.5 mm at the middle: more sign, a thinner hoop"),
@@ -139,6 +136,19 @@ def design(search: str = "twist") -> Design:
         "ring_end": override(0.8, LIMITS.min_xy_wall, "mm",
                              "two beads: the ring's ledges, and the ring behind the notch; it "
                              "is 2 mm wide, a finger's catch and 1.2 do not both fit"),
+    }
+    wanted = [
+        _widths("ink", "strokes held to the `wall` chosen, at the ball's every section"),
+        _widths("ground", "the white strips held to the `wall` chosen, not to the print limit; "
+                          "this is what stops the twist"),
+        (Measure("ring behind notch", "mesh", lambda env, b:
+                 _pulled_ring(env, b)[1] - env["ring_end"]) >= -TOL).because(
+            "the `ring_end` chosen is left to pull by"),
+    ]
+
+    # ---- PHYSICAL LIMITS: print, material, hand; not ours to choose ------------------------
+    layer = limit(LIMITS, "layer", "mm", "as sliced")
+    given = {
         "gap": limit(LIMITS, "min_gap", "mm", "square to the helical walls"),
         "layer": layer,
         "hoop_end": limit(LIMITS, "min_xy_wall", "mm", "the hoop's ledges, three beads: two "
@@ -147,44 +157,54 @@ def design(search: str = "twist") -> Design:
                                                      "the ball is pulled apart, not turned"),
         "bevel": limit(LIMITS, "elephant_foot", "mm", "both parts' edges at the foot, which "
                                                       "would catch going together"),
-        "sweep": sweep,
     }
-    hoop = Measure("hoop", "section", lambda env, b: b.sphere.radius - (
-        b.top.seam_r(env["ring_out"]) + b.seam.lattice.xy_gap)) > 3.4
-    behind = Measure("behind meander", "mesh", lambda env, b: b.features["band"].min_gap(
-        b.assembled()["ink"], 3.0) - b.seam.lattice.xy_gap) >= 2.3
-    # each number above that a print, the bed or a hand sets is held to it on the ball itself
-    ledge = Measure("hoop ledge", "mesh", lambda env, b: ledge_width(
-        b, b.top.seam_r(env["ring_out"]))) >= LIMITS.min_xy_wall - TOL
-    catch = Measure("finger catch", "mesh",
-                    lambda env, b: _pulled_ring(env, b)[0]) >= LIMITS.finger_catch - TOL
-    behind_notch = Measure("ring behind notch", "mesh", lambda env, b:
-                           _pulled_ring(env, b)[1] - env["ring_end"]) >= -TOL
-    back = Measure("foot edges", "mesh",
-                   lambda env, b: stands_back(b)) >= LIMITS.elephant_foot - TOL
-    cons = [
+    sweep = derived(layer / 2, "mm",
+                    "half a layer: a layer is level, so its sides are off by up to that along "
+                    "the screw, and rubbed; the hole is swept along it as far each way")
+    physical = [
         (sweep >= layer / 2).named("layer steps").because(
             "swept less, the strips' stepped sides rub"),
-        (Measure("stands without a brim", "section", lambda env, b: brim(b)) < LEAST).because(
-            "the slicer's own rule, from height and first layer; what keeps the foot large"),
-        (Measure("flat above the bed", "section", _flat_above_bed) > 0).because(
-            "the ring's flat is below the foot's otherwise; what keeps the foot small"),
-        ledge.because("two-bead ledges peeled off their supports"),
-        catch.because("the notch must catch a finger"),
-        behind_notch.because("two beads of ring at least left to pull by"),
-        back.because("the first layer squashes out that far"),
-        _widths("ink", "strokes held to the wall width, at the ball's every section"),
-        _widths("ground", "the white strips are tall and thin; this is what stops the twist"),
         Constraint("joint invariants", "section",
                    lambda env, b: b.seam.lattice.check_invariants(),
                    "gap, wall and the helix's slope within the print limits (45 deg)"),
-        hoop.because("3.5 nominal; 2.5 mm strands peeled off"),
-        behind.because("the meander is cut 0.7 deep into the hoop: 2.35 mm behind it"),
+        (Measure("stands without a brim", "section", lambda env, b: brim(b)) < LEAST).because(
+            "the slicer's own rule, from height and first layer; what keeps the foot large"),
+        (Measure("hoop ledge", "mesh", lambda env, b: ledge_width(
+            b, b.top.seam_r(env["ring_out"]))) >= LIMITS.min_xy_wall - TOL).because(
+            "a wall's least width; two-bead ledges peeled off their supports"),
+        (Measure("finger catch", "mesh", lambda env, b:
+                 _pulled_ring(env, b)[0]) >= LIMITS.finger_catch - TOL).because(
+            "less, a finger slips off the notch"),
+        (Measure("foot edges", "mesh", lambda env, b:
+                 stands_back(b)) >= LIMITS.elephant_foot - TOL).because(
+            "the first layer squashes out that far"),
+    ]
+    # One print peeled, at these sizes and with 0.8 mm ledges, worst there: which of them did it
+    # is not known, nor how much more is enough.
+    peeled = "peeled when this thin, with ledges 0.8 wide; the least that holds is not known"
+    evidence = [
+        (Measure("hoop", "section", lambda env, b: b.sphere.radius - (
+            b.top.seam_r(env["ring_out"]) + b.seam.lattice.xy_gap)) > HOOP_PEELED
+         ).because(peeled),
+        (Measure("behind meander", "mesh", lambda env, b: b.features["band"].min_gap(
+            b.assembled()["ink"], 3.0) - b.seam.lattice.xy_gap) > BEHIND_PEELED
+         ).because(peeled),
+    ]
+
+    # ---- FUNCTION: what it must do to work at all ------------------------------------------
+    works = [
+        (Measure("flat above the bed", "section", _flat_above_bed) > 0).because(
+            "the foot would cut the ring's flat away; what keeps the foot small"),
         _one_piece("ink"),
         _one_piece("ground"),
         Constraint("moves", "mesh", _moves,
                    "the parts keep the whole gap, slid along the screw either way"),
     ]
+
+    v = {"twist": twist, **chosen, **given, "sweep": sweep}
+    cons = [c.on(basis) for basis, rules in (
+        ("design", wanted), ("physical", physical), ("evidence", evidence),
+        ("function", works)) for c in rules]
     return Design(NAME, v, objective, _build, cons, lock_file=lock,
                   variant="base" if search == "twist" else "R")
 

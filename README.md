@@ -77,8 +77,10 @@ what sets it apart from its siblings, a bracelet's ornament or how a Soyombo mov
    (`piece.py`), `name` the same as the folder's, and its mechanism a `Joint`. It never imports
    the sketch. Now `make figure` and `make test` know it.
 3. **Design**, `design.py`, optional: a figure may define itself as variables with their
-   reasons, constraints and an objective (`ulzy3d.design`). Each variable says where its value comes
-   from: `free` (solved), `choice`, `override` of a limit, `limit` or `derived`. `model.py` then builds `PIECE` from
+   reasons, constraints and an objective (`ulzy3d.design`). Each variable says where its value
+   comes from: `free` (solved), `choice`, `override` of a limit, `limit` or `derived`; each
+   constraint what it rests on: design, physical, evidence (a print failed) or function. Keep
+   what was decided apart from what is dictated. `model.py` then builds `PIECE` from
    `solved.lock`, and `make solve FIG=NAME` rewrites the lock when the design changes (a test
    fails on a stale lock).
 4. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
