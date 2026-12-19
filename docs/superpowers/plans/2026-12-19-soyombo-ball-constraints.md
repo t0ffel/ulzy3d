@@ -5,7 +5,7 @@
 **Goal:** Define `soyombo_ball` by variables and rules, and solve its ring height.
 
 **Architecture:** Four main parts: sun, ring, moon, flame. Moon and flame are flat art made solid by
-one engine step, `ridge`. Geometry moves to functions of explicit numbers (`parts.py`); `design.py` holds
+one engine step, `ridge`. Art, parts and the connectors between them are separate modules. Geometry moves to functions of explicit numbers; `design.py` holds
 the numbers, rules and objective; `model.py` builds from `solved.lock`. The refactor keeps every
 shape (height pinned at 11); the last task frees the height.
 
@@ -102,64 +102,100 @@ def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying
 - [ ] **Step 6: Run** `make test FIG=soyombo_ball` — PASS. Commit "soyombo_ball: the moon ridged as
   the flame is".
 
-### Task 3: Shapes as functions of their numbers
+### Task 3: Art, parts, connectors
 
 **Files:**
-- Create: `figures/soyombo_ball/parts.py`
+- Create, in `figures/soyombo_ball/`: `art.py`, `parts.py`, `connectors.py`, `figure.py`
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
-**Interfaces:**
-- Produces, in `parts.py` (all lengths mm; bodies are today's, with globals made arguments):
+**Interfaces** (lengths mm; bodies are today's, with globals made arguments):
 
 ```python
-# sun
-band_ground(ball_r, band: tuple[str, ...], n: int, cut, wall_deg) -> Manifold
-band_cell(ball_r, band, n: int) -> float      # narrowest cell: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
-dome(ball_r, foot, pin_r, pin_deep, ground: Manifold) -> Manifold
-pin(pin_r, pin_l, play) -> Manifold
-# ring
-rays(socket, n: int, long, short, foot_r, tip_r) -> Manifold
-ring_cap(socket, rays: Manifold, halo_r, halo_d) -> Manifold
-# moon and flame: art only; relief.ridge makes them solid
-moon_art(ring_r, tip_r) -> CrossSection
-flame_art(scale, y, tip_r) -> CrossSection
-# what is done to the flame, and what joins the body
-hang_hole(at, r, bevel, outline, edge, slope, height) -> Manifold
-webs_plan(ring_r, flame_gap, half_moon, half_flame) -> CrossSection
-web_widths(plan: CrossSection, ring_r) -> list[float]     # in a 0.1 mm ring 0.7 outside ring_r
+# art.py: imports nothing from the other three
+MEANDER: tuple[str, ...]                   # ORNAMENT1[1:-1]
+HANG = (3.5, 60)                           # flame units: where the art leaves room for the cord
+FLAME_WIDTH = 112                          # ring radius in flame units
+def flame() -> CrossSection                # flame units, bulb's centre at the origin
+def moon() -> CrossSection                 # ring radius 1, ring's centre at the origin
+def ray(out, foot_r, tip_r) -> tuple[tuple[float, float], tuple[float, float]]
+    # (mm beyond the ring, radius) of a drop's two discs: (-0.6, foot_r), (out - tip_r, tip_r)
+def halo(r, d) -> list[tuple[float, float]]    # V groove's section, (radius, depth)
+def check(flame=None, moon=None, meander=None) -> list[str]    # frames; None: this module's own
 
+# parts.py
 @dataclass(frozen=True)
-class Built:    body, cap, dome, pin, around: Manifold    # around: flame + moon + webs
+class Sun:   dome: Manifold; pin: Manifold     # two of the domes
+@dataclass(frozen=True)
+class Ring:  hoop: Manifold; cap: Manifold
+def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band_n, band_cut, band_wall) -> Sun
+def ring(socket, rays: int, ray_long, ray_short, ray_foot, ray_tip, halo_r, halo_d) -> Ring
+def placed(art: CrossSection, scale, y, tip_r) -> CrossSection      # scaled, moved, points rounded
+def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold
+def band_cell(ball_r, band, n: int) -> float   # narrowest: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
 
+# connectors.py: knows sizes and places, imports neither art nor parts
+@dataclass(frozen=True)
+class Webs:
+    ring_r: float; gap: float; h: float; half_moon: float; half_flame: float
+    moon: Manifold (property); flame: Manifold (property)
+    def widths(self) -> dict[str, float]       # "moon", "flame": in a 0.1 mm ring, 0.7 outside ring_r
+
+# figure.py
+@dataclass(frozen=True)
+class Built:
+    sun: Sun; ring: Ring; moon: Manifold; flame: Manifold; webs: Webs
+    body: Manifold (cached property)           # ring.hoop + webs + moon + flame
 class BallSoyombo:
-    def __init__(self, socket, make: Callable[[], Built], *, ball_r, pin_l, moon_d, outline, hang_at)
+    def __init__(self, socket, make: Callable[[], Built], *, pin_l, moon_d, flame_outline, hang_at, webs)
 ```
 
-  `rounded` moves unchanged. `BallSoyombo` keeps its present methods, calls
-  `make` once, on first use, and exposes it as `built`; it lays the pin on the bed by its bounding
-  box. `SPACE` stays a constant of
-  `parts.py`.
+  `BallSoyombo` keeps its present methods and printed names (`body`, `cap`, `sun1`, `sun2`, `pin`).
+  It calls `make` once, on first use, as `built`, and lays the pin on the bed by its bounding box.
+  `webs`, `flame_outline` and `hang_at` are given apart from `make`: quick rules read them without
+  building. `SPACE` is a constant of `figure.py`.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_band_cells():
-    assert parts.band_cell(15.0, BAND, 6) == pytest.approx(1.278, abs=1e-3)
-    assert parts.band_cell(15.0, BAND, 8) == pytest.approx(0.969, abs=1e-3)
+def test_sun_is_three_pieces_and_ring_two():
+    b = f.PIECE.built
+    assert [len(m.decompose()) for m in (b.sun.dome, b.sun.pin, b.ring.hoop, b.ring.cap)] == [1] * 4
+    assert list(f.PIECE.assembled()) == ["body", "cap", "sun1", "sun2", "pin"]
 
-def test_parts_are_made_only_when_asked_for():
+def test_only_the_webs_join_the_body():
+    b = f.PIECE.built
+    assert len((b.ring.hoop + b.moon + b.flame).decompose()) == 3
+    assert len(b.body.decompose()) == 1
+    for web, its, other in ((b.webs.moon, b.moon, b.flame), (b.webs.flame, b.flame, b.moon)):
+        assert (web ^ its).volume() > 1 and (web ^ b.ring.hoop).volume() > 1
+        assert (web ^ other).volume() == 0
+
+def test_art_is_held_to_its_frame():
+    assert not art.check()
+    holed = art.flame() - CrossSection.circle(5)
+    assert "flame" in " ".join(art.check(flame=holed))
+    assert "moon" in " ".join(art.check(moon=art.moon() + CrossSection.circle(0.1).translate((9, 9))))
+    assert "meander" in " ".join(art.check(meander=("#..", "#.")))
+
+def test_band_cells():
+    assert parts.band_cell(15.0, art.MEANDER, 6) == pytest.approx(1.278, abs=1e-3)
+    assert parts.band_cell(15.0, art.MEANDER, 8) == pytest.approx(0.969, abs=1e-3)
+
+def test_pieces_are_made_only_when_asked_for():
     def make(): raise AssertionError("built")
-    p = parts.BallSoyombo(f.SOCKET, make, ball_r=15.0, pin_l=16.0, moon_d=51.5, outline=None, hang_at=(0, 0))
+    p = figure.BallSoyombo(f.SOCKET, make, pin_l=16.0, moon_d=51.5, flame_outline=None,
+                           hang_at=(0, 0), webs=None)
     assert p.part_names() and p.summary()
 ```
 
-- [ ] **Step 2: Run them** — FAIL, no module `parts`.
-- [ ] **Step 3: Write `parts.py`**; `model.py` keeps its constants for now and passes them in.
-  Adapt the existing tests to the new calls, keeping what each asserts.
-- [ ] **Step 4: Look for leftovers.** `grep -nE "\b(15|19\.3|112)\b" figures/soyombo_ball/parts.py`
+- [ ] **Step 2: Run them** — FAIL, no module `art`.
+- [ ] **Step 3: Write `art.py`**, then `parts.py`, `connectors.py` and `figure.py`. `model.py` keeps
+  its constants for now and passes them in. Adapt the existing tests to the new calls, keeping what
+  each asserts.
+- [ ] **Step 4: Look for leftovers.** `grep -nE "\b(15|19\.3|112)\b" figures/soyombo_ball/{parts,connectors,figure}.py`
   finds no size that should have been an argument.
 - [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS, `test_shapes_are_todays` among them.
-- [ ] **Step 6: Commit** "soyombo_ball: shapes are functions of their numbers".
+- [ ] **Step 6: Commit** "soyombo_ball: art, parts and connectors apart".
 
 ### Task 4: The design, height pinned at 11
 
@@ -168,11 +204,11 @@ def test_parts_are_made_only_when_asked_for():
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces:**
-- Consumes: Task 1's `play`, Task 3's `parts`.
+- Consumes: Task 1's `play`, Task 3's `art`, `parts`, `connectors`, `figure`.
 - Produces: `design() -> Design`, `DESIGN`; lock variant `"base"`.
 
 Variables, rules, tiers and bases: exactly the spec's two tables, rule names as below. The choices
-stand under four headings, sun, ring, moon and flame, and body (webs).
+stand under the headings sun, ring, moon, flame, connectors.
 `height = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
 `minimize(height)`. `_build` passes `max_play=env["play"]`, `foot`, `bevel=env["cap_bevel"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
@@ -190,7 +226,7 @@ above 0 and at most `pin_play`; turned 4 deg either way, it hits.
     ("hang_r", 2.3, "wall round the cord"), ("web_flame", 2.5, "webs"),
     ("band_wall", 40.0, "prints without supports"),
     ("pin_play", 0.25, "pin push fit"),     ("pin_play", -0.05, "parts apart"),
-    ("ray_long", 10.0, "rays clear"),
+    ("ray_long", 10.0, "rays clear"),       ("halo_r", 18.5, "halo on the cap's front"),
 ])
 def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule): ...
     # env = DESIGN._env(**{"height": DESIGN.lock().env["height"], name: value}): derived ones follow
@@ -203,6 +239,8 @@ def test_lock_is_stale_when_the_joints_defaults_change():
     with pytest.raises(ValueError, match="stale lock"):
         d.lock()
 ```
+
+  "webs join" has its control in Task 3: without webs the body is three pieces.
 
   "hangs upright" depends on `HANG`, drawn, not a variable. Its control: the rule's measure with
   the piece's `hang_at` moved to flame units (10, 60) gives 2.27 deg, over 1.5.

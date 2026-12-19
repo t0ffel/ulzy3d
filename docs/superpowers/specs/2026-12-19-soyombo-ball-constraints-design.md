@@ -27,27 +27,53 @@ constraints that is one change (`gap`), and the solver finds the rest.
   sign on its ball. Here flame and moon lie flat: they are placed and ridged, not projected.
 - The other Soyombo figures.
 
-## Model: four main parts
+## Model: parts, connectors, art
 
-The figure is the emblem's own four parts. Each is *art* (a flat outline, drawn once, in units of
-its own), or a mechanism, made solid by a general step:
+Three kinds of thing, kept apart in the code as here.
 
-| Main part | Art, predefined | Step that makes it solid | Printed as |
-|---|---|---|---|
-| **sun** | meander `ORNAMENT1` | `band_ground`, cut into the ball | 2 domes + pin |
-| **ring** | rays | `BayonetSocket` | hoop (in the body) + cap |
-| **moon** | two circles, `emblem.moon_circles` | `ridge` | in the body |
-| **flame** | `emblem.flame_section` | `ridge` | in the body |
+**Parts**: the emblem's four, each with the pieces it is made of.
 
-Only the body joins them: hoop + moon + flame + webs. So five things are printed, but four are
-designed, and `design.py` lists its choices under those four headings.
+| Part | Pieces | Made by |
+|---|---|---|
+| **sun** | 3: `dome`, `dome`, `pin` | ball less the meander's ground; the pin lines the domes up |
+| **ring** | 2: `hoop`, `cap` | `BayonetSocket`; the cap carries rays and halo |
+| **moon** | 1 | `ridge` of its outline |
+| **flame** | 1 | `ridge` of its outline, less the cord hole |
 
-The flame's outline is already predefined art, shared by spinner, gear and ball. What is not
-shared is the step after it: `ridged_flame` is tied to this flame, and the moon has a second
-method of its own (two cones). Both do the same thing, rise from the edge at one slope until the
-faces meet. One `ridge(section, edge, slope)` in the engine does both. Measured: the flame comes out
-the same; the moon's volume is 2563.98 mm^3 for 2564.37 (0.02%), 0.49 mm^3 differs in all, and its top is
-0.0003 mm lower.
+**Connectors**: what holds parts to each other. No part knows of them.
+
+| Connector | Between | Kind |
+|---|---|---|
+| `webs.moon` | hoop, moon | fused: a low bridge |
+| `webs.flame` | hoop, flame | fused: a low bridge |
+| socket | ring, sun | loose: the ball turns, and cannot leave |
+
+Checked on today's figure: hoop, moon and flame without webs are three bodies, 3.22 mm from hoop to
+either; with them, one. Each web touches just the two it joins. The pin (dome to dome) and the
+bayonet (hoop to cap) work inside one part, so they belong to it.
+
+**Printed pieces** follow: `body` = hoop + webs + moon + flame; `cap`; `sun1`, `sun2`; `pin`. Seven
+pieces designed, five printed.
+
+**Art**: what is drawn for its looks, by hand. Redrawing it touches no mechanism, so long as it
+meets its frame. All of it is listed in `art.py`, and nowhere else:
+
+| Art | What it is | Drawn in | On | Its frame, checked |
+|---|---|---|---|---|
+| `flame` | tongues and bulb, outline | `emblem` (shared) | flame | one outline, no holes; a wall round the cord hole |
+| `moon` | crescent, outline | `emblem` (shared) | moon | one outline, no holes |
+| `MEANDER` | `ORNAMENT1` less its edge bars, grid | `ornaments` (shared) | sun | rows equally long; cells >= `min_xy_wall`; even periods |
+| `ray` | a drop, two discs | `art.py` | ring's cap | clears flame and moon as the cap turns |
+| halo | a round V groove | `art.py` | ring's cap | on the cap's flat front |
+
+Not art: ball, socket, pin, webs, cord hole. They are mechanism, set by rules.
+
+Art is flat and unitless; the design places and scales it, then a general step makes it solid:
+`ridge` for flame and moon, `band_ground` for the meander, the cap's bevelled drops for the rays.
+The flame and moon each have a method of their own today (Voronoi faces; two cones) for the same
+thing, rising from the edge at one slope until the faces meet. One `ridge(section, edge, slope)` in
+the engine does both. Measured: the flame comes out the same; the moon's volume is 2563.98 mm^3 for
+2564.37 (0.02%), 0.49 mm^3 differs in all, and its top is 0.0003 mm lower.
 
 ## What was measured (on e3da103)
 
@@ -90,7 +116,10 @@ the most there can be.
 |---|---|
 | `src/ulzy3d/joints/bayonet.py` | + property `play`, the formula above |
 | `src/ulzy3d/relief.py` | + `ridge`, `edge_points`, `to_edge`: from the ball's `ridged_flame` |
-| `figures/soyombo_ball/parts.py` | sun, ring, body, and `BallSoyombo`; no tuned numbers of its own |
+| `figures/soyombo_ball/art.py` | all the art, listed; what it must be, `check()` |
+| `figures/soyombo_ball/parts.py` | `Sun`, `Ring`, moon, flame; no tuned numbers of its own |
+| `figures/soyombo_ball/connectors.py` | `Webs` |
+| `figures/soyombo_ball/figure.py` | `BallSoyombo`: parts and connectors into printed pieces |
 | `figures/soyombo_ball/design.py` | variables, rules, objective, `_build` |
 | `figures/soyombo_ball/solved.lock` | written by `make solve` |
 | `figures/soyombo_ball/model.py` | docstring and `PIECE = DESIGN.lock().piece()` |
@@ -108,7 +137,7 @@ the most there can be.
 `flange`, `ledge` and `lug_z` are measured down from the top. At height 11 they give today's rim
 8.2, lug top 5.4 and floor 4.0; at any height on the layer grid all three stay on it too.
 
-Drawn, so recorded in the lock but not solved: the meander's grid, the hole's place `HANG`
+Drawn, so recorded in the lock but not solved: the art (grid, and the flame's and moon's points), the hole's place `HANG`
 (3.5, 60) in flame units, segments, and `repr(BayonetSocket())`. The last covers the lock's own
 shape (lift, lug and slot angles, turn, bite, bumps), which stays the joint's defaults, judged by
 its invariants.
@@ -123,6 +152,9 @@ its invariants.
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
 | physical | webs >= 5 x `min_xy_wall` | section |
+| function | art fits its frame (`art.check`) | section |
+| design | halo on the cap's front: `halo_r + halo_d` < `ring_r - cap_bevel` (18.1 < 18.9) | algebra |
+| function | webs join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
 | evidence | gap > 0.2: a printed sun stuck there | algebra |
 | function | ball play <= `play` | section |
