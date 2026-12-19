@@ -22,8 +22,32 @@ constraints that is one change (`gap`), and the solver finds the rest.
 
 - A solver for several variables. Nothing here needs one (below).
 - New looks: flame, moon, rays and meander keep their shapes.
-- Moving the flame, the dome's meander or the piece into the engine. No second figure needs them.
+- Moving the dome's meander or the piece into the engine. No second figure needs them.
+- Projecting the flame. A projection (`ball.project`) is for art on a curved face, as the naslakh
+  sign on its ball. Here flame and moon lie flat: they are placed and ridged, not projected.
 - The other Soyombo figures.
+
+## Model: four main parts
+
+The figure is the emblem's own four parts. Each is *art* (a flat outline, drawn once, in units of
+its own), or a mechanism, made solid by a general step:
+
+| Main part | Art, predefined | Step that makes it solid | Printed as |
+|---|---|---|---|
+| **sun** | meander `ORNAMENT1` | `band_ground`, cut into the ball | 2 domes + pin |
+| **ring** | rays | `BayonetSocket` | hoop (in the body) + cap |
+| **moon** | two circles, `emblem.moon_circles` | `ridge` | in the body |
+| **flame** | `emblem.flame_section` | `ridge` | in the body |
+
+Only the body joins them: hoop + moon + flame + webs. So five things are printed, but four are
+designed, and `design.py` lists its choices under those four headings.
+
+The flame's outline is already predefined art, shared by spinner, gear and ball. What is not
+shared is the step after it: `ridged_flame` is tied to this flame, and the moon has a second
+method of its own (two cones). Both do the same thing, rise from the edge at one slope until the
+faces meet. One `ridge(section, edge, slope)` in the engine does both. Measured: the flame comes out
+the same; the moon's volume is 2563.98 mm^3 for 2564.37 (0.02%), 0.49 mm^3 differs in all, and its top is
+0.0003 mm lower.
 
 ## What was measured (on e3da103)
 
@@ -55,8 +79,8 @@ the most there can be.
 - **A. Socket only.** Solve the height in a small design; leave the other constants. Least work,
   but the magic numbers stay.
 - **B. Whole figure, one solved variable (recommended).** Geometry becomes functions of explicit
-  numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball, and no
-  engine change but one property.
+  numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball. The engine
+  gains one property and one step, `ridge`.
 - **C. Solve several variables at once** (height, gap, wall, pin). Needs a new solver and weights
   between goals. The other numbers are looks, limits or plain sums, so it would buy nothing.
 
@@ -65,7 +89,8 @@ the most there can be.
 | File | Holds |
 |---|---|
 | `src/ulzy3d/joints/bayonet.py` | + property `play`, the formula above |
-| `figures/soyombo_ball/parts.py` | shapes, and `BallSoyombo`; no tuned numbers of its own |
+| `src/ulzy3d/relief.py` | + `ridge`, `edge_points`, `to_edge`: from the ball's `ridged_flame` |
+| `figures/soyombo_ball/parts.py` | sun, ring, body, and `BallSoyombo`; no tuned numbers of its own |
 | `figures/soyombo_ball/design.py` | variables, rules, objective, `_build` |
 | `figures/soyombo_ball/solved.lock` | written by `make solve` |
 | `figures/soyombo_ball/model.py` | docstring and `PIECE = DESIGN.lock().piece()` |
@@ -128,3 +153,6 @@ refactor:
 | cap | 2635.828989 | 3208.453634 |
 | sun1, sun2 | 6727.283125 | 2432.992118 |
 | pin | 355.036467 | 315.896825 |
+
+One exception: when the moon goes over to `ridge`, the body loses about 0.4 mm^3 (5e-5) and is
+re-recorded, in a commit of its own.
