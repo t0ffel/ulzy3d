@@ -4,7 +4,8 @@
 
 **Goal:** Define `soyombo_ball` by variables and rules, and solve its ring height.
 
-**Architecture:** Geometry moves to functions of explicit numbers (`parts.py`); `design.py` holds
+**Architecture:** Four main parts: sun, ring, moon, flame. Moon and flame are flat art made solid by
+one engine step, `ridge`. Geometry moves to functions of explicit numbers (`parts.py`); `design.py` holds
 the numbers, rules and objective; `model.py` builds from `solved.lock`. The refactor keeps every
 shape (height pinned at 11); the last task frees the height.
 
@@ -19,15 +20,16 @@ shape (height pinned at 11); the last task frees the height.
 - Every `Var` has a source other than `fixed` and a `why`; every rule a `basis` and a `why`.
 - Move the reasons now in `model.py`'s comments into `why=`; do not lose any.
 - One searched variable: `height`. No change to `ulzy3d.design`.
-- Shapes hold to `rel=1e-5` (spec, Safety net) through Task 3.
+- Shapes hold to `rel=1e-5` (spec, Safety net) through Task 4, but for the body's one
+  re-recording in Task 2.
 
 ## Review Focus
 
 - Heights where the mouth does not hold the ball at all: `play` is infinite, not a NaN or an error (Task 1).
-- `_build` at a hopeless height: checking section rules must not build the parts or raise (Task 3).
-- The joint's defaults changed later: the lock is refused as stale (Task 3).
-- A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 2).
-- `band_n` arrives as a float from the env: used as an int where it counts (Task 2).
+- `_build` at a hopeless height: checking section rules must not build the parts or raise (Task 4).
+- The joint's defaults changed later: the lock is refused as stale (Task 4).
+- A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 3).
+- `band_n` arrives as a float from the env: used as an int where it counts (Task 3).
 
 ---
 
@@ -61,7 +63,46 @@ def test_bayonet_socket_play_is_how_far_the_ball_shifts():
 - [ ] **Step 5: Run** `uv run pytest tests/test_joints.py figures/soyombo_ball -k "bayonet or shapes"` — PASS.
 - [ ] **Step 6: Commit** "BayonetSocket: the ball's play as a number; soyombo_ball's shapes recorded".
 
-### Task 2: Shapes as functions of their numbers
+### Task 2: One ridge for flame and moon
+
+**Files:**
+- Modify: `src/ulzy3d/relief.py`, `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
+- Test: `tests/test_relief.py`
+
+**Interfaces:**
+- Produces, in `ulzy3d.relief`:
+
+```python
+edge_points(section: CrossSection, step: float = 0.2) -> np.ndarray   # (n, 2), evenly spaced, ccw
+to_edge(p: np.ndarray, edge: np.ndarray) -> np.ndarray                # distances, as the ball's
+ridge(section: CrossSection, edge: float, slope: float, step: float = 0.2) -> Manifold
+```
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_ridge_rises_from_the_edge_to_the_middle():
+    disc = ridge(CrossSection.circle(10, 160), edge=3.0, slope=0.5)      # a low cone on a drum
+    assert disc.bounding_box()[5] == pytest.approx(3 + 0.5 * 10, abs=0.02)
+    assert disc.slice(2.9).area() == pytest.approx(np.pi * 100, rel=2e-3)
+    bar = ridge(CrossSection.square((20, 6)), edge=2.0, slope=1.0)
+    assert bar.bounding_box()[5] == pytest.approx(5.0, abs=0.02)
+
+@pytest.mark.parametrize("bad", ["holed", "two pieces"])
+def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying which
+```
+
+- [ ] **Step 2: Run** `uv run pytest tests/test_relief.py -k ridge` — FAIL, no `ridge`.
+- [ ] **Step 3: Move** `flame_outline`'s resampling, `to_edge`, `within` and `ridged_flame`'s Voronoi
+  method there, the section an argument.
+- [ ] **Step 4: The ball's flame uses it.** Run the figure's tests — PASS, shapes unchanged. Commit
+  "relief: ridge, the soyombo ball's flame made general".
+- [ ] **Step 5: The ball's moon uses it** (`rounded(disc - disc)`), the two cones go. Check that old
+  and new moon differ by under 1 mm^3 in all, then re-record `SHAPES["body"]`.
+- [ ] **Step 6: Run** `make test FIG=soyombo_ball` — PASS. Commit "soyombo_ball: the moon ridged as
+  the flame is".
+
+### Task 3: Shapes as functions of their numbers
 
 **Files:**
 - Create: `figures/soyombo_ball/parts.py`
@@ -71,17 +112,19 @@ def test_bayonet_socket_play_is_how_far_the_ball_shifts():
 - Produces, in `parts.py` (all lengths mm; bodies are today's, with globals made arguments):
 
 ```python
-rays(socket, n: int, long, short, foot_r, tip_r) -> Manifold
-ring_cap(socket, rays: Manifold, halo_r, halo_d) -> Manifold
+# sun
 band_ground(ball_r, band: tuple[str, ...], n: int, cut, wall_deg) -> Manifold
 band_cell(ball_r, band, n: int) -> float      # narrowest cell: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
 dome(ball_r, foot, pin_r, pin_deep, ground: Manifold) -> Manifold
 pin(pin_r, pin_l, play) -> Manifold
-flame_section(scale, y, tip_r) -> CrossSection
-flame_outline(section: CrossSection) -> np.ndarray
-ridged_flame(outline, edge, slope) -> Manifold
+# ring
+rays(socket, n: int, long, short, foot_r, tip_r) -> Manifold
+ring_cap(socket, rays: Manifold, halo_r, halo_d) -> Manifold
+# moon and flame: art only; relief.ridge makes them solid
+moon_art(ring_r, tip_r) -> CrossSection
+flame_art(scale, y, tip_r) -> CrossSection
+# what is done to the flame, and what joins the body
 hang_hole(at, r, bevel, outline, edge, slope, height) -> Manifold
-ridged_moon(ring_r, edge, slope, tip_r) -> Manifold
 webs_plan(ring_r, flame_gap, half_moon, half_flame) -> CrossSection
 web_widths(plan: CrossSection, ring_r) -> list[float]     # in a 0.1 mm ring 0.7 outside ring_r
 
@@ -92,9 +135,10 @@ class BallSoyombo:
     def __init__(self, socket, make: Callable[[], Built], *, ball_r, pin_l, moon_d, outline, hang_at)
 ```
 
-  `to_edge`, `within`, `rounded` move unchanged. `BallSoyombo` keeps its present methods, calls
+  `rounded` moves unchanged. `BallSoyombo` keeps its present methods, calls
   `make` once, on first use, and exposes it as `built`; it lays the pin on the bed by its bounding
-  box. `SPACE`, `SEGMENTS` and `FLAME_STEP` stay constants of `parts.py`.
+  box. `SPACE` stays a constant of
+  `parts.py`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -117,17 +161,18 @@ def test_parts_are_made_only_when_asked_for():
 - [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS, `test_shapes_are_todays` among them.
 - [ ] **Step 6: Commit** "soyombo_ball: shapes are functions of their numbers".
 
-### Task 3: The design, height pinned at 11
+### Task 4: The design, height pinned at 11
 
 **Files:**
 - Create: `figures/soyombo_ball/design.py`, `figures/soyombo_ball/solved.lock` (by `make solve`)
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces:**
-- Consumes: Task 1's `play`, Task 2's `parts`.
+- Consumes: Task 1's `play`, Task 3's `parts`.
 - Produces: `design() -> Design`, `DESIGN`; lock variant `"base"`.
 
-Variables, rules, tiers and bases: exactly the spec's two tables, rule names as below.
+Variables, rules, tiers and bases: exactly the spec's two tables, rule names as below. The choices
+stand under four headings, sun, ring, moon and flame, and body (webs).
 `height = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
 `minimize(height)`. `_build` passes `max_play=env["play"]`, `foot`, `bevel=env["cap_bevel"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
@@ -173,7 +218,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   shapes unchanged.
 - [ ] **Step 6: Commit** "soyombo_ball: defined by its constraints, height pinned at 11, locked".
 
-### Task 4: The height solved (only if 10.8 is chosen)
+### Task 5: The height solved (only if 10.8 is chosen)
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
