@@ -81,8 +81,8 @@ what sets it apart from its siblings, a bracelet's ornament or how a Soyombo mov
    comes from: `free` (solved), `choice`, `override` of a limit, `limit` or `derived`; each
    constraint what it rests on: design, physical, evidence (a print failed) or function. Keep
    what was decided apart from what is dictated. `model.py` then builds `PIECE` from
-   `solved.lock`, and `make solve FIG=NAME` rewrites the lock when the design changes (a test
-   fails on a stale lock).
+   `solved.lock`. When the design changes, `make solve FIG=NAME` prints how far each number could
+   go and rewrites the lock (a stale one is refused).
 4. **Tests**, `test_NAME.py`: only what is special to this figure. `checks/` already holds it to
    the print limits and its joints' contracts.
 

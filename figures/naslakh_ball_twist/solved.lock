@@ -11,6 +11,24 @@
     "ring_in": "0.85",
     "segments": "192"
    },
+   "limits": {
+    "bead": 0.4,
+    "elephant_foot": 0.3,
+    "finger_catch": 1.0,
+    "layer": 0.2,
+    "load_z_wall": 0.6,
+    "max_bridge": 15.0,
+    "max_cantilever": 1.5,
+    "max_hole_r": 3.0,
+    "max_slope_deg": 45.0,
+    "max_speed": 300.0,
+    "min_bed_contact": 0.8,
+    "min_gap": 0.2,
+    "min_xy_wall": 1.2,
+    "min_z_wall": 0.4,
+    "pin_clearance": 0.35,
+    "pla_max_strain": 0.02
+   },
    "rules": {
     "behind meander": "mesh > 1.36",
     "finger catch": "mesh >= 0.98",
@@ -23,9 +41,11 @@
     "ink one piece": "mesh",
     "ink widths": "section",
     "joint invariants": "section",
-    "layer steps": "algebra",
+    "lip holds a pull": "algebra lip >= 0.6",
     "moves": "mesh",
+    "prints without supports above the middle": "mesh",
     "ring behind notch": "mesh >= -0.02",
+    "ring ledges": "algebra ring_end >= 0.8",
     "stands without a brim": "section < 5"
    },
    "search": {

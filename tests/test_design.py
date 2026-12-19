@@ -1,6 +1,8 @@
 """The design package: variables, expressions, tiered constraints."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ulzy3d.design import (Constraint, Measure, choice, derived, fixed, free, limit, override,
@@ -290,3 +292,68 @@ def test_the_answer_holds_at_every_tier_and_meshes_are_built_only_where_sections
         quick.write_lock()
     s.write_lock()
     assert d.lock().env == s.env
+
+
+def test_an_algebra_rule_changed_makes_the_lock_stale(tmp_path):
+    def d(least):
+        x, wall = free(0, 10, step=1.0), choice(1.6)
+        return Design("a", {"x": x, "wall": wall}, maximize(x), lambda d, e: None,
+                      [(x <= 4).named("cap"), (wall / 2 >= least).named("floor")],
+                      lock_file=tmp_path / "solved.lock")
+    d(0.5).solve().write_lock()
+    assert d(0.5).lock().env["x"] == 4.0
+    with pytest.raises(ValueError, match=r"floor algebra \(wall / 2\) >= 0\.5 -> .*>= 0\.6"):
+        d(0.6).lock()
+
+
+def test_a_limit_used_only_inside_a_rule_makes_the_lock_stale(tmp_path):
+    def d(**kw):
+        x, lim = free(0, 60, step=1.0), replace(DEFAULT_LIMITS, **kw)
+        return Design("a", {"x": x}, maximize(x), lambda d, e: None,
+                      [Constraint("slope", "algebra",
+                                  lambda e, b: ["steep"] if e["x"] > lim.max_slope_deg else [])],
+                      lock_file=tmp_path / "solved.lock", limits=lim)
+    d().solve().write_lock()
+    assert d().lock().env["x"] == 45.0
+    with pytest.raises(ValueError, match="stale lock.*max_slope_deg 45.0 -> 20"):
+        d(max_slope_deg=20).lock()
+
+
+# -- room ---------------------------------------------------------------------------------
+
+def roomy():
+    x, a, loose = free(0, 10, step=1.0), choice(1.0, "mm"), choice(2.0)
+    half = derived(a / 2)
+    inverse = Constraint("domain", "section", lambda e, b: [] if b else ["no"])
+
+    def build(d, e):
+        if e["a"] < 0.5:
+            raise ValueError("math domain error")
+        return True
+    return Design("r", {"x": x, "a": a, "loose": loose, "half": half}, maximize(x), build,
+                  [(x <= 4).named("cap"), (half <= 0.6).named("top"), inverse,
+                   Constraint("solid", "mesh", lambda e, b: [] if e["loose"] < 3 else ["no"])])
+
+
+def test_room_is_how_far_each_number_goes_alone_and_what_stops_it():
+    room = roomy().solve().room()
+    assert list(room) == ["a", "loose"]                 # not the solved, nor the derived
+    a, loose = room["a"], room["loose"]
+    assert a.hi == pytest.approx(1.2, abs=0.02) and a.hi <= 1.2 and a.above == ["top"]
+    assert a.lo == pytest.approx(0.5, abs=0.05) and a.lo >= 0.5 and a.below == ["cannot be built"]
+    assert loose.lo is loose.hi is None                 # the mesh's rules are not asked
+
+
+def test_room_with_none_left_is_the_value_itself():
+    x, a = free(0, 10, step=1.0), choice(1.0)
+    s = Design("r", {"x": x, "a": a}, maximize(x), lambda d, e: None,
+               [(a <= 1).named("top"), (a >= 1).named("floor")]).solve()
+    r = s.room()["a"]
+    assert (r.lo, r.hi, r.below, r.above) == (1.0, 1.0, ["floor"], ["top"])
+
+
+def test_explain_shows_room_only_when_asked():
+    s = roomy().solve()
+    assert "ROOM" not in s.explain()
+    out = s.explain(room=True).split("ROOM")[1]
+    assert "a = 1 mm" in out and "top" in out and "not bounded by these rules: loose" in out

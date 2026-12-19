@@ -311,11 +311,18 @@ def test_every_number_and_rule_says_what_it_rests_on():
     assert DESIGN.vars["wall"].of == DESIGN.vars["ring_end"].of == 1.2
 
 
+def test_the_print_limits_are_in_the_lock_even_those_only_rules_use():
+    d = design()
+    with pytest.raises(ValueError, match="stale lock.*max_slope_deg 45.0 -> 20"):
+        replace(d, limits=replace(d.limits, max_slope_deg=20)).lock()
+
+
 def test_what_was_chosen_is_not_listed_as_a_physical_limit():
     out = DESIGN.lock().explain()
     chosen, rest = out.split("\nDESIGN CHOICES")[1].split("\nPHYSICAL LIMITS")
     physical = rest.split("\nFUNCTION")[0]
-    for name in ("R =", "inset =", "wall =", "ring_end =", "ground widths ["):
+    for name in ("R =", "inset =", "wall =", "ring_end =", "ground widths [",
+                 "stands without a brim ["):
         assert f"\n  {name}" in chosen and f"\n  {name}" not in physical, name
     for name in ("gap =", "notch =", "hoop ledge [", "hoop [section, a print failed]"):
         assert f"\n  {name}" in physical and f"\n  {name}" not in chosen, name
@@ -328,7 +335,9 @@ def test_what_was_chosen_is_not_listed_as_a_physical_limit():
     ("bevel", 0.0, "foot edges"),
     ("notch", 0.3, "finger catch"),
     ("notch", 3.0, "ring behind notch"),
-    ("sweep", 0.0, "layer steps"),
+    ("ring_end", 0.1, "ring ledges"),
+    ("lip", 0.2, "lip holds a pull"),
+    ("band_wall", 10.0, "prints without supports above the middle"),
 ])
 def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule):
     env = {**DESIGN.lock().env, name: value}

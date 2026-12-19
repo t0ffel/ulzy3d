@@ -5,10 +5,10 @@ from ulzy3d.design.core import (
     SECTIONS, TIERS, Basis, Constraint, Env, Expr, Measure, Source, Tier, Var, choice, derived, fixed,
     free, limit, override, pinned,
 )
-from ulzy3d.design.solve import Design, Infeasible, Solution, maximize, minimize, scan
+from ulzy3d.design.solve import Design, Infeasible, Room, Solution, maximize, minimize, scan
 
 __all__ = [
     "SECTIONS", "TIERS", "Basis", "Constraint", "Design", "Env", "Expr", "Infeasible", "Measure",
-    "Solution", "Source", "Tier", "Var", "choice", "derived", "fixed", "free", "limit",
+    "Room", "Solution", "Source", "Tier", "Var", "choice", "derived", "fixed", "free", "limit",
     "maximize", "minimize", "override", "pinned", "scan",
 ]

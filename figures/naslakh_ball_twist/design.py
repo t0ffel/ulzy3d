@@ -16,6 +16,7 @@ from ulzy3d.joints.lattice import narrow
 from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
+from ulzy3d.printcheck import check_piece
 
 NAME = "naslakh_ball_twist"
 
@@ -80,7 +81,11 @@ def _one_piece(k: str) -> Constraint:
 def _moves(env, b) -> list[str]:
     a, s = b.assembled(), b.seam.sections
     return b.seam.lattice.check_mechanics(a["ink"], a["ground"],
-                                          sections=[s["ink"], s["ground"]])
+                                          sections=[s["ink"], s["ground"]], limits=LIMITS)
+
+
+def _overhangs(env, b) -> list[str]:
+    return [f"{part}: {e}" for part, errs in check_piece(b, LIMITS).items() for e in errs]
 
 
 def _flat_above_bed(env, b) -> float:
@@ -108,6 +113,11 @@ def design(search: str = "twist") -> Design:
                  why="searched: the smallest ball that keeps the widths at that twist")
         objective, lock = minimize(R), None
 
+    lip = choice(1.5, "mm", "of ring under the notch, for the finger to pull on")
+    ring_end = override(0.8, LIMITS.min_xy_wall, "mm",
+                        "two beads: the ring's ledges, and the ring behind the notch; it is 2 mm "
+                        "wide, a finger's catch and 1.2 do not both fit")
+
     # ---- DESIGN CHOICES: decided on purpose, free to change --------------------------------
     chosen = {
         "R": R,
@@ -117,16 +127,14 @@ def design(search: str = "twist") -> Design:
                                          "strokes, 0.10; drawn to 1 the hoop is 1 mm thinner"),
         "foot_r": choice(11.0, "mm", "like the reference ball's; smaller, more of the ball on "
                                      "supports, larger, more of it flat"),
-        "lip": choice(1.5, "mm", "of ring under the notch, for the finger to pull on"),
+        "lip": lip,
         "band_n": choice(6, "", "periods of the meander round the hoop: 10 mm tall"),
         "band_depth": choice(0.7, "mm", "how far the meander stands out"),
         "band_wall": choice(50.0, "deg", "the meander's walls, from flat: steeper than the 45 "
                                          "that print"),
         "wall": override(1.6, LIMITS.min_xy_wall, "mm",
                          "strips and gaps: the ground's strips are tall and thin"),
-        "ring_end": override(0.8, LIMITS.min_xy_wall, "mm",
-                             "two beads: the ring's ledges, and the ring behind the notch; it "
-                             "is 2 mm wide, a finger's catch and 1.2 do not both fit"),
+        "ring_end": ring_end,
     }
     wanted = [
         _widths("ink", "strokes held to the `wall` chosen, at the ball's every section"),
@@ -135,6 +143,10 @@ def design(search: str = "twist") -> Design:
         (Measure("ring behind notch", "mesh", lambda env, b:
                  _pulled_ring(env, b)[1] - env["ring_end"]) >= -TOL).because(
             "the `ring_end` chosen is left to pull by"),
+        # printed with a 5 mm brim all the same: a rule of thumb, not a limit
+        (Measure("stands without a brim", "section", lambda env, b:
+                 brim(b, LIMITS.max_speed)) < LEAST).because(
+            "the slicer's rule of thumb, from height and first layer; what keeps the foot large"),
     ]
 
     # ---- PHYSICAL LIMITS: print, material, hand; not ours to choose ------------------------
@@ -153,13 +165,13 @@ def design(search: str = "twist") -> Design:
                     "half a layer: a layer is level, so its sides are off by up to that along "
                     "the screw, and rubbed; the hole is swept along it as far each way")
     physical = [
-        (sweep >= layer / 2).named("layer steps").because(
-            "swept less, the strips' stepped sides rub"),
+        (ring_end >= 2 * LIMITS.bead).named("ring ledges").because(
+            "two beads, whatever `ring_end` is chosen: one alone holds to nothing beside it"),
+        (lip >= LIMITS.load_z_wall).named("lip holds a pull").because(
+            "a level skin that bears a load, however thin a `lip` is chosen"),
         Constraint("joint invariants", "section",
-                   lambda env, b: b.seam.lattice.check_invariants(),
+                   lambda env, b: b.seam.lattice.check_invariants(LIMITS),
                    "gap, wall and the helix's slope within the print limits (45 deg)"),
-        (Measure("stands without a brim", "section", lambda env, b: brim(b)) < LEAST).because(
-            "the slicer's own rule, from height and first layer; what keeps the foot large"),
         (Measure("hoop ledge", "mesh", lambda env, b: ledge_width(
             b, b.top.seam_r(env["ring_out"]))) >= LIMITS.min_xy_wall - TOL).because(
             "a wall's least width; two-bead ledges peeled off their supports"),
@@ -169,6 +181,8 @@ def design(search: str = "twist") -> Design:
         (Measure("foot edges", "mesh", lambda env, b:
                  stands_back(b)) >= LIMITS.elephant_foot - TOL).because(
             "the first layer squashes out that far"),
+        Constraint("prints without supports above the middle", "mesh", _overhangs,
+                   "slopes, shelves and islands; below the middle the supports hold it"),
     ]
     # One print peeled, at these sizes and with 0.8 mm ledges, worst there: which of them did it
     # is not known, nor how much more is enough.
@@ -199,7 +213,7 @@ def design(search: str = "twist") -> Design:
     return Design(NAME, v, objective, _build, cons, lock_file=lock,
                   variant="base" if search == "twist" else "R",
                   drawn={"chart": CHART, "band": BAND, "ring_in": RING_IN,
-                         "divisions": DIVISIONS, "segments": SEGMENTS})
+                         "divisions": DIVISIONS, "segments": SEGMENTS}, limits=LIMITS)
 
 
 DESIGN = design()

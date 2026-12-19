@@ -35,6 +35,9 @@ _CMP = {
 }
 
 
+_SIGNS = {operator.add: "+", operator.sub: "-", operator.mul: "*", operator.truediv: "/"}
+
+
 def _expr(x: Expr | float) -> Expr:
     return x if isinstance(x, Expr) else _Const(float(x))
 
@@ -75,7 +78,7 @@ class Expr:
         def slack(env: Env, _built: Any) -> float:
             return _compare(op, a.eval(env), b.eval(env))[1]
 
-        return Constraint(f"{op}", "algebra", check, slack=slack, exprs=(a, b))
+        return Constraint(f"{op}", "algebra", check, slack=slack, exprs=(a, b), says=op)
 
     def __ge__(self, o): return self._constraint(">=", o)
     def __gt__(self, o): return self._constraint(">", o)
@@ -86,6 +89,9 @@ class Expr:
 @dataclass(eq=False)
 class _Const(Expr):
     value: float
+
+    def __str__(self) -> str:
+        return f"{self.value:g}"
 
     def eval(self, env: Env) -> float:
         return self.value
@@ -99,6 +105,9 @@ class _Op(Expr):
     fn: Callable[[float, float], float]
     left: Expr
     right: Expr
+
+    def __str__(self) -> str:
+        return f"({self.left} {_SIGNS[self.fn]} {self.right})"
 
     def eval(self, env: Env) -> float:
         return self.fn(self.left.eval(env), self.right.eval(env))
@@ -125,6 +134,9 @@ class Var(Expr):
     @property
     def searched(self) -> bool:
         return self.lo < self.hi
+
+    def __str__(self) -> str:
+        return self.name
 
     def eval(self, env: Env) -> float:
         return env[self.name]
@@ -190,6 +202,11 @@ class Constraint:
     exprs: tuple[Expr, ...] = ()
     basis: Basis = "unsaid"
     says: str = ""          # the comparison, "> 2.5", where there is one to write down
+
+    def text(self) -> str:
+        """The rule as a lock records it: its tier and, where it can be written, what it asks."""
+        says = f"{self.exprs[0]} {self.says} {self.exprs[1]}" if self.exprs else self.says
+        return f"{self.tier} {says}".strip()
 
     def because(self, why: str) -> Constraint:
         return replace(self, why=why)
