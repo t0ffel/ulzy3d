@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-155 -115 310 305">
+  <desc>The moon of the Soyombo, as on the flag of Buryatia: two equal circles, 4/3 of the ring, half a ring's radius apart. The circles are marks, and the code goes by their names: only their centres count, and of `ring`, the sun's edge it is drawn against, the radius too. cradle: on the edge, where the moon is nearest the ring.</desc>
+  <circle id="ring" cx="0" cy="0" r="112" fill="none" stroke="#b00" stroke-width="1"/>
+  <path id="outline" fill="#000" d="M-146.684847,9.333333 A149.333333,149.333333 0 1 0 146.684847,9.333333
+     A149.333333,149.333333 0 0 1 -146.684847,9.333333 Z"/>
+  <circle id="cradle" cx="0" cy="130.666667" r="2" fill="none" stroke="#b00" stroke-width="1"/>
+</svg>

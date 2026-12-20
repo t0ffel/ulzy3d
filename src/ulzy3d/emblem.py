@@ -6,6 +6,7 @@ their own, with the bulb's centre at the origin.
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
+from .drawings import FOLDER, svg_drawing
 from .fidget import spline
 
 SEGMENTS = 160      # sides of a full circle
@@ -13,6 +14,11 @@ BEVEL_STEP = 0.1    # mm, bevels are cut in steps this high: half a layer, so no
 
 BULB = 62.0         # flame units, radius of the flame's round bulb
 SIDE_TIP = 74.0     # flame units, height of the side tongues' tips
+
+# Drawn against the sun: `ring` in each is its edge.
+FLAME = svg_drawing(FOLDER / "flame.svg", needs={"foot": "edge", "cord": "inside"})
+MOON = svg_drawing(FOLDER / "moon.svg", needs={"cradle": "edge"})
+RAYS = svg_drawing(FOLDER / "rays.svg", needs={"halo": "circle"}, pieces=None)
 
 # Flame as in the Mongolian state emblem: a round bulb, drop-shaped notches, wavy tongues, the
 # middle one an S.
