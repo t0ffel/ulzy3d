@@ -19,7 +19,7 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 - New geometry kernel: the ball's steps reuse ScrewBall's code.
 - Other figures. Generalise after this one works.
 - A general optimiser. One searched variable, on its step grid.
-- Bisecting a free variable: feasibility is not monotone (the hole at 56), so a free variable is
+- Bisecting a free variable: nothing promises that feasibility is monotone, so a free variable is
   walked from the objective's end of its range instead (below).
 
 ## Phases
@@ -111,8 +111,8 @@ dictates, in `design.py` and in what `make solve` prints:
 
 | Section | Numbers | Rules |
 |---|---|---|
-| **Design choices**: on purpose, free to change | choices, overrides | ink and ground widths ≥ `wall`; ring behind notch ≥ `ring_end` |
-| **Physical limits**: not ours to choose | limits | layer steps; joint invariants; no brim needed; hoop ledge; finger catch; foot edges |
+| **Design choices**: on purpose, free to change | choices, overrides | ink and ground widths ≥ `wall`; ring behind notch ≥ `ring_end`; no brim needed |
+| **Physical limits**: not ours to choose | limits | ring ledges (`ring_end` ≥ 2 beads); lip holds a pull (`lip` ≥ `load_z_wall`); joint invariants; hoop ledge; finger catch; foot edges; prints without supports above the middle |
 | of these, **a print failed** there, the limit itself unknown | | hoop > 2.5; hoop behind the meander > 1.36 |
 | **Function**: else it does not work | | flat above the bed; one piece each; moves |
 
@@ -128,13 +128,25 @@ A limit or an override changed without reason fails by name:
 | `foot_r` 11 → 20 | flat above the bed (passes to 17.5) |
 | `bevel` 0.3 → 0 | foot edges ≥ `elephant_foot` |
 | `notch` 1.0 → 0.3 / 3 | finger catch ≥ `finger_catch` / ring behind notch ≥ `ring_end` |
-| `sweep` 0.1 → 0 | layer steps: `sweep ≥ layer / 2` (above, from 0.12, the ground widths) |
+| `ring_end` 0.8 → 0.1 | ring ledges ≥ 2 · `bead` |
+| `lip` 1.5 → 0.2 | lip holds a pull ≥ `load_z_wall` |
+| `band_wall` 50 → 10 | prints without supports above the middle |
+
+`ring behind notch` alone asks only for the `ring_end` chosen, so a lower choice lowered its own
+bar; the floor under `ring_end` covers it. `sweep` has no rule: it is derived, half a layer, and a
+rule that it be so asked nothing.
 
 - **Layer steps.** A layer is level, so its sides are off the screw by up to half a layer along it.
 - **Brim.** No published rule for a foot's size was found; this is the slicer's own
   (`configBrimWidthByVolumeGroups`, Bambu Studio and OrcaSlicer, `ulzy3d/brim.py`), from height,
   the first layer's second moments and the profile's top speed. A brim under 5 mm is omitted. It
-  is a heuristic, not a test of adhesion. The ball is printed with a 5 mm brim all the same.
+  is a heuristic, not a test of adhesion, and the ball is printed with a 5 mm brim all the same:
+  so the rule is a design choice, not a physical limit.
+- **Room.** `make solve` ends with how far each number set by hand or by a limit goes alone, to
+  the first failure, and what stops it, by the algebra and section rules. `gap` has next to none
+  (0.2025) and `layer` little (0.213): the twist is solved with no margin, so a looser gap costs
+  twist: 0.21 leaves 74°, 0.22 71°. The built piece's rules are not asked, and the report says
+  so, naming the numbers only they may stop.
 - **Ring behind the notch.** The ring is 1.98 mm wide: 1.0 for the finger leaves 0.98, under the
   1.2 limit, hence `ring_end`'s override.
 - **The hoop.** One print is known to have peeled, 2.5 mm thick and 1.36 behind the meander, its
@@ -149,9 +161,9 @@ search walks down from `hi` (up from `lo`) to the first value that passes; that 
 solution and `<name>_max` (`_min`), and what fails just past the edge binds (the last step is
 halved 6 times to find it: a whole step on, rules that gave way later fail too). A hole further
 along (below the most) does not matter, and walking needs no monotone feasibility, which
-bisection from the low end did: the twist's hole at 56 could mislead it. Walking down from 120
+bisection from the low end did. Walking down from 120
 to 76 costs 45 section checks, and 6 more for what binds (about 9 s; with the mesh
-rules asked of every value that passes its sections, `make solve` takes about 90 s).
+rules asked of every value that passes its sections, `make solve`, the room too, takes about 150 s).
 
 A **pinned** variable builds at its value but is searched over its range: the solve fails if the
 pinned value is infeasible, and reports as headroom how far it can go from there with every step
@@ -166,18 +178,20 @@ fail the search goes on. `solve("section")` skips them, and such an answer canno
 
 | Tier | Cost | Here |
 |---|---|---|
-| algebra | µs | layer steps |
+| algebra | µs | ring ledges; lip holds a pull |
 | section | ms | ink and ground `narrow` at `wall`; hoop > 2.5; joint invariants; brim; flat above the bed |
-| mesh | s | hoop behind the meander > 1.36; hoop ledge; finger catch; ring behind notch; foot edges; ink and ground one piece each; M3 |
+| mesh | s | hoop behind the meander > 1.36; hoop ledge; finger catch; ring behind notch; foot edges; overhangs (`check_piece`); ink and ground one piece each; M3 |
 | slicer | min | `test_sliced_figures` |
 
 Most twists fail on their sections (0.25 s a check), so only one that passes there is built and
-held to the mesh tier (about 24 s). `solved.lock` is written only from such a solve.
+held to the mesh tier (about 40 s). `solved.lock` is written only from such a solve.
 
-**Measured** (section tier): `narrow` passes 0–76° except 56; ground fails from 77°, ink from 79°.
-A step-1 scan found twist 56 alone infeasible (a ground free end under 1.6 mm), 0–55 and 57–76
-feasible, 77+ infeasible. So the twist is searched from the top down, and the hole below the
-solution does not touch it; slow tests keep both the 75–120 scan and the 56 hole.
+**Measured** (section tier): `narrow` passes 0–76° and fails from 77°, the ground first; slow
+tests scan both sides. It once failed at lone values too, twist 25, 39, 43 and 56, `wall` 1.37
+and 1.53, `R` 23.25, 25.1 and more. Those holes were not in the ball: a corner's cusp can carry a
+hair 1 µm long on its outline, which Clipper's `offset` turns inside out, into area outside the
+cusp, and `_thickest` took that for thickness. Drawn in, a shape is now held within itself, and a
+test holds `narrow` to its logic: wide enough for a wall is wide enough for every thinner one.
 
 ## Lock
 
@@ -193,11 +207,12 @@ solution does not touch it; slow tests keep both the 75–120 scan and the 56 ho
 
 Binding holds constraint names only, no coordinates. `model.py` builds from the lock, and
 `lock()` refuses one whose `solved_for` is not the design's: another value, search, rule,
-threshold or thing drawn (the chart, the meander), each named with what it was and is. It first held only the answer, so a ball whose
+threshold, print limit (any of `PrintLimits`, as rules use some only inside their code) or thing
+drawn (the chart, the meander), each named with what it was and is. It first held only the answer, so a ball whose
 `sweep` or `inset` had changed was built at the old twist, feasible or not.
 
 What it cannot see is code: a rule's function, the sign's drawing or the engine changed under the
-same numbers. Solving at every import would (90 s); a test does it instead, and fails on any
+same numbers. Solving at every import would (minutes); a test does it instead, and fails on any
 difference.
 
 ## Phase 1 interface

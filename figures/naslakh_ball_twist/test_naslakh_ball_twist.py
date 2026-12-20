@@ -15,7 +15,7 @@ from figures.naslakh_ball_twist import model as f
 from figures.naslakh_ball_twist.design import BAND, DESIGN, design
 from ulzy3d.ball import Stereographic
 from ulzy3d.design import choice, scan
-from ulzy3d.joints.lattice import narrow
+from ulzy3d.joints.lattice import _thickest, narrow
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
 
@@ -219,20 +219,13 @@ def test_side_walls_swept_for_the_layer_steps():
     def opened_off(cs):
         return cs - cs.offset(-wall / 2, JoinType.Round).offset(wall / 2, JoinType.Round)
 
-    def thickest(cs):                                  # mm, across the thickest bit
-        lo, hi = 0.0, 1.0
-        for _ in range(12):
-            m = (lo + hi) / 2
-            lo, hi = (m, hi) if not cs.offset(-m, JoinType.Round).is_empty() else (lo, m)
-        return 2 * lo
-
     def new_loss(sweep, k):
         unswept = opened_off(plain.seam.sections[k]).offset(0.05, JoinType.Round)
         return opened_off(built(sweep=sweep).seam.sections[k]) - unswept
     widening = math.radians(rate) * sweep * ring_cut
     for k in ("ink", "ground"):
-        assert thickest(new_loss(sweep, k)) < widening + 0.01, k
-    assert thickest(new_loss(0.15, "ground")) > 0.3          # there it takes more
+        assert _thickest(new_loss(sweep, k), 1.0) < widening + 0.01, k
+    assert _thickest(new_loss(0.15, "ground"), 1.0) > 0.3          # there it takes more
 
 
 # -- the figure as a design ---------------------------------------------------------------
@@ -283,13 +276,20 @@ def test_feasibility_only_worsens_above_the_solved_twist():
     assert 75 + ok.count(True) - 1 == 76
 
 
+def test_wide_enough_for_a_wall_is_wide_enough_for_every_thinner_one():
+    """Once not so: `narrow` misread some corners' cusps, at 1.37 and 1.53 among others."""
+    for k in ("ink", "ground"):
+        bad = [w for w in np.arange(1.2, 1.6, 0.01) if narrow(P.seam.sections[k], w)]
+        assert not bad, (k, bad)
+
+
 @pytest.mark.slow
-def test_a_lone_hole_at_56_degrees():
-    """A free end of the ground under 1.6 mm at 56 deg only, found by the step-1 scan; below
-    the solved twist, which is searched from the top down, so it does not touch the ball."""
-    res = scan(DESIGN, [55, 56, 57])
-    assert [not e for _, e in res] == [True, False, True]
-    assert any("ground widths" in m for m in res[1][1])
+def test_no_holes_below_the_solved_twist_nor_above_the_least_ball():
+    """The same misreading made lone holes, at twist 56 and R 23.25, 25.1 and more."""
+    assert not [x for x, e in scan(DESIGN, range(0, 77)) if e]
+    env = DESIGN.lock().env
+    assert not [r for r in np.arange(22.5, 30, 0.05)
+                if DESIGN.feasible(DESIGN._env(twist=env["twist"], R=float(r)))]
 
 
 @pytest.mark.slow
@@ -311,11 +311,18 @@ def test_every_number_and_rule_says_what_it_rests_on():
     assert DESIGN.vars["wall"].of == DESIGN.vars["ring_end"].of == 1.2
 
 
+def test_the_print_limits_are_in_the_lock_even_those_only_rules_use():
+    d = design()
+    with pytest.raises(ValueError, match="stale lock.*max_slope_deg 45.0 -> 20"):
+        replace(d, limits=replace(d.limits, max_slope_deg=20)).lock()
+
+
 def test_what_was_chosen_is_not_listed_as_a_physical_limit():
     out = DESIGN.lock().explain()
     chosen, rest = out.split("\nDESIGN CHOICES")[1].split("\nPHYSICAL LIMITS")
     physical = rest.split("\nFUNCTION")[0]
-    for name in ("R =", "inset =", "wall =", "ring_end =", "ground widths ["):
+    for name in ("R =", "inset =", "wall =", "ring_end =", "ground widths [",
+                 "stands without a brim ["):
         assert f"\n  {name}" in chosen and f"\n  {name}" not in physical, name
     for name in ("gap =", "notch =", "hoop ledge [", "hoop [section, a print failed]"):
         assert f"\n  {name}" in physical and f"\n  {name}" not in chosen, name
@@ -328,7 +335,9 @@ def test_what_was_chosen_is_not_listed_as_a_physical_limit():
     ("bevel", 0.0, "foot edges"),
     ("notch", 0.3, "finger catch"),
     ("notch", 3.0, "ring behind notch"),
-    ("sweep", 0.0, "layer steps"),
+    ("ring_end", 0.1, "ring ledges"),
+    ("lip", 0.2, "lip holds a pull"),
+    ("band_wall", 10.0, "prints without supports above the middle"),
 ])
 def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule):
     env = {**DESIGN.lock().env, name: value}

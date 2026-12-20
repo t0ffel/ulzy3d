@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,8 @@ from ulzy3d.design.core import SECTIONS, TIERS, Constraint, Env, Tier, Var
 
 
 REFINE = 6      # halvings of the last step, to see which rule gives way first
+ROOM_STEP = 0.01    # of a number's value, the first step out when its room is looked for
+ROOM_FINE = 0.001   # of its value, or a tenth of the way gone: how closely the edge is found
 
 
 class Infeasible(Exception):
@@ -52,6 +54,7 @@ class Design:
     variant: str = "base"
     drawn: dict[str, Any] = field(default_factory=dict)     # what is no number but shapes it
                                                             # too, for the lock to record (repr)
+    limits: Any = None      # the PrintLimits its rules use, a dataclass; all go into the lock
 
     def __post_init__(self) -> None:
         for key, v in self.vars.items():
@@ -201,14 +204,16 @@ class Design:
 
     def _solved_for(self, env: Env) -> dict[str, dict]:
         """All a solution rests on that can be written down: the other variables, what was
-        searched and how, and the rules. Not the code: a rule's function or the engine may
-        change unseen here, which only solving again tells."""
+        searched and how, the rules and the print limits, those only a rule's code uses too. Not
+        the code: a rule's function or the engine may change unseen here, which only solving
+        again tells."""
         v = self._searched()
         search = {} if v is None else {"goal": f"{self.objective[0]} {v.name}", "from": v.lo,
                                        "to": v.hi, "step": v.step}
         return {"values": {k: env[k] for k in self.vars if v is None or k != v.name},
                 "search": search, "drawn": {k: repr(x) for k, x in self.drawn.items()},
-                "rules": {c.name: f"{c.tier} {c.says}".strip() for c in self.constraints}}
+                "rules": {c.name: c.text() for c in self.constraints},
+                "limits": asdict(self.limits) if self.limits is not None else {}}
 
     def lock(self) -> Solution:
         path = self.lock_file
@@ -238,6 +243,16 @@ class Design:
 
 
 @dataclass(frozen=True)
+class Room:
+    """How far a number can go, `lo`..`hi`, and the rules that stop it `below` and `above`.
+    None: nothing stopped it, down to 0 or up to twice its value."""
+    lo: float | None
+    hi: float | None
+    below: list[str]
+    above: list[str]
+
+
+@dataclass(frozen=True)
 class Solution:
     design: Design
     env: dict[str, float]
@@ -249,7 +264,58 @@ class Solution:
     def piece(self) -> Any:
         return self.design.build(self.design, self.env)
 
-    def explain(self) -> str:
+    def room(self, upto: Tier = "section") -> dict[str, Room]:
+        """How far each number set by hand or by a limit can go alone, the searched one kept as
+        solved and the derived ones following. From its value outward, in steps that double, to
+        the first that fails, then closed in on: a hole narrower than a step is missed. Only
+        the rules up to `upto` are asked: the built piece may stop it sooner."""
+        def fails(k: str, x: float) -> list[str]:
+            try:
+                errs = self.design._errors(self.design._env(**{**solved, k: x}), upto)
+            except (ValueError, ArithmeticError):
+                return ["cannot be built"]
+            return list(dict.fromkeys(name for name, _ in errs))
+
+        def edge(k: str, at: float, way: int) -> tuple[float | None, list[str]]:
+            size, good, out = abs(at), 0.0, ROOM_STEP
+            while not (errs := fails(k, at + way * out * size)):
+                if out >= 1:
+                    return None, []
+                good, out = out, min(2 * out, 1.0)
+            while out - good > max(ROOM_FINE, 0.1 * good):
+                mid = (good + out) / 2
+                seen = fails(k, at + way * mid * size)
+                if seen:
+                    out, errs = mid, seen
+                else:
+                    good = mid
+            return at + way * good * size, errs
+
+        v = self.design._searched()
+        solved = {} if v is None else {v.name: self.env[v.name]}
+        rooms = {}
+        for k, u in self.design.vars.items():
+            if u.searched or u.expr is not None or not self.env[k]:
+                continue
+            (lo, below), (hi, above) = (edge(k, self.env[k], way) for way in (-1, 1))
+            rooms[k] = Room(lo, hi, below, above)
+        return rooms
+
+    def _room_lines(self) -> list[str]:
+        lines, loose = [], []
+        for k, r in self.room().items():
+            if r.lo is None and r.hi is None:
+                loose.append(k)
+                continue
+            unit = f" {self.design.vars[k].unit}" if self.design.vars[k].unit else ""
+            lo = "0, as far as these rules see," if r.lo is None else f"{r.lo:.4g} ({', '.join(r.below)})"
+            hi = "twice or more, as far as these rules see" if r.hi is None else f"{r.hi:.4g} ({', '.join(r.above)})"
+            lines.append(f"  {k} = {self.env[k]:g}{unit}  from {lo} to {hi}")
+        return lines + ([f"  not known, only the built piece's rules may stop them: {', '.join(loose)}"] if loose else [])
+
+    def explain(self, room: bool = False) -> str:
+        """Every number and rule, with what it rests on. `room`: how far each number can go too,
+        which takes many checks of the sections."""
         lines = [f"{self.design.name} ({self.design.variant})"]
         for title, sources, bases in SECTIONS:
             found = [self._var_line(k, v) for k, v in self.design.vars.items()
@@ -257,6 +323,11 @@ class Solution:
             found += [self._rule_line(c) for c in self.design.constraints if c.basis in bases]
             if found:
                 lines += ["", title, *found]
+        if room:
+            lines += ["", "ROOM: how far each goes alone to the first failure, the rest as they "
+                      "are, by the numbers' and sections' rules. The built piece's are NOT asked: "
+                      "one may stop a number sooner",
+                      *self._room_lines()]
         return "\n".join(lines)
 
     def _var_line(self, k: str, v: Var) -> str:

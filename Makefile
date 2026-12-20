@@ -39,9 +39,9 @@ render:
 sketch:
 	$(call named,$(SKETCHES))$(foreach f,$(FIG),uv run python figures/$(f)/sketch.py &&) true
 
-## FIG=...: solve the figure's design, print why, write its solved.lock
+## FIG=...: solve the figure's design, print why and each number's room, write its solved.lock
 solve:
-	$(call named,$(DESIGNS))$(foreach f,$(FIG),uv run python -c "from figures.$(f).design import DESIGN as D; s = D.solve(); print(s.explain()); s.write_lock()" &&) true
+	$(call named,$(DESIGNS))$(foreach f,$(FIG),uv run python -c "from figures.$(f).design import DESIGN as D; s = D.solve(); print(s.explain(room=True)); s.write_lock()" &&) true
 
 ## FIG=...: the figure's own tests and the checks every figure must pass
 test:

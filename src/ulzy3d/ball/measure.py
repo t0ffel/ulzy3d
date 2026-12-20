@@ -8,6 +8,7 @@ import numpy as np
 from manifold3d import CrossSection, JoinType
 
 from ..brim import auto_brim
+from ..limits import DEFAULT_LIMITS
 from .figure import BallFigure
 
 JUST = 0.005    # mm inside a face, to slice by it
@@ -48,9 +49,9 @@ def stands_back(b: BallFigure) -> float:
     return (lo - b.seam.lattice.xy_gap) / 2
 
 
-def brim(b: BallFigure) -> float:
+def brim(b: BallFigure, speed: float = DEFAULT_LIMITS.max_speed) -> float:
     """mm of brim the slicer would give the part that needs it more (`auto_brim`)."""
     s = b.sphere
     disc, at = CrossSection.circle(s.foot_r, s.segments), b.screw.turned(-s.low)
-    return max(auto_brim(b.seam.sections[k].rotate(at) ^ disc, s.low + s.radius)
+    return max(auto_brim(b.seam.sections[k].rotate(at) ^ disc, s.low + s.radius, speed)
                for k in ("ink", "ground"))

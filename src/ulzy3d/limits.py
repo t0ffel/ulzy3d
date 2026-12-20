@@ -9,6 +9,7 @@ from dataclasses import dataclass
 class PrintLimits:
     """FDM print and material limits (PLA, 0.4 mm nozzle, 0.2 mm layers)."""
     layer: float = 0.2
+    bead: float = 0.4              # one line of plastic, as wide as the nozzle
     min_xy_wall: float = 1.2
     min_bed_contact: float = 0.8
     min_z_wall: float = 0.4

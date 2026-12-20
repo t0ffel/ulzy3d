@@ -8,7 +8,7 @@ import pytest
 from manifold3d import CrossSection, JoinType, Manifold
 
 from ulzy3d.joints import ScrewLattice
-from ulzy3d.joints.lattice import narrow, slide
+from ulzy3d.joints.lattice import _thickest, narrow, slide
 import ulzy3d.naslakh as N
 from ulzy3d.naslakh import naslakh
 from ulzy3d.screwball import RING_END, SWEEP_TOL, ScrewBall
@@ -80,6 +80,20 @@ def test_narrow_finds_a_free_end_but_not_a_corner():
         assert errs and "free end" in errs[0], errs
     assert not narrow(stub(0.6, 5), 0.5)
     assert not narrow(tip(30), 1.6, corner=25)
+
+
+def test_a_hair_on_an_outline_is_not_taken_for_thickness():
+    """A cusp cut from the naslakh ball's ground, a hair 1 um long at its tip. Clipper turns the
+    hair inside out when the outline is drawn in, into area outside it: read as thickness, 0.36 mm
+    came out 0.88, a disc larger than the whole cusp."""
+    cusp = [(-9.974113, -6.910483), (-10.061789, -6.964509), (-9.400643, -6.896266),
+            (-8.935641, -7.371166), (-8.936068, -7.369909), (-8.935636, -7.371171),
+            (-8.935633, -7.371174), (-9.099102, -6.886792), (-9.230342, -6.487840),
+            (-9.377217, -6.566925), (-9.577840, -6.678560), (-9.776830, -6.793050)]
+    bare = cusp[:4] + cusp[7:]
+    want = _thickest(CrossSection([bare]), 0.765)
+    assert 0.3 < want < 0.4
+    assert _thickest(CrossSection([cusp]), 0.765) == pytest.approx(want, abs=0.01)
 
 
 # ------------------------------------------------------------------ the ball
