@@ -213,7 +213,7 @@ Two exceptions, each re-recorded in a commit of its own: the body when the moon 
 (about 0.5 mm^3), then body and cap when the drawings are read from SVG (arcs finer, the rays by `slab`: the cap by about 6 mm^3).
 The domes hold: the meander has only straight lines.
 
-The spinner's body, its flame read from the file, must hold its volume to 1e-5 as well: checked once.
+The spinner's body, its flame read from the file, must hold its volume to 1e-4, as its arc is finer: checked once, 0.18 mm^3 less of 10556.
 
 That the files hold today's shapes is checked once, when they are drawn, and not kept as a test: such a test would fail on
 every redrawing, and need the old splines kept to compare with. Tests that stay ask only what any drawing must keep.
