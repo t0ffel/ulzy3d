@@ -197,8 +197,8 @@ def test_a_value_that_cannot_be_built_is_one_that_fails():
 
 **Files:**
 - Create: `tests/balls.py`, `tests/test_lattice.py`, `tests/test_naslakh.py`
-- Delete: `src/ulzy3d/screwball.py`, `tests/test_screwball.py`, `figures/naslakh_ball_twist/sketch.py`
-- Modify: `tests/test_ball.py`, `tests/test_golden.py`, `figures/naslakh_ball_twist/test_naslakh_ball_twist.py`, `src/ulzy3d/ball/features.py`, `figures/naslakh_ball_straight/sketch.py`, `README.md`
+- Delete: `src/ulzy3d/screwball.py`, `tests/test_screwball.py`; `figures/naslakh_ball_straight/sketch.py` moves to `figures/naslakh_ball_twist/sketch.py`, over the first draft there
+- Modify: `tests/test_ball.py`, `tests/test_golden.py`, `figures/naslakh_ball_twist/test_naslakh_ball_twist.py`, `src/ulzy3d/ball/features.py`, `figures/naslakh_ball_twist/sketch.py`, `README.md`
 
 **Interfaces, produced** (tests only), in `tests/balls.py`, with the toy signs `cross`, `ringed`, `ringed_cut`:
 
@@ -222,7 +222,7 @@ def test_the_same_design_slides_straight_at_no_twist():
     assert DESIGN.refused(twist=0.0) == []
 ```
 
-  Run `make sketch FIG=naslakh_ball_straight`, and look at the picture: the sign exact from above and below, the meander round the middle.
+  Run `make sketch FIG=naslakh_ball_twist`, and look at the picture: the sign exact from above and below, the meander round the middle.
 - [ ] **Step 6: README.** Layout: `design/rules.py`, `SolidPiece`; `screwball.py` out; `features.py`'s list. The straight sketch is "the same design without twist".
 - [ ] **Step 7: Check nothing is left**: `grep -rnE "ScrewBall|screwball|seam_groove|dimple|grip_cut" src tests figures checks README.md`. Expected: nothing.
 - [ ] **Step 8: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`. Expected: PASS; the twisted ball's shapes, hashes and lock as they were.
@@ -388,7 +388,7 @@ def test_lock_is_stale_when_redrawn(draw):
   for a spoiled sign, as a rule will name it (Task 8). The variable `ring_out`, `RING_OUT` and their re-export in `model.py` go. `Drawings.hashes()`: `"sign": fingerprint(the sign placed on a ring of radius 100)`, `"band": fingerprint(*band.ground())`; both replace `band` and `ring_in` in `drawn`.
 - [ ] **Step 7: Other users.** In the figure's test of the view from above, `drawn` is the drawing placed at `P.top.scale`; the ring's width, 0.10, is asserted of `rings(NASLAKH)`.
 - [ ] **Step 8: Solve and record.** 76, `ground widths`. Volumes move by less than 1e-4 of themselves: record shapes and hashes again, "the sign's arcs read at 160 sides".
-- [ ] **Step 9: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`, and `make sketch FIG=naslakh_ball_straight`. Expected: PASS, and the sketch writes its files. `drawings/README.md`'s table gains the file, and loses the naslakh ball
+- [ ] **Step 9: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`, and `make sketch FIG=naslakh_ball_twist`. Expected: PASS, and the sketch writes its files. `drawings/README.md`'s table gains the file, and loses the naslakh ball
   from those who read the text grid.
 - [ ] **Step 10: Commit** "Naslakh ball: its sign and meander from their drawings, hashed into the lock"
 
@@ -398,7 +398,7 @@ def test_lock_is_stale_when_redrawn(draw):
 
 A rename and no more: every value and shape stays. No rule is added here.
 
-**Files:** `figures/naslakh_ball_twist/{design.py,solved.lock,test_naslakh_ball_twist.py}`, `figures/naslakh_ball_straight/sketch.py` (`twist_deg`)
+**Files:** `figures/naslakh_ball_twist/{design.py,solved.lock,test_naslakh_ball_twist.py}`, `figures/naslakh_ball_twist/sketch.py` (`twist_deg`)
 
 **Interfaces, produced:** `design(search: str = "twist_deg", *, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) -> Design`; `search` is `"twist_deg"` or `"ball_radius_mm"`.
 

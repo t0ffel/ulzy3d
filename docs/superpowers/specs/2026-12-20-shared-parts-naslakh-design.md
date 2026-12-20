@@ -176,13 +176,14 @@ volumes, areas and mesh hashes are recorded again, each change in a commit of it
 Its users are the straight sketch and the engine's tests.
 
 - **Straight ball**: the sketch builds the same design at twist 0. Tried: it meets every rule. It changes: it gains the twisted ball's meander, flat, notch, sweep and bevels,
-  and its black ring ends at 18.81 mm, not 19.8, which leaves the white hoop as thick; the black part is 17,812 mm^3, not 20,221. It keeps its own name and files, `naslakh_ball_straight`.
+  and its black ring ends at 18.81 mm, not 19.8, which leaves the white hoop as thick; the black part is 17,812 mm^3, not 20,221. Its name and what it writes stay `naslakh_ball_straight`; the script becomes `figures/naslakh_ball_twist/sketch.py`,
+  as figures may not import each other: `make sketch FIG=naslakh_ball_twist`.
 - **Tests**: `tests/balls.py` holds one small function that composes a toy ball from the steps. The tests of seam, sweep, ring ends, flat, notch and bevels go
   over to it. The recorded toys "toy", "wide", "flat" and "swept" keep their volumes and areas, so the new function is shown to build the same; their byte hashes may change, as empty cuts leave
   the composition, and are then recorded again. "banded" is recorded again, with the new cutter.
 - **Gone with it**: `seam_groove`, `dimple_cut`, `dimple_rim`, `grip_cut`, their tests, and the toys "grooved" and "handy". No figure uses them; git keeps them. The bevel that
   "handy" also covered gets a toy of its own.
-- `figures/naslakh_ball_twist/sketch.py`, the disposable first draft, goes too.
+- The disposable first draft in `figures/naslakh_ball_twist/sketch.py` goes too; the straight ball's script takes its place.
 
 ## Order
 
