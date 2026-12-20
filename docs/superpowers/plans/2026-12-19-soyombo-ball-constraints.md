@@ -6,7 +6,7 @@
 
 **Architecture:** Four main parts: sun, ring, moon, flame. Parts, the connectors between them and the drawings they use are
 separate modules. Geometry moves to functions of explicit numbers; `design.py` holds the numbers and rules; `model.py`
-builds from `solved.lock`. The refactor keeps every shape (height held at 11); the last task puts the formulas in.
+builds from `solved.lock`. The refactor keeps every shape (height held at 11) through Task 3; the formulas go in after that, in three tasks.
 
 **Tech Stack:** Python, manifold3d, numpy, scipy, `ulzy3d.design`, pytest.
 
@@ -29,7 +29,7 @@ builds from `solved.lock`. The refactor keeps every shape (height held at 11); t
 ## Review Focus
 
 - Heights where the mouth does not hold the ball at all: `play` is infinite, not a NaN or an error (Task 1).
-- Extreme settings (no margin, a 6 mm sun, relief edge 0): refused by name, nothing raises; `room()` runs to its end (Tasks 3, 4).
+- Extreme settings (no margin, a 6 mm sun, relief edge 0): refused by name, nothing raises; `room()` runs to its end (Tasks 3, 4, 5).
 - The joint's defaults changed later: the lock is refused as stale (Task 3).
 - A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 2).
 - `meander_repeats` arrives as a float from the env: used as an int where it counts (Task 2).
@@ -270,8 +270,8 @@ it is, so where the spec's formula gives another value than today's, the variabl
 `meander_depth_mm` 0.7, `pin_length_mm` 16, `moon_bridge_width_mm` 16, `flame_bridge_width_mm` 8, `bridge_thickness_mm` 3.0,
 `tooth_reach_mm` 1.0,
 `ledge_height_mm` 2.8, and, in place of `lock_walls_mm` and `front_and_floor_mm`, `sleeve_wall_mm` 1.5 and
-`front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Task 4 puts in the formulas. The rule
-"moon and flame hold" waits for Task 4: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
+`front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Tasks 4 to 6 put in the formulas. The rule
+"moon and flame hold" waits for Task 5: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
 `max_play=env["sun_in_out_play_mm"] + 0.05`, a named constant with the spec's reason beside it, `foot`, `bevel=env["edge_bevel_mm"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
 above 0 and at most `push_fit`; turned 4 deg either way, it hits.
@@ -334,27 +334,24 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   tests/test_design.py` — PASS, shapes unchanged.
 - [ ] **Step 7: Commit** "soyombo_ball: defined by its constraints, height held at 11, locked".
 
-### Before Task 4: the pull
+## The new sizes: three tasks, three commits
 
-Not for an agent: it takes hands, a printed body of today's (bridges 8 x 3.0 and 16 x 3.0) and a luggage scale. Tasks 1-3 keep every shape, so
-they need not wait.
+Task 3's ten stand-ins give way to the spec's formulas in three groups. Each changes only its own parts, so `SHAPES` is
+re-recorded for those alone, and the others holding to 1e-5 shows that nothing else moved. Each state in between was tried as a
+whole figure: it passes every joint, print and overlap check.
 
-- [ ] **Pull the flame,** square to its face, until it gives. Hook through the cord hole: near 25 N supports the model; at the
-  tip: near 16 N. Note the N, the hook's place, and where it broke.
-- [ ] **Broke at the bridge:** `safe_stress_mpa` = half of 2.0 x N (hole) or 3.1 x N (tip). Broke elsewhere: the bridge is stronger than
-  that; use the number as a lower bound.
-- [ ] **Choose `hand_force_n`** by the spec's picture and table. Write both, and the result, into the spec; they leave `Assumed` as
-  one measured, one chosen.
+| Task | Stand-ins that go | Parts that change | Seen on the print as |
+|---|---|---|---|
+| 4. height and lock | `ring_height_mm`, `tooth_reach_mm`, `ledge_height_mm`, `sleeve_wall_mm`, `front_mm` | body, cap | sun sticks or falls out; cap does not click or hold |
+| 5. bridges | `moon_bridge_width_mm`, `flame_bridge_width_mm`, `bridge_thickness_mm` | body | flame or moon breaks off |
+| 6. meander and pin | `meander_depth_mm`, `pin_length_mm` | sun1, sun2, pin | meander blurred; halves loose or not level |
 
-**Task 4 does not start without this.** No printed body to spare: print one of today's.
+One test print after all three: they fail in different places, so it tells which commit to go back to.
 
-### Task 4: The height and the rest worked out
-
-Widths and stresses below are for 25 N and 25 MPa; with other numbers, work them out again first: the two widths, the two
-`relief_edge_height_mm` controls, the room's lower end and what fails at a sun of 12.
+### Task 4: Height and lock
 
 **Files:**
-- Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
+- Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`
 
 - [ ] **Step 1: Change the test:** `DESIGN.lock().env["ring_height_mm"] == pytest.approx(10.6)`. Add:
 
@@ -364,31 +361,10 @@ def test_the_lock_has_no_weak_layer():
     ledge = s.rim - (s._cone - s.collar_r - s.fit)
     assert (s.height - s.rim, ledge, s.floor) == pytest.approx((2.8, 2.6, 2.8))
     assert (s.collar, s.outer_r - s.channel_r) == pytest.approx((1.45, 1.45))
-```
 
-And the figure follows its sun:
-
-```python
-YOURS = {k for title, names in DESIGN.sections.items() if title.startswith("Yours") for k in names}
-
-def test_only_ten_are_for_the_user_to_choose():
-    picked = {k for k, v in DESIGN.vars.items() if v.source in ("choice", "override")}
-    other = set(DESIGN.sections["Settled"]) | set(DESIGN.sections["Assumed"])
-    assert len(YOURS) == 10 and len(other) == 7 and picked == YOURS | other      # none hidden
-
-# and SPOILED gains ({"relief_edge_height_mm": 3.0}, "bridges narrower than their parts"): 23.8 of 21.4 mm; and
-# ({"relief_edge_height_mm": 2.5}, "moon and flame hold"): 39.5 MPa (2), 25 mm out, at the cord hole
-
-@pytest.mark.parametrize("choices", [{"fall_out_margin_mm": 0.0}, {"sun_radius_mm": 6.0}, {"ring_wall_mm": 2.0},
-                                     {"relief_edge_height_mm": 0.0}])
+@pytest.mark.parametrize("choices", [{"fall_out_margin_mm": 0.0}, {"sun_radius_mm": 6.0}, {"ring_wall_mm": 2.0}])
 def test_extreme_settings_are_refused_or_fine_but_never_an_error(choices): ...
     # design(choices=choices).refused(): a list, each entry beginning with a rule's name or "cannot be built"
-
-def test_room_runs_to_its_end():        # `make solve` prints it: every one of yours is tried down to 0 and up to double
-    room = DESIGN.lock().room()
-    assert set(room) >= YOURS
-    low = room["relief_edge_height_mm"]
-    assert low.below == ["bridges narrower than their parts"] and 3.0 < low.lo < 3.8
 
 @pytest.mark.slow
 def test_more_margin_is_a_higher_ring_and_less_play(): ...
@@ -399,6 +375,71 @@ def test_more_margin_is_a_higher_ring_and_less_play(): ...
 def test_a_wider_gap_is_one_change(gap, height): ...
     # the case this design is for: `sun_gap_mm` alone changed, solved "mesh": `ring_height_mm` == height,
     # ring_radius_mm == 19 + gap, and every other choice as it was
+```
+
+  Run — FAIL: 11, and (2.8, 1.75, 4.0).
+- [ ] **Step 2: `ring_height_mm` becomes a `calc`:** `height_to_hold`, up to a whole layer, less 1e-6 of
+  one for rounding. `tooth_reach_mm`, `lock_walls_mm`, `front_and_floor_mm` and `ledge_height_mm` by the spec's formulas, in place of
+  their stand-ins. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01, teeth 0.95, walls 1.45.
+- [ ] **Step 3: Run** `make test FIG=soyombo_ball` — only `SHAPES` fails, and only for body and cap. Re-record those two, with a
+  comment saying why; run again — PASS.
+- [ ] **Step 4: Commit** "soyombo_ball: ring height worked out, 10.6, the least that holds the ball with room to spare; its lock balanced".
+
+### Before Task 5: the pull
+
+Not for an agent: it takes hands, a printed body of today's (bridges 8 x 3.0 and 16 x 3.0) and a luggage scale. Only the
+bridges rest on it: Tasks 1-4 and 6 need not wait.
+
+- [ ] **Pull the flame,** square to its face, until it gives. Hook through the cord hole: near 25 N supports the model; at the
+  tip: near 16 N. Note the N, the hook's place, and where it broke.
+- [ ] **Broke at the bridge:** `safe_stress_mpa` = half of 2.0 x N (hole) or 3.1 x N (tip). Broke elsewhere: the bridge is stronger than
+  that; use the number as a lower bound.
+- [ ] **Choose `hand_force_n`** by the spec's picture and table. Write both, and the result, into the spec. Both stay in the section
+  `Assumed`, their `why` saying which is now measured and which chosen.
+
+**Task 5 does not start without this.** If it is late, do Task 6's Steps 2 and 3 first; its two tests
+need the bridges, so they and the rest come after Task 5. No printed body to spare: print one of today's.
+
+### Task 5: Bridges
+
+Widths and stresses below are for 25 N and 25 MPa; with other numbers, work them out again first: the two widths, the two
+`relief_edge_height_mm` controls, the room's lower end and, in Task 6, what fails at a sun of 12.
+
+**Files:**
+- Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`
+
+- [ ] **Step 1: Write the failing tests.** `SPOILED` gains `({"relief_edge_height_mm": 3.0}, "bridges narrower than their parts")`,
+  23.8 of 21.4 mm, and `({"relief_edge_height_mm": 2.5}, "moon and flame hold")`, 39.5 MPa (2), 25 mm out, at the cord
+  hole. The extreme settings gain `{"relief_edge_height_mm": 0.0}`. And:
+
+```python
+YOURS = {k for title, names in DESIGN.sections.items() if title.startswith("Yours") for k in names}
+
+def test_room_runs_to_its_end():        # `make solve` prints it: every one of yours is tried down to 0 and up to double
+    room = DESIGN.lock().room()
+    assert set(room) >= YOURS
+    low = room["relief_edge_height_mm"]
+    assert low.below == ["bridges narrower than their parts"] and 3.0 < low.lo < 3.8
+```
+
+- [ ] **Step 2: Put in** `hand_force_n` and `safe_stress_mpa`, the section `Assumed`, the three formulas in place
+  of their stand-ins, and the rules "moon and flame hold" and "bridges narrower than their parts". No `assert` in `_build`. Then
+  `make solve FIG=soyombo_ball`. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
+- [ ] **Step 3: Run** `make test FIG=soyombo_ball` — only `SHAPES` fails, and only for the body. Re-record it; run again — PASS.
+- [ ] **Step 4: Commit** "soyombo_ball: bridges as wide as a pull on the flame and moon asks".
+
+### Task 6: Meander and pin
+
+**Files:**
+- Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_only_ten_are_for_the_user_to_choose():
+    picked = {k for k, v in DESIGN.vars.items() if v.source in ("choice", "override")}
+    other = set(DESIGN.sections["Settled"]) | set(DESIGN.sections["Assumed"])
+    assert len(YOURS) == 10 and len(other) == 7 and picked == YOURS | other      # none hidden
 
 @pytest.mark.slow
 @pytest.mark.parametrize("radius, repeats, fails", [(12.0, 4, ["wall round the cord", "moon and flame hold"]), (18.0, 6, [])])
@@ -406,16 +447,13 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
     # those two choices changed, solved "section"; then every rule but `fails` holds at "mesh"
 ```
 
-  Run — FAIL: 11, and (2.8, 1.75, 4.0).
-- [ ] **Step 2: `ring_height_mm` becomes a `calc`:** `height_to_hold`, up to a whole layer, less 1e-6 of
-  one for rounding. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01.
-  In the same step Task 3's ten stand-ins give way to the spec's formulas, and the rule
-  "moon and flame hold" goes in, and the quick one, "bridges narrower than their parts". No `assert` in `_build`. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
-- [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
-  change: body and cap by height, lock and bridges; the domes by the meander's depth (0.7 to 0.65)
-  and the pin's hole; the pin by its length (16 to 15).
-- [ ] **Step 4: Run** `make test FIG=soyombo_ball`, then `make test-slicer FIG=soyombo_ball` — PASS.
-- [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
-- [ ] **Step 6: Commit** "soyombo_ball: ring height worked out, 10.6, the least that holds the ball with room to spare; all but ten numbers worked out".
-- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in (stuck, raise `sun_gap_mm`, loose, lower it, and solve again)? Does the cap turn, click and hold?
-  Pull the flame and a horn of the moon to `hand_force_n` on the scale: do the bridges hold?
+- [ ] **Step 2: Put in** the settled `meander_depth_in_cells` and `pin_length_in_suns`, and the two formulas in place of their stand-ins.
+  Then `make solve FIG=soyombo_ball`. Expected: 0.65 deep, pin 15 long.
+- [ ] **Step 3: Run** `make test FIG=soyombo_ball` — only `SHAPES` fails, and only for sun1, sun2 and pin. Re-record those; run again — PASS.
+  Commit "soyombo_ball: meander and pin sized from the sun".
+- [ ] **Step 4: Run** `make test-slicer FIG=soyombo_ball` — PASS.
+- [ ] **Step 5: Set the spec's status** to done, with the numbers as solved. Commit "Soyombo ball constraints: built".
+- [ ] **Step 6: `make figure FIG=soyombo_ball`**, one test print for all three, looked at in their order:
+  - height and lock: does the sun roll, and stay in (stuck, raise `sun_gap_mm`, loose, lower it, and solve again)? Does the cap turn, click and hold?
+  - bridges: pull the flame and a horn of the moon to `hand_force_n` on the scale: do they hold?
+  - meander and pin: is the relief sharp? Do the halves press together, level and tight?

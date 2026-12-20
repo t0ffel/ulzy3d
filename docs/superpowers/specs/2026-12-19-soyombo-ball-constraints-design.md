@@ -199,7 +199,7 @@ stress. Neither is measured, and they decide how the figure looks:
 At 25 N the flame stands on a neck nearly three quarters of its own width, and at the back it merges with the ring. At 10 N
 it looks much as today, and is no weaker than today.
 
-**So pull first, then decide**, before the new sizes are built (the plan's step before Task 4). On a printed body of today's, its flame
+**So pull first, then decide**, before the new sizes are built (the plan's step before Task 5). On a printed body of today's, its flame
 bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bridge gives:
 
 | Hook at | Stress in the bridge | 25 MPa, trusted | 50 MPa, breaks, if the model is right |
@@ -410,8 +410,9 @@ The mechanics' check then tries the solids with `max_play` 0.05 over the play wo
 A formula does not step round other rules. If one fails at the height it gives, `make solve` stops
 and names that rule; it does not go on to a higher ring unasked.
 
-The plan does the refactor at today's 11 first, shapes unchanged, and puts the formulas in with a last task of its
-own, together with the balanced lock. Neither has been printed.
+The plan does the refactor at today's 11 first, shapes unchanged, and puts the new sizes in after that, in three
+commits: height and lock, bridges, meander and pin. None has been printed; one test print covers all three, as they fail in
+different places.
 
 ## Safety net
 
@@ -425,7 +426,8 @@ refactor:
 | sun1, sun2 | 6727.283125 | 2432.992118 |
 | pin | 355.036467 | 315.896825 |
 
-No exception until the last task, which changes sizes on purpose and records them again.
+Then three commits change sizes on purpose, each recording only its own parts again, the rest still holding: height and lock,
+body and cap; bridges, body; meander and pin, sun and pin.
 
 ## What comes after
 
