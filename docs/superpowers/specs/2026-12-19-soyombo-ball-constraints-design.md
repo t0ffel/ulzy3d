@@ -187,7 +187,8 @@ Whole figure rebuilt at each height, with rim, lugs and floor keeping their plac
 | **10.8** | 0.987 | 0.685 | **passes** |
 | 11.0 (today) | 0.963 | 0.723 | passes |
 
-Every height prints without supports. So today's 11 is one layer above the least.
+Every height prints without supports. The failures are only of the
+joint's default `max_play`, 1.0, which this design gives up (below).
 
 The play has a closed form. In the socket's own names, with `H = ball_r + gap` and `z = height/2 - foot` (the mouth's edge
 above the middle):
