@@ -288,7 +288,7 @@ it is, so where the spec's formula gives another value than today's, the variabl
 `tooth_reach_mm` 1.0,
 `ledge_height_mm` 2.8, and, in place of `lock_walls_mm` and `front_and_floor_mm`, `sleeve_wall_mm` 1.5 and
 `front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Tasks 4 to 6 put in the formulas. The rule
-"moon and flame hold" waits for Task 5: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
+"moon and flame hold" waits for Task 5, as does "bridges narrower than their parts": today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
 `max_play=env["sun_in_out_play_mm"] + 0.05`, a named constant with the spec's reason beside it, `foot`, `bevel=env["edge_bevel_mm"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
 above 0 and at most `push_fit`; turned 4 deg either way, it hits.
@@ -427,6 +427,10 @@ Widths and stresses below are for 25 N and 25 MPa; with other numbers, work them
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`
+
+**Found while building Task 2:** `worst_stress`, run to the flame's very tip, gives 25.2 MPa 2 mm from it with bridges for 25 N (the
+moon 24.4), not 25.0 at the ring; with a relief edge of 3.0, 31.7 there, not 29.3 at the cord hole; with 2.5, 38.6 at the hole, not
+39.5. So close to where the pull acts a beam's formula says little: settle first where the cuts stop, then check the numbers below.
 
 - [ ] **Step 1: Write the failing tests.** `SPOILED` gains `({"relief_edge_height_mm": 3.0}, "bridges narrower than their parts")`,
   23.8 of 21.4 mm, and `({"relief_edge_height_mm": 2.5}, "moon and flame hold")`, 39.5 MPa (2), 25 mm out, at the cord

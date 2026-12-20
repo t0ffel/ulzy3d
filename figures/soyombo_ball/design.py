@@ -13,6 +13,7 @@ from ulzy3d import plate
 from ulzy3d.design import Constraint, Design, Measure, calc, choice, derived, limit, minimize
 from ulzy3d.emblem import SEGMENTS
 from ulzy3d.joints import BayonetSocket
+from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.printcheck import check_piece
 
@@ -40,14 +41,23 @@ def sun_play(ball_r, gap, height, foot) -> float:
     return BayonetSocket(ball_r=ball_r, gap=gap, height=height, foot=foot).play
 
 
+def whole_layers_up(height, layer) -> float:
+    return np.ceil(height / layer - 1e-6) * layer       # less a hair, for rounding
+
+
+def equal_skins(height, layer) -> float:
+    """One of three over each other that fill `height`, to the nearest whole layer."""
+    return np.round(height / 3 / layer) * layer
+
+
 # ------------------------------------------------------------------ the piece
 
 def _socket(env) -> BayonetSocket:
-    floor = env["ring_height_mm"] - env["front_mm"] - env["ledge_height_mm"] - env["tooth_height_mm"]
+    floor = front = env["front_and_floor_mm"]
     return BayonetSocket(
         ball_r=env["sun_radius_mm"], gap=env["sun_gap_mm"], height=env["ring_height_mm"],
-        wall=env["ring_wall_mm"], rim=env["ring_height_mm"] - env["front_mm"], floor=floor,
-        collar=env["sleeve_wall_mm"], lug=env["tooth_reach_mm"],
+        wall=env["ring_wall_mm"], rim=env["ring_height_mm"] - front, floor=floor,
+        collar=env["lock_walls_mm"], lug=env["tooth_reach_mm"],
         lug_top=floor + env["tooth_height_mm"], fit=env["turn_fit"], foot=env["elephant_foot"],
         bevel=env["edge_bevel_mm"], max_play=env["sun_in_out_play_mm"] + LATE, segments=SEGMENTS)
 
@@ -215,8 +225,10 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
     edge_h = looks["relief_edge_height_mm"]
 
     # ---- THE RING'S HEIGHT -----------------------------------------------------------------
-    height = choice(11.0, "mm", "front to back: holds the ball at a gap of 0.3 as firmly as 9 did "
-                                "at 0.2")
+    height = derived(calc(whole_layers_up, calc(height_to_hold, sun_r, gap, foot,
+                                                feel["fall_out_margin_mm"]), layer), "mm",
+                     "front to back: the least, in whole layers, at which the sun cannot fall out, "
+                     "its margin and all")
     ring_height = {
         "ring_height_mm": height,
         "sun_in_out_play_mm": derived(calc(sun_play, sun_r, gap, height, foot), "mm",
@@ -239,17 +251,25 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         "meander_depth_mm": choice(0.7, "mm", "how deep the ground lies"),
     }
     ring_r = derived(sun_r + gap + ring_wall, "mm", "outside: moon and flame follow from it")
+    reach = derived(given["turn_fit"] + 2 * given["bead"], "mm",
+                    "how far the lock's teeth stand out: two beads of them under the ledge, as one "
+                    "alone holds to nothing beside it")
+    tooth = derived(2 * given["load_z_wall"] + JOINT.lift, "mm",
+                    "a tooth at its edge: two skins that bear a load, and the lock's lift")
+    slant = JOINT.lift + reach - given["turn_fit"]      # what the teeth's takes off the ledge
+    skin = derived(calc(equal_skins, height - tooth - slant, layer), "mm",
+                   "the cap's front and the hoop's floor, as thick as the ledge over the teeth: "
+                   "equal shares by choice, no claim of strength")
     ring = {
         "ring_radius_mm": ring_r,
-        "tooth_reach_mm": choice(1.0, "mm", "how far the lock's teeth stand out"),
-        "sleeve_wall_mm": choice(1.5, "mm", "the cap's sleeve; the hoop behind the teeth is what "
-                                            "is left of the wall"),
-        "tooth_height_mm": derived(2 * given["load_z_wall"] + JOINT.lift, "mm",
-                                   "a tooth at its edge: two skins that bear a load, and the "
-                                   "lock's lift"),
-        "front_mm": choice(2.8, "mm", "the cap's front; the hoop's floor is what is left of the "
-                                      "height"),
-        "ledge_height_mm": choice(2.8, "mm", "the hoop's ledge, over the teeth"),
+        "tooth_reach_mm": reach,
+        "lock_walls_mm": derived((ring_wall - reach - given["turn_fit"]) / 2, "mm",
+                                 "the cap's sleeve, and the hoop behind the teeth: equal shares of "
+                                 "the ring's wall"),
+        "tooth_height_mm": tooth,
+        "front_and_floor_mm": skin,
+        "ledge_height_mm": derived(height - tooth - 2 * skin, "mm",
+                                   "what is left of the height, over the teeth at their edge"),
         "halo_radius_mm": derived(calc(draw.halo_r, ring_r), "mm", "the groove's, as drawn"),
     }
     pin = {

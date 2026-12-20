@@ -1,6 +1,7 @@
 # Soyombo ball as constraints: design
 
-Status: proposed, not yet approved.
+Status: approved. Built so far: the design, and ring height and lock worked out (plan's Tasks 1 to 4). Bridges wait for
+the pull (Assumed); meander and pin come after them.
 
 ## Intent
 

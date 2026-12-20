@@ -23,10 +23,12 @@ def test_names_match_the_solids():
     assert f.PIECE.part_names() == list(f.PIECE.solids()) == list(f.PIECE.assembled())
 
 
-# part: volume, surface area. What the closed figure is today, recorded at e3da103.
+# part: volume, surface area. What the closed figure is today, recorded at e3da103. Body and cap
+# re-recorded when the ring's height was worked out, 10.6 for 11, and its lock shared out equally;
+# before that: body (7443.282974, 5962.053571), cap (2635.828989, 3208.453634).
 SHAPES = {
-    "body": (7443.282974, 5962.053571),
-    "cap": (2635.828989, 3208.453634),
+    "body": (7119.420961, 5888.871702),
+    "cap": (2710.006945, 3358.857920),
     "sun1": (6727.283125, 2432.992118),
     "sun2": (6727.283125, 2432.992118),
     "pin": (355.036467, 315.896825),
@@ -287,3 +289,44 @@ def test_lock_is_stale_when_the_joints_defaults_change():
 def test_lock_is_stale_when_redrawn(draw):
     with pytest.raises(ValueError, match="stale lock"):
         design(draw=draw).lock()
+
+
+# ------------------------------------------------------------------ height and lock
+
+def test_the_ring_is_the_least_that_holds_the_ball():
+    assert E["ring_height_mm"] == pytest.approx(10.6)
+    s = f.PIECE.socket
+    assert s.hold >= E["fall_out_margin_mm"] > replace(s, height=s.height - E["layer"]).hold
+
+
+def test_the_lock_shares_its_height_and_wall_equally():      # a choice, no claim of strength
+    s = f.PIECE.socket
+    ledge = s.rim - (s._cone - s.collar_r - s.fit)
+    assert (s.height - s.rim, ledge, s.floor) == pytest.approx((2.8, 2.6, 2.8))
+    assert (s.collar, s.outer_r - s.channel_r) == pytest.approx((1.45, 1.45))
+
+
+@pytest.mark.parametrize("choices", [{"fall_out_margin_mm": 0.0}, {"sun_radius_mm": 6.0},
+                                     {"ring_wall_mm": 2.0}])
+def test_extreme_settings_are_refused_or_fine_but_never_an_error(choices):
+    d = design(choices=choices)
+    rules = {c.name for c in d.constraints} | {"cannot be built"}
+    assert all(e.split(":")[0] in rules for e in d.refused())
+
+
+@pytest.mark.slow
+def test_more_margin_is_a_higher_ring_and_less_play():
+    env = design(choices={"fall_out_margin_mm": 0.6}).solve().env
+    assert env["ring_height_mm"] == pytest.approx(11.2)
+    assert env["sun_in_out_play_mm"] == pytest.approx(0.94, abs=0.005)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("gap, height", [(0.25, 10.4), (0.35, 11.0), (0.40, 11.2)])
+def test_a_wider_gap_is_one_change(gap, height):
+    """The case this design is for: the sun's gap alone changed, and the rest follows."""
+    env = design(choices={"sun_gap_mm": gap}).solve().env
+    assert env["ring_height_mm"] == pytest.approx(height)
+    assert env["ring_radius_mm"] == pytest.approx(19 + gap)
+    assert all(env[k] == E[k] for k, v in DESIGN.vars.items()
+               if v.source == "choice" and k != "sun_gap_mm")
