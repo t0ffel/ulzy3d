@@ -11,7 +11,7 @@ import numpy as np
 
 from ulzy3d import plate
 from ulzy3d.design import Constraint, Design, Measure, calc, choice, derived, limit, minimize
-from ulzy3d.emblem import SEGMENTS, disc
+from ulzy3d.emblem import SEGMENTS, slab
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.limits import DEFAULT_LIMITS
@@ -74,14 +74,16 @@ def _builder(draw: Drawings):
         socket, ring_r = _socket(env), env["ring_radius_mm"]
         edge, slope, bevel = env["relief_edge_height_mm"], env["relief_slope"], env["edge_bevel_mm"]
         moon = draw.moon(ring_r, env["moon_size"])
+        x0, _, x1, _ = moon.bounds()
         outline = along(parts.rounded(draw.flame(ring_r, env["flame_size"]),
                                       env["tip_rounding_mm"]))
         hang_at = draw.cord(ring_r, env["flame_size"])
-        bridges = Bridges(ring_r, env["ring_distance_mm"], env["bridge_thickness_mm"],
-                          env["moon_bridge_width_mm"] / 2, env["flame_bridge_width_mm"] / 2, moon[1])
+        bridges = Bridges(ring_r, env["moon_distance_mm"], env["flame_distance_mm"],
+                          env["bridge_thickness_mm"], env["moon_bridge_width_mm"] / 2,
+                          env["flame_bridge_width_mm"] / 2)
 
         def make() -> Built:
-            rays = draw.rays(ring_r, socket.rim, socket.height - socket.rim, bevel)
+            rays = slab(draw.rays(ring_r), socket.height - socket.rim, bevel).translate((0, 0, socket.rim))
             hole = parts.hang_hole(hang_at, env["cord_hole"] / 2, bevel, outline, edge, slope,
                                    2 * socket.height)
             return Built(
@@ -90,11 +92,10 @@ def _builder(draw: Drawings):
                               env["meander_repeats"], env["meander_depth_mm"],
                               env["meander_wall_deg"]),
                 ring=parts.ring(socket, rays, env["halo_radius_mm"], env["halo_depth_mm"]),
-                moon=ridge(along(parts.rounded(disc(*moon[0]) - disc(*moon[1]),
-                                               env["tip_rounding_mm"])), edge, slope),
+                moon=ridge(along(parts.rounded(moon, env["tip_rounding_mm"])), edge, slope),
                 flame=ridge(outline, edge, slope) - hole,
                 bridges=bridges)
-        return BallSoyombo(socket, make, pin_l=env["pin_length_mm"], moon_d=2 * moon[0][1],
+        return BallSoyombo(socket, make, pin_l=env["pin_length_mm"], moon_d=x1 - x0,
                            flame_outline=outline, hang_at=hang_at, bridges=bridges)
     return build
 
@@ -117,8 +118,9 @@ def _tilt(env, b) -> float:
 
 
 def _stands_clear(env, b) -> list[str]:
-    need, errs = env["ring_distance_mm"], []
+    errs = []
     for name, m in (("moon", b.built.moon), ("flame", b.built.flame)):
+        need = env[f"{name}_distance_mm"]
         gap = b.built.ring.hoop.min_gap(m, need + 1)
         if gap < need - TOL:
             errs.append(f"{name} {gap:.2f} mm from the ring < {need:.2f}")
@@ -179,9 +181,11 @@ def _prints(env, b) -> list[str]:
 def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> Design:
     """`choices`: other values for what is picked, by name; `draw`: other drawings."""
 
-    def ring_distance(ring_r) -> float:
-        _, (y, r) = draw.moon(ring_r, 1.0)
-        return r - y - ring_r
+    def ring_to_moon(ring_r) -> float:
+        return draw.gaps(ring_r)[0]
+
+    def ring_to_flame(ring_r) -> float:
+        return draw.gaps(ring_r)[1]
 
     # ---- PHYSICAL LIMITS: print, material, hand; not ours to choose ------------------------
     given = {
@@ -241,7 +245,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
     # ---- SETTLED: picked, and any of a range would do --------------------------------------
     settled = {
         "meander_wall_deg": choice(50.0, "deg", "the grooves' sides, from flat: steep enough to "
-                                                "print; 45 fails by 0.11, 46 to 50 pass"),
+                                                "print; 44 fails, 45 to 50 pass"),
         "pin_radius_in_suns": choice(0.2, "", "six-sided, to its corners; 0.1 turns in its hole, "
                                               "0.2 to 0.35 pass"),
         "edge_bevel_mm": choice(0.4, "mm", "the ring's front outer edge, for the fingers, and the "
@@ -282,9 +286,12 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
                                                                "the hole's pointed roof"),
     }
     relief = {
-        "ring_distance_mm": derived(calc(ring_distance, ring_r), "mm",
-                                    "as drawn, a sixth of the ring's radius: ring to moon, ring to "
-                                    "flame, clear of the rays; the same at any size of theirs"),
+        "moon_distance_mm": derived(calc(ring_to_moon, ring_r), "mm",
+                                    "as drawn, from the ring, clear of the rays; the same at any size "
+                                    "of the moon"),
+        "flame_distance_mm": derived(calc(ring_to_flame, ring_r), "mm",
+                                     "as drawn, from the ring, clear of the rays; the same at any size "
+                                     "of the flame"),
         "tip_rounding_mm": derived(wall / 2, "mm", "their sharp points end in a curve of this "
                                    "radius: as thin as prints well, and not prickly"),
     }
@@ -320,9 +327,10 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         Constraint("socket invariants", "section",
                    lambda env, b: b.socket.check_invariants(LIMITS),
                    "the lock's walls, skins, clearances and click within the print limits"),
-        (Measure("meander cells", "section", lambda env, b: parts.band_cell(
-            env["sun_radius_mm"], draw.band, env["meander_repeats"])) >= LIMITS.min_xy_wall
-         ).because("the narrowest, in the rows nearest the poles; this is what stops the repeats"),
+        Constraint("meander lines", "section", lambda env, b: parts.band_thin(
+            env["sun_radius_mm"], draw.band, env["meander_repeats"], LIMITS.min_xy_wall),
+            "lines and grooves, where they are narrowest, nearest the poles; this is what stops the "
+            "repeats"),
         (Measure("dome over the pin", "section", lambda env, b: env["sun_radius_mm"] - _pin_deep(env)
                  - env["pin_hole_radius_mm"] - env["meander_depth_mm"]) >= LIMITS.min_xy_wall
          ).because("what is left over the hole's roof, under the meander's ground"),
@@ -335,6 +343,9 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
             "a printed sun stuck there; the least that rolls is not known"),
     ]
     works = [
+        Constraint("drawings keep what they must", "algebra",
+                   lambda env, b: [e for a in draw.sources for e in a.check()],
+                   "each one outline, or a band that joins, its marks where others look for them"),
         Constraint("moon stands clear", "mesh", _stands_clear,
                    "moon and flame, all of them, as far from the ring as drawn; a moon under 7/8 "
                    "closes round it"),

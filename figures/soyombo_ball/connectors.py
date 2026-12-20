@@ -16,23 +16,22 @@ CUT_STEP = 0.4                      # mm, between the cuts through the finished 
 @dataclass(frozen=True)
 class Bridges:
     ring_r: float                       # the ring, outside
-    gap: float                          # ring to moon, ring to flame
+    moon_gap: float                     # ring to moon
+    flame_gap: float                    # ring to flame
     h: float                            # from the bed
     half_moon: float                    # half their widths
     half_flame: float
-    moon_inner: tuple[float, float]     # (centre y, radius) of the crescent's inner edge
 
     @property
     def moon(self) -> Manifold:
-        (y, r), w, far = self.moon_inner, self.half_moon, 2 * (self.ring_r + self.gap)
-        strip = CrossSection.square((2 * w, far)).translate((-w, -far))
-        return self._outside(strip ^ disc(y - INTO_MOON, r))
+        w, far = self.half_moon, self.ring_r + self.moon_gap + INTO_MOON
+        return self._outside(CrossSection.square((2 * w, far)).translate((-w, -far)))
 
     @property
     def flame(self) -> Manifold:
         # half its width into the flame: past the curve of a bulb at least as wide
         w = self.half_flame
-        return self._outside(CrossSection.square((2 * w, self.ring_r + self.gap + w))
+        return self._outside(CrossSection.square((2 * w, self.ring_r + self.flame_gap + w))
                              .translate((-w, 0)))
 
     def _outside(self, section: CrossSection) -> Manifold:

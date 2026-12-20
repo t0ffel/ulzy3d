@@ -9,15 +9,23 @@ from manifold3d import CrossSection, Manifold
 from figures.soyombo_ball import connectors, drawings, figure, parts
 from figures.soyombo_ball import model as f
 from figures.soyombo_ball.design import DESIGN, design
+from ulzy3d.drawings import Mark
+from ulzy3d.emblem import FLAME, MOON
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.limits import DEFAULT_LIMITS
-from ulzy3d.relief import ridge
+from ulzy3d.ornaments import MEANDER
+from ulzy3d.relief import disc_chain, ridge
 
 WALL = DEFAULT_LIMITS.min_xy_wall
 E = DESIGN.lock().env
 BALL_R, BAND_N, BAND_CUT = E["sun_radius_mm"], int(E["meander_repeats"]), E["meander_depth_mm"]
 EDGE, SLOPE = E["relief_edge_height_mm"], E["relief_slope"]
-MOON = drawings.DRAWINGS.moon(E["ring_radius_mm"], E["moon_size"])
+
+
+def up_the_middle(section):
+    """(lowest, highest) y of a section on x = 0."""
+    _, low, _, high = (section ^ CrossSection.square((0.01, 999), True)).bounds()
+    return low, high
 
 
 def test_names_match_the_solids():
@@ -26,10 +34,11 @@ def test_names_match_the_solids():
 
 # part: volume, surface area. What the closed figure is today, recorded at e3da103. Body and cap
 # re-recorded when the ring's height was worked out, 10.6 for 11, and its lock shared out equally;
-# before that: body (7443.282974, 5962.053571), cap (2635.828989, 3208.453634).
+# before that: body (7443.282974, 5962.053571), cap (2635.828989, 3208.453634). And again when
+# flame, moon and rays were read from their files: finer arcs, the rays' bevel in steps.
 SHAPES = {
-    "body": (7119.025410, 5888.182640),
-    "cap": (2710.006945, 3358.857920),
+    "body": (7119.534279, 5888.374460),
+    "cap": (2714.995718, 3411.017576),
     "sun1": (6727.283125, 2432.992118),
     "sun2": (6727.283125, 2432.992118),
     "pin": (355.036467, 315.896825),
@@ -68,6 +77,26 @@ def test_pin_reaches_well_into_both_halves():
         assert (parts["pin"].translate((0, 0, way)) ^ halves).volume() > 1e-3
 
 
+def wide(a, by=1.08, up=0.0):
+    """Redrawn: wider, and `up` units further from the ring, its marks moved along."""
+    marks = {k: v if k == "ring" else Mark((v.at[0] * by, v.at[1] + up), v.r) for k, v in a.marks.items()}
+    return replace(a, outline=a.outline.scale((by, 1)).translate((0, up)), marks=marks)
+
+
+def wave(up):
+    """Another band: a curved line 1/12 of its length wide, its ground open at both ends."""
+    h = 5 / 12
+    x = np.linspace(-0.5, 1.5, 161)
+    line = disc_chain(np.c_[x, up * np.sin(2 * np.pi * x)], np.full(len(x), 0.5 / 12))
+    tile = CrossSection.square((1, h)).translate((0, -h / 2))
+    return replace(MEANDER, outline=line ^ tile, tile=(0, -h / 2, 1, h / 2))
+
+
+WAVE = wave(0.07)
+# the moon no longer made of circles, the flame 0.04 of the ring's radius further off, another band
+UNIT = FLAME.marks["ring"].r
+REDRAWN = drawings.drawings_of(flame=wide(FLAME, up=0.04 * UNIT), moon=wide(MOON), band=WAVE)
+
 GROUND = parts.band_ground(BALL_R, drawings.DRAWINGS.band, BAND_N, BAND_CUT, E["meander_wall_deg"])
 
 
@@ -94,7 +123,8 @@ def test_meander_runs_on_from_one_half_to_the_other():
 
 def test_rays_point_up():
     cap = f.PIECE.assembled()["cap"]
-    assert cap.bounding_box()[4] == pytest.approx(E["ring_radius_mm"] + drawings.RAY_LONG, abs=0.01)
+    assert cap.bounding_box()[4] == pytest.approx(
+        drawings.DRAWINGS.rays(E["ring_radius_mm"]).bounds()[3], abs=0.01)
 
 
 # ------------------------------------------------------------------ flame and moon
@@ -104,7 +134,8 @@ def test_flame_and_moon_rise_to_a_ridge():
     for m in (flame, moon):
         assert m.slice(EDGE - 0.1).area() == pytest.approx(m.slice(0.1).area(), rel=1e-2)
         assert m.bounding_box()[5] > EDGE + 1.5
-    thick = MOON[1][0] - MOON[0][0]
+    low, high = up_the_middle(drawings.DRAWINGS.moon(E["ring_radius_mm"], E["moon_size"]))
+    thick = high - low
     assert moon.bounding_box()[5] == pytest.approx(EDGE + SLOPE * thick / 2, abs=0.05)
 
 
@@ -164,11 +195,16 @@ def test_least_width_just_holds():
 def test_drawings_follow_the_ring_and_keep_their_distance():
     d = drawings.DRAWINGS
     for ring_r, size in ((19.3, 1.0), (19.3, 0.9), (23.0, 1.2)):
-        assert d.flame(ring_r, size).bounds()[1] == pytest.approx(ring_r * 7 / 6, abs=1e-3)
-        (_, _), (y, r) = d.moon(ring_r, size)
-        assert y - r == pytest.approx(-ring_r * 7 / 6)
-    assert d.cord(19.3, 1.0) == pytest.approx((0.603125, 43.539881), abs=1e-6)
-    assert d.halo_r(19.3) == pytest.approx(17.6)
+        to_moon, to_flame = d.gaps(ring_r)
+        assert up_the_middle(d.moon(ring_r, size))[1] == pytest.approx(-ring_r - to_moon, abs=0.01)
+        assert up_the_middle(d.flame(ring_r, size))[0] == pytest.approx(ring_r + to_flame, abs=0.01)
+        assert (CrossSection.circle(0.5).translate(tuple(d.cord(ring_r, size))) - d.flame(ring_r, size)).area() == 0
+        assert d.gaps(2 * ring_r) == pytest.approx((2 * to_moon, 2 * to_flame))
+        assert d.halo_r(ring_r) / ring_r == pytest.approx(d.halo_r(1.0))
+
+
+def test_every_drawing_is_checked():
+    assert [a.name for a in drawings.DRAWINGS.sources] == ["flame", "moon", "rays", "meander"]
 
 
 def test_a_hash_tells_a_redrawing():
@@ -177,6 +213,8 @@ def test_a_hash_tells_a_redrawing():
     assert {k for k, v in moved.hashes().items() if v != d.hashes()[k]} == {"cord"}
     crooked = replace(d, flame=lambda r, s: d.flame(r, s if s == 1 else 1.0))  # drawn the same, scaled wrongly
     assert {k for k, v in crooked.hashes().items() if v != d.hashes()[k]} == {"flame"}
+    assert set(REDRAWN.hashes()) == set(d.hashes())
+    assert {k for k, v in REDRAWN.hashes().items() if v != d.hashes()[k]} == {"flame", "cord", "moon", "gaps", "band"}
 
 
 def test_a_hash_does_not_hang_on_the_last_bits():
@@ -187,9 +225,22 @@ def test_a_hash_does_not_hang_on_the_last_bits():
     assert all(replace(d, flame=shaken).hashes() == d.hashes() for _ in range(5))
 
 
-def test_band_cells():
-    assert parts.band_cell(15.0, drawings.DRAWINGS.band, 6) == pytest.approx(1.278, abs=1e-3)
-    assert parts.band_cell(15.0, drawings.DRAWINGS.band, 8) == pytest.approx(0.969, abs=1e-3)
+def test_a_band_is_as_thin_as_its_thinnest_line():
+    """The meander's lines and grooves are a cell wide: 1.278 mm at the band's edge."""
+    band, wall = drawings.DRAWINGS.band, 1.278
+    assert not parts.band_thin(15.0, band, 6, wall - 0.01)
+    errs = parts.band_thin(15.0, band, 6, wall + 0.01)
+    assert {e.split(":")[0] for e in errs} == {"line", "groove"}
+    assert parts.band_thin(15.0, band, 8, WALL)
+    assert not parts.band_thin(15.0, WAVE.ground(), 6, WALL)
+    steep = parts.band_thin(15.0, wave(0.1).ground(), 6, WALL)
+    assert steep and all(e.startswith("groove") for e in steep)     # 1.03 mm at its crests
+
+
+def test_a_ground_that_runs_on_leaves_no_skin():
+    """Cut tile by tile, a wall of nothing would stand between two."""
+    ground = parts.band_ground(15.0, WAVE.ground(), 6, 0.7, 50.0)
+    assert len(ground.decompose()) == 2             # above the wave and below it
 
 
 def test_pieces_are_made_only_when_asked_for():
@@ -244,18 +295,21 @@ def test_only_a_choice_can_be_chosen():
 
 
 D = drawings.DRAWINGS
-LONG_RAYS = replace(D, rays=lambda r, z, h, b: D.rays(r, z, h, b).scale((1.25, 1.25, 1)))
+LONG_RAYS = replace(D, rays=lambda r: D.rays(r).scale((1.25, 1.25)))
 LEANING = replace(D, cord=lambda r, s: D.cord(r, s) + ((10 - 3.5) * r / 112 * s, 0))
 FAR_OFF = replace(D, flame=lambda r, s: D.flame(r, s).translate((0, 10)),
                   cord=lambda r, s: D.cord(r, s) + (0, 10))
+# one unit off the edge. Not a flame with a hole: that one cannot be built at all
+LEFT_BEHIND = drawings.drawings_of(flame=replace(FLAME, marks={
+    **FLAME.marks, "foot": Mark((0, FLAME.marks["foot"].at[1] + 1), 1.0)}))
 
 SPOILED = [     # only what a user can do: set a choice, or redraw
     ({"moon_size": 0.8}, "moon stands clear"),
     ({"sun_gap_mm": 0.2}, "gap that rolls"),
     ({"ring_wall_mm": 3.2}, "socket invariants"),
-    ({"meander_repeats": 8}, "meander cells"),
+    ({"meander_repeats": 8}, "meander lines"),
     ({"meander_repeats": 7}, "meander meets"),
-    ({"meander_wall_deg": 45.0}, "prints without supports"),
+    ({"meander_wall_deg": 44.0}, "prints without supports"),
     ({"pin_radius_in_suns": 0.4}, "dome over the pin"),
     ({"pin_radius_in_suns": 0.1}, "pin push fit"),
     ({"flame_size": 0.8}, "wall round the cord"),
@@ -264,6 +318,7 @@ SPOILED = [     # only what a user can do: set a choice, or redraw
     (LONG_RAYS, "rays clear"),          # tips 30 mm out, not 24
     (LONG_RAYS, "socket works"),        # the cap jams
     (LEANING, "hangs upright"),
+    (LEFT_BEHIND, "drawings keep what they must"),
     (FAR_OFF, "bridges join"),          # flame and cord 10 mm further from the ring
 ]
 
@@ -286,7 +341,17 @@ def test_lock_is_stale_when_the_joints_defaults_change():
         d.lock()
 
 
-@pytest.mark.parametrize("draw", [LONG_RAYS, LEANING, FAR_OFF])
+@pytest.mark.slow
+def test_a_redrawing_goes_through_without_a_change_of_code():
+    d = design(draw=REDRAWN)
+    assert all(a.check() == [] for a in REDRAWN.sources)
+    assert d.refused() == []                        # every rule, on the solids
+    env, ring_r = d.solve("section").env, E["ring_radius_mm"]
+    assert env["moon_distance_mm"] == pytest.approx(E["moon_distance_mm"])
+    assert env["flame_distance_mm"] == pytest.approx(E["flame_distance_mm"] + 0.04 * ring_r)
+
+
+@pytest.mark.parametrize("draw", [LONG_RAYS, LEANING, FAR_OFF, REDRAWN])
 def test_lock_is_stale_when_redrawn(draw):
     with pytest.raises(ValueError, match="stale lock"):
         design(draw=draw).lock()
