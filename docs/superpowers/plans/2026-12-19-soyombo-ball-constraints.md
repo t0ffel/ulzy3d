@@ -266,6 +266,12 @@ class Bridges:
     moon: Manifold (property); flame: Manifold (property)
     def widths(self) -> dict[str, float]       # "moon", "flame": in a 0.1 mm ring, 0.7 outside ring_r
 
+def bridge_stress(width, thickness, points: np.ndarray, force) -> float
+    # MPa, by the spec's three stresses. points: (n, 2) mm, x across, y along, from the bridge's end;
+    # the worst over them and over directions, 24 round by 9 from the plane to square to it
+def least_width(thickness, outline: np.ndarray, ends: tuple[float, float], force, allowed) -> float
+    # bisected; ends: y of the bridge's two ends, each asked. Cached: every height searched asks again
+
 # figure.py
 @dataclass(frozen=True)
 class Built:
@@ -295,6 +301,23 @@ def test_only_the_webs_join_the_body():
     for bridge, its, other in ((b.bridges.moon, b.moon, b.flame), (b.bridges.flame, b.flame, b.moon)):
         assert (bridge ^ its).volume() > 1 and (bridge ^ b.ring.hoop).volume() > 1
         assert (bridge ^ other).volume() == 0
+
+def test_a_bridge_is_judged_the_weak_way_too():
+    tip = np.array([[0.0, 30.0]])                         # straight out: bends, no twist
+    weak, strong = 6 * 25 * 30 / (15 * 3**2), 6 * 25 * 30 / (3 * 15**2)
+    s = connectors.bridge_stress(15, 3, tip, 25)
+    assert s == pytest.approx(np.hypot(weak, strong), rel=0.02) and s > 4 * strong
+    assert connectors.bridge_stress(3, 15, tip, 25) == pytest.approx(s, rel=1e-6)
+
+def test_a_bridge_is_judged_by_twist():
+    horn = np.array([[25.0, 0.0]])                        # level with the bridge's end, off to the side
+    twist = 25 * 25 * (3 + 1.8 * 3 / 15) / (15 * 3**2)
+    assert connectors.bridge_stress(15, 3, horn, 25) >= np.sqrt(3) * twist * 0.999
+
+def test_least_width_just_holds():
+    tip = np.array([[0.0, 37.2]])
+    w = connectors.least_width(3.8, tip, (0.0, 3.2), 25, 25)
+    assert connectors.bridge_stress(w, 3.8, tip, 25) == pytest.approx(25, rel=1e-4)
 
 def test_art_is_listed_and_in_its_frame():
     assert [a.name for a in art.ART] == ["flame", "moon", "meander", "rays"]
@@ -349,10 +372,11 @@ design does. The five new limits go into `PrintLimits`.
 `ring_height_mm = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
 `minimize(ring_height_mm)`. For this task every shape stays as
 it is, so where the spec's formula gives another value than today's, the variable is a choice holding today's:
-`meander_depth_mm` 0.7, `pin_length_mm` 16, `moon_bridge_width_mm` 16, `flame_bridge_width_mm` 8,
+`meander_depth_mm` 0.7, `pin_length_mm` 16, `moon_bridge_width_mm` 16, `flame_bridge_width_mm` 8, `bridge_thickness_mm` 3.0,
 `ledge_height_mm` 2.8, and, in place of `lock_walls_mm` and `front_and_floor_mm`, `sleeve_wall_mm` 1.5 and
 `front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Task 6 puts in the formulas. The rule
-"bridges hold" asks only for the width here, not the stress: today's flame bridge is 0.2 mm short of it. `_build` passes `max_play=env["sun_in_out_play_mm"]`, `foot`, `bevel=env["ring_front_bevel_mm"]` and the
+"bridges hold" asks only for the width here, not the stress: today's bridges do not pass it (the
+moon's meets 32 MPa, the flame's 79, for 25). `_build` passes `max_play=env["sun_in_out_play_mm"]`, `foot`, `bevel=env["ring_front_bevel_mm"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
 above 0 and at most `push_fit`; turned 4 deg either way, it hits.
 
@@ -440,8 +464,8 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
   Run — FAIL: 11, and (2.8, 1.75, 4.0).
 - [ ] **Step 2: `pinned(11.0, 8.0, 14.0, ...)` → `free(8.0, 14.0, ...)`**, then
   `make solve FIG=soyombo_ball`. Expected: 10.8, binding `socket works`.
-  In the same step Task 5's seven stand-ins give way to the spec's formulas, and "bridges hold" asks
-  for the stress too.
+  In the same step Task 5's eight stand-ins give way to the spec's formulas, and "bridges hold" asks
+  for the stress too. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
   change: body and cap by height, lock and bridges; the domes by the meander's depth (0.7 to 0.65)
   and the pin's hole; the pin by its length (16 to 15).
@@ -449,3 +473,4 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
 - [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
 - [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball with room to spare; all but ten numbers worked out".
 - [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in? Does the cap turn, click and hold?
+  Bend the flame's tip front to back, then a horn of the moon: do the bridges hold?

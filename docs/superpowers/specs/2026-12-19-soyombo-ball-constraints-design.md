@@ -288,9 +288,9 @@ could go before a quick rule stops it (`Solution.room`).
 | `pin_length_mm` | 15 | `sun_radius` | half in either dome |
 | `pin_end_space_mm` | 0.3 | `min_gap + layer / 2` | spare depth at either end |
 | **Bridges** | | | |
-| `bridge_thickness_mm` | 3.0 | `relief_edge_height - 4 * layer` | below the edges it joins, so it does not show |
-| `moon_bridge_width_mm` | 7.2 | least that holds, below | |
-| `flame_bridge_width_mm` | 8.2 | least that holds, below | |
+| `bridge_thickness_mm` | 3.8 | `relief_edge_height` | flush with the edges it joins |
+| `moon_bridge_width_mm` | 13.3 | least that holds, below | |
+| `flame_bridge_width_mm` | 15.2 | least that holds, below | |
 | `ring_distance_mm` | 3.217 | `ring_radius / 6` | ring to moon, ring to flame |
 | **Moon and flame** | | | |
 | `tip_rounding_mm` | 0.6 | `min_xy_wall / 2` | their sharp points end in a curve of this radius: as thin as prints well, and not prickly |
@@ -317,12 +317,32 @@ would stand, as a sun printed at 0.2 stuck. It need not be anyone's choice. 0.2 
 smooth walls; a ball's are steps, off by up to half a layer. `min_gap + layer / 2` is 0.3, the gap that
 was found to roll. One print agrees; a print with another layer height would test it.
 
-**The bridges** are the least that holds the parts on. A pull of `hand_force` F sideways on the part's
-far end, `reach` away, bends a bridge of thickness t:
+**The bridges** are the least that holds the parts on, whichever way they are pulled. `hand_force`
+may act on any point of the part's outline, in any direction, and at either end of a bridge (width w,
+thickness t) it gives three stresses. With x across the bridge and y along it, from that end to the point:
 
-    width = sqrt(6 * F * reach / (safe_stress * t))     reach: the moon's half width; the flame's height
+| Pull | What it does | Stress |
+|---|---|---|
+| front to back, Fz | bends it through its **thickness**, the weak way | `6 * Fz * y / (w * t^2)` |
+| in the figure's plane, Fx, Fy | bends it through its width; Fy also stretches it | `6 * (Fy * x - Fx * y) / (t * w^2) + Fy / (w * t)` |
+| front to back, off the middle line | twists it, as on a horn of the moon | `Fz * x / (k * w * t^2)`, k = 1 / (3 + 1.8 t / w) |
 
-Today they are 16 and 8 mm: the flame's a little short of what it needs, the moon's twice that.
+(For w >= t; otherwise the two change places in the last.) Together, `sqrt(bending^2 + 3 * twist^2)`,
+the bendings added, must stay within `safe_stress` at the worst point and direction. An earlier draft asked
+only the second, which is the strong way: its 7.2 and 8.2 mm would have met 78 MPa, and held 8 N, not 25.
+
+Thickness counts twice, width once, so the bridge is as thick as it can be without standing out: flush
+with the edges it joins.
+
+| | moon's | holds | flame's | holds |
+|---|---|---|---|---|
+| today | 16 x 3.0 | 20 N | 8 x 3.0 | **8 N** |
+| least for 25 N, 3.0 thick | 20.1 | 25 N | 23.8, wider than the flame | - |
+| **least for 25 N, 3.8 thick** | **13.3** | 25 N | **15.2** | 25 N |
+
+This is beam theory on a short, thick bridge, and takes PLA as alike in all directions; twist also pulls
+at the bond between layers, which is weaker. Force and stress are assumed. The test print is to be
+bent by hand, the flame's tip first.
 
 Checked at other sizes, all of section 3 following by itself: suns of 12 mm (4 repeats), 15 (4 and 6)
 and 18 (6) pass every joint, print and fit check. At 12 the flame has only 0.97 mm round the
@@ -363,7 +383,7 @@ art's digest and the segments.
 | physical | meander cells, narrowest, >= `min_xy_wall` | section |
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
-| physical | bridges hold: stress at `hand_force` <= `safe_stress` (to 1e-6, as the widths are set to meet it), and >= 5 x `min_xy_wall` wide | section |
+| physical | bridges hold: worst stress of `hand_force` at any point, any direction <= `safe_stress` (to 1e-6, as the widths are set to meet it), and >= 5 x `min_xy_wall` wide | section |
 | function | art fits its frame (`Art.check`, each) | section |
 | design | halo on the cap's front: halo radius + depth < ring radius - front bevel (18.1 < 18.9) | algebra |
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
