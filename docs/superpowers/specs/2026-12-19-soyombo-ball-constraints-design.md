@@ -10,13 +10,13 @@ about 40 module constants, some tied to each other only by comments.
 
 The telling case is the ring. Its gap went 0.2 → 0.3 mm because a printed sun stuck; then `height`,
 `rim`, `lug_top` and `floor` were each raised by hand until the ball was held again. With
-constraints that is one change (`gap`), and the solver finds the rest.
+constraints that is one change (`sun_gap`), and the solver finds the rest.
 
 ## Goals
 
 - `design.py`, `solved.lock` and a `model.py` that only builds from the lock.
 - Every number has a source and a reason; every rule has a basis and fails when spoiled.
-- Ring height is solved: the least that holds the ball.
+- Ring height is solved, the least that holds the ball; the ring's lock is computed from it.
 
 ## Non-goals
 
@@ -189,7 +189,7 @@ Whole figure rebuilt at each height, with rim, lugs and floor keeping their plac
 
 Every height prints without supports. So today's 11 is one layer above the least.
 
-The play has a closed form. With `H = ball_r + gap` and `z = height/2 - foot` (the mouth's edge
+The play has a closed form. In the socket's own names, with `H = ball_r + gap` and `z = height/2 - foot` (the mouth's edge
 above the middle):
 
     play = z - sqrt(z^2 - (H^2 - ball_r^2))        infinite if the root is of a negative number
@@ -207,7 +207,7 @@ the most there can be.
   but the magic numbers stay.
 - **B. Whole figure, one solved variable (recommended).** Geometry becomes functions of explicit
   numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball. The engine
-  gains two properties, the `Art` record, and two steps, `ridge` and `raised`.
+  gains two properties, two small additions to `ulzy3d.design`, the `Art` record, and two steps, `ridge` and `raised`.
 - **C. Solve several variables at once** (height, gap, wall, pin). Needs a new solver and weights
   between goals. The other numbers are looks, limits or plain sums, so it would buy nothing.
 
@@ -216,6 +216,7 @@ the most there can be.
 | File | Holds |
 |---|---|
 | `src/ulzy3d/joints/bayonet.py` | + properties `play` and `hold`, by the formulas here |
+| `src/ulzy3d/design/` | + `Expr.to_nearest(step)`; `Design(sections=...)`, which `explain` prints by |
 | `src/ulzy3d/relief.py` | + `ridge`, `raised`, `edge_points`, `to_edge` |
 | `figures/soyombo_ball/art.py` | all the art this figure uses, listed |
 | `src/ulzy3d/art.py` | `Art`: drawing, unit, frame, anchors, `place`, `check`, `digest` |
@@ -230,29 +231,114 @@ the most there can be.
 
 ## Variables
 
-| Source | Variables |
-|---|---|
-| **solved** | `height`: minimise over 8-14, step one layer (0.2) |
-| **choice** | `ball_r` 15, `play` 1.0, `lug` 1.0, `fit` 0.15, `flange` 2.8, `ledge` 2.8, `lug_z` 1.4, `cap_bevel` 0.4; `tip_r` 0.6; `protection` 0.5; `moon_size` 1.7156 and `flame_size` 0.7123, their widths as shares of the sun's; `halo_d` 0.5; `band_n` 6, `band_cut` 0.7, `band_wall` 50; `pin_r` 3, `pin_l` 16, `pin_end` 0.3; `edge` 3.8, `slope` 0.75; `hang_r` 1.5, `hang_bevel` 0.4; `web_h` 3, `web_moon` 8, `web_flame` 4 |
-| **override** | `gap` 0.3 (of `min_gap` 0.2); `collar` 1.5 and `hoop_wall` 1.35 (of `min_xy_wall` 1.2); `pin_play` 0.06 (of `min_gap` 0.2: a push fit) |
-| **limit** | `layer`, `foot` = `elephant_foot` |
-| **derived** | `wall` = collar + lug + fit + hoop_wall (4.0); `ring_r` = ball_r + gap + wall (19.3); `rim` = height - flange; `lug_top` = rim - ledge; `floor` = lug_top - lug_z; `pin_deep` = pin_l / 2 + pin_end; `moon_scale`, `flame_scale` = size x 2 ball_r / the art's width; `halo_r` = ring_r - 1.7 (17.6); `stand_off` = ring_r / 6, from ring to moon and to flame; `moon_y`, `flame_y`: where `cradle` and `foot` stand that far off |
+In sections, here, in `design.py` and in what `make solve` prints. Lengths in mm. *How* is where
+the value comes from: **choice** (yours), **override** (yours, where a limit would stand), **limit**
+(the printer's), **computed** (from the others), **solved** (searched for).
 
-**Solved is not all that is computed.** Twelve more numbers, the derived ones, follow from the choices by
-plain sums. `height` alone is searched for, as it is the one number with both a direction (lower is
-better) and rules that stop it. The rest have no "better" a computer could know: they are taste,
-or are right as soon as their rules hold.
+### 1. Size and looks: yours to change
 
-Moon and flame are sized by the sun, the sunburst by the ring it sits on. `band_n` is how large the
-meander's relief is: fewer periods, larger cells (6 gives 1.28 mm, 4 gives 1.9). `pin_l` is a size that
-does the job, held to its rules, not stretched to them.
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `sun_radius` | 15 | choice | the ball; ring, moon and flame are sized from it |
+| `moon_width_in_suns` | 1.7156 | choice | moon's width over the sun's |
+| `flame_width_in_suns` | 0.7123 | choice | flame's width over the sun's |
+| `meander_repeats` | 6 | choice | times the meander runs round the sun: fewer, larger relief (6 gives cells of 1.28, 4 of 1.9); even |
+| `meander_depth` | 0.7 | choice | how deep its ground is cut |
+| `relief_edge_height` | 3.8 | choice | height of moon and flame at their outline |
+| `relief_slope` | 0.75 | choice | their rise to the ridge, mm per mm inward |
 
-`flange`, `ledge` and `lug_z` are measured down from the top. At height 11 they give today's rim
-8.2, lug top 5.4 and floor 4.0; at any height on the layer grid all three stay on it too.
+### 2. Feel: how the sun sits in its ring
 
-Drawn, so recorded in the lock but not solved: each art's digest, segments, and
-`repr(BayonetSocket())`. The last covers the bayonet's own shape (lift, lug and slot angles, turn, bite, bumps), which stays the joint's defaults, judged by
-its invariants.
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `sun_gap` | 0.3 | override of `min_gap` 0.2 | space all round the sun; at 0.2 a printed one stuck |
+| `sun_slide_max` | 1.0 | choice | most it may slide in or out, each way |
+| `gap_protection` | 0.5 | choice | how much wider than drawn the gap may get, by print or wear, before the sun can fall out |
+
+### 3. Ring
+
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `ring_height` | 10.8 | **solved** | front to back: the least that meets both rules of section 2. Over 8-14, by one layer |
+| `ring_wall` | 4.0 | choice | from the sun's hollow to the outside |
+| `ring_radius` | 19.3 | computed | `sun_radius + sun_gap + ring_wall` |
+
+### 4. Ring lock: the cap's sleeve and teeth, in the hoop
+
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `tooth_reach` | 1.0 | choice | how far the teeth stand out from the sleeve |
+| `lock_clearance` | 0.15 | choice | space round sleeve and teeth |
+| `lock_walls` | 1.425 | computed | the sleeve, and the hoop behind the teeth, alike: half of `ring_wall - tooth_reach - lock_clearance` |
+| `tooth_height` | 1.4 | computed | a tooth at its outer edge, with the lift under it: `2 * load_z_wall + lift` |
+| `front_and_floor` | 2.8 | computed | the cap's front, and the hoop's floor, alike: see below |
+| `ledge_height` | 3.8 | computed | hoop's rim down to where the teeth's slant begins: what is left of `ring_height` |
+
+### 5. Pin: lines up the sun's halves
+
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `pin_hole_radius` | 3.0 | choice | of the six-sided hole, to its corners |
+| `pin_length` | 16 | choice | enough to do the job; held to its rules, not stretched to them |
+| `pin_end_space` | 0.3 | choice | spare depth at either end |
+| `pin_looseness` | 0.06 | override of `min_gap` 0.2 | pin to hole: a push fit |
+| `pin_hole_depth` | 8.3 | computed | `pin_length / 2 + pin_end_space` |
+
+### 6. Webs: the bridges from ring to moon and flame
+
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `web_thickness` | 3.0 | choice | from the bed up |
+| `moon_web_width` | 16 | choice | full width |
+| `flame_web_width` | 8 | choice | full width |
+| `ring_distance` | 3.217 | computed | ring to moon, and ring to flame: `ring_radius / 6` |
+
+### 7. Finish
+
+| Variable | Value | How | Meaning |
+|---|---|---|---|
+| `tip_rounding` | 0.6 | choice | moon's and flame's points, for the fingers |
+| `halo_depth` | 0.5 | choice | the round groove on the ring's front |
+| `halo_radius` | 17.6 | computed | `ring_radius - 1.7` |
+| `ring_front_bevel` | 0.4 | choice | the front's outer edge |
+| `meander_wall_angle` | 50 deg | choice | its walls, from flat: steeper than the 45 that print |
+| `cord_hole_radius` | 1.5 | choice | the hole in the flame's middle tongue, for a string or key ring |
+| `cord_hole_bevel` | 0.4 | choice | its edges, to spare the cord |
+
+### 8. Printer, and places
+
+| Variable | How | Meaning |
+|---|---|---|
+| `layer` 0.2 | limit | as sliced |
+| `first_layer_setback` 0.3 | limit `elephant_foot` | edges on the bed stand back this far |
+| `moon_scale`, `flame_scale` | computed | mm per unit of the drawing, from the widths above |
+| `moon_y`, `flame_y` | computed | where `cradle` and `foot` stand `ring_distance` off the ring |
+
+### Why one is solved and the lock computed
+
+`ring_height` is searched for: lower is better, and rules stop it. The lock needs no search. Its
+sizes share out a height and a wall that are already fixed, so the one sensible answer is a formula:
+no layer weaker than it need be.
+
+Three layers carry the pull on the cap: its front, the hoop's ledge over the teeth, and the hoop's
+floor. With `loss = lift + tooth_reach - lock_clearance`, what the teeth's slant takes off the ledge:
+
+    front = floor = (ring_height - tooth_height - loss) / 3, to the nearest layer
+    ledge_height  = ring_height - tooth_height - 2 * front
+
+| at 10.8 | front | ledge over the teeth | floor | sleeve | hoop behind |
+|---|---|---|---|---|---|
+| today's sizes | 2.8 | **1.75** | 3.8 | 1.5 | 1.35 |
+| balanced | 2.8 | 2.75 | 2.8 | 1.425 | 1.425 |
+
+Measured: balanced, the figure passes every joint and print check at 10.8, 11.0, 11.2 and 12.4, ring
+radius unchanged. It evens out thickness; it does not predict at what pull the lock breaks, for
+which there is no print to go by. `tooth_reach` stays a choice for the same reason: more holds
+better and leaves less wall.
+
+The lift, the teeth's number and angles, the turn and the click stay `BayonetSocket`'s defaults,
+held by its invariants. They are recorded in the lock through `repr(BayonetSocket())`, with each
+art's digest and the segments.
 
 ## Rules
 
@@ -265,13 +351,13 @@ its invariants.
 | physical | wall round the cord hole >= `min_xy_wall` | section |
 | physical | webs >= 5 x `min_xy_wall` | section |
 | function | art fits its frame (`Art.check`, each) | section |
-| design | halo on the cap's front: `halo_r + halo_d` < `ring_r - cap_bevel` (18.1 < 18.9) | algebra |
+| design | halo on the cap's front: `halo_radius + halo_depth` < `ring_radius - ring_front_bevel` (18.1 < 18.9) | algebra |
 | function | webs join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
-| evidence | gap > 0.2: a printed sun stuck there | algebra |
-| function | ball cannot fall out: `hold` >= `protection` | section |
-| design | ball play <= `play` | section |
-| function | moon and flame stand `stand_off` clear of the ring (a moon under about 1.5 suns wide closes round it) | mesh |
+| evidence | `sun_gap` > 0.2: a printed sun stuck there | algebra |
+| function | ball cannot fall out: `hold` >= `gap_protection` | section |
+| design | ball play <= `sun_slide_max` | section |
+| function | moon and flame stand `ring_distance` clear of the ring (a moon under about 1.5 suns wide closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |
 | function | rays clear flame and moon, all the way the cap turns, by >= the joint's lift | mesh |
@@ -288,8 +374,8 @@ things.
 
 | Rule | Basis | Least height |
 |---|---|---|
-| the ball cannot fall out, **even with the gap `protection` = 0.5 mm wider than drawn** | function | 10.6 |
-| the ball slides at most `play` = 1.0 mm | design: how loose it may feel | **10.8** |
+| the ball cannot fall out, **even with the gap `gap_protection` = 0.5 mm wider than drawn** | function | 10.6 |
+| the ball slides at most `sun_slide_max` = 1.0 mm | design: how loose it may feel | **10.8** |
 
 With no protection the first would give 6.63 mm: a ball just held as drawn, and lost with the first
 print that comes out a little wide, or a little wear. How much wider the gap may get is
@@ -301,7 +387,7 @@ out at 0.84 (drawn 0.30). So the answer is 10.8, and it is the feel that sets it
 More protection is one number: 0.55 gives 11.0, 0.6 gives 11.2.
 
 The plan does the refactor at today's 11 first, shapes unchanged, and solves in a last task of its
-own. 10.8 has not been printed.
+own, together with the balanced lock. Neither has been printed.
 
 ## Safety net
 

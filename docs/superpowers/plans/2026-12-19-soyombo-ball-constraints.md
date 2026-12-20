@@ -19,7 +19,8 @@ shape (height pinned at 11); the last task frees the height.
 - Figures import the engine, never each other; the engine imports no figure.
 - Every `Var` has a source other than `fixed` and a `why`; every rule a `basis` and a `why`.
 - Move the reasons now in `model.py`'s comments into `why=`; do not lose any.
-- One searched variable: `height`. No change to `ulzy3d.design`.
+- One searched variable: `ring_height`. `ulzy3d.design` gains only Task 5's two additions.
+- Variable names, meanings and sections exactly as in the spec's Variables; `design.py` follows its order.
 - Shapes hold to `rel=1e-5` (spec, Safety net) through Task 5, but for two
   re-recordings: the body in Task 2, body and cap in Task 4.
 - Art carries no millimetres; the steps that make it solid know no art by name.
@@ -30,7 +31,7 @@ shape (height pinned at 11); the last task frees the height.
 - `_build` at a hopeless height: checking section rules must not build the parts or raise (Task 5).
 - The joint's defaults changed later: the lock is refused as stale (Task 5).
 - A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 4).
-- `band_n` arrives as a float from the env: used as an int where it counts (Task 4).
+- `meander_repeats` arrives as a float from the env: used as an int where it counts (Task 4).
 
 ---
 
@@ -329,36 +330,43 @@ def test_pieces_are_made_only_when_asked_for():
 
 **Interfaces:**
 - Consumes: Task 1's `play`, Task 4's `art`, `parts`, `connectors`, `figure`.
+- Produces, in `ulzy3d.design`: `Expr.to_nearest(step: float) -> Expr`; `Design(..., sections:
+  Mapping[str, tuple[str, ...]] = {})`: every variable in exactly one section when given, else
+  ValueError; `explain` then prints the variables by section, in order, each with its source in
+  brackets as now, and the rules by basis after. Without sections, as today. Tests in `tests/test_design.py`.
 - Produces: `design(**art: Art) -> Design`, `DESIGN`; lock variant `"base"`. `art` swaps drawings by
   keyword (`flame`, `moon`, `meander`, `rays`); `drawn` holds each one's `digest()`.
 
-Variables, rules, tiers and bases: exactly the spec's two tables, rule names as below. The choices
-stand under the headings sun, ring, moon, flame, connectors.
-`height = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
-`minimize(height)`. `_build` passes `max_play=env["play"]`, `foot`, `bevel=env["cap_bevel"]` and the
+Variables, rules, tiers and bases: exactly the spec's tables, rule names as below, the
+variables in the spec's eight sections.
+`ring_height = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
+`minimize(ring_height)`. For this task the lock keeps today's
+sizes, so that no shape moves: in place of `lock_walls`, `sleeve_wall` is a choice, 1.5 (the hoop's
+is what is left of `ring_wall`, 1.35); in place of `front_and_floor`, `front` is one, 2.8, as are
+`ledge_height` 2.8 and `tooth_height` 1.4 (the floor is what is left, 4.0). Task 6 replaces them. `_build` passes `max_play=env["sun_slide_max"]`, `foot`, `bevel=env["ring_front_bevel"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
-above 0 and at most `pin_play`; turned 4 deg either way, it hits.
+above 0 and at most `pin_looseness`; turned 4 deg either way, it hits.
 
 - [ ] **Step 1: Write the failing tests.** Those of the naslakh ball, for this figure: every number
   and rule says what it rests on; `feasible(lock env, "mesh") == []` (slow); lock matches a fresh
-  `solve("section")` in `height` and `height_min`. And:
+  `solve("section")` in `ring_height` and `ring_height_min`. And:
 
 ```python
 @pytest.mark.parametrize("name, value, rule", [
-    ("height", 10.6, "ball play"),          ("height", 10.4, "ball cannot fall out"),
-    ("moon_size", 1.4, "moon stands clear"), ("gap", 0.2, "gap that rolls"),
-    ("hoop_wall", 1.1, "socket invariants"), ("band_n", 8, "meander cells"),
-    ("band_n", 7, "meander meets"),         ("pin_l", 20.0, "dome over the pin"),
-    ("hang_r", 2.3, "wall round the cord"), ("web_flame", 2.5, "webs"),
-    ("band_wall", 40.0, "prints without supports"),
-    ("pin_play", 0.25, "pin push fit"),     ("pin_play", -0.05, "parts apart"),
-    ("halo_r", 18.5, "halo on the cap's front"),
+    ("ring_height", 10.6, "ball play"),     ("ring_height", 10.4, "ball cannot fall out"),
+    ("moon_width_in_suns", 1.4, "moon stands clear"), ("sun_gap", 0.2, "gap that rolls"),
+    ("ring_wall", 3.4, "socket invariants"), ("meander_repeats", 8, "meander cells"),
+    ("meander_repeats", 7, "meander meets"),         ("pin_length", 20.0, "dome over the pin"),
+    ("cord_hole_radius", 2.3, "wall round the cord"), ("flame_web_width", 5.0, "webs"),
+    ("meander_wall_angle", 40.0, "prints without supports"),
+    ("pin_looseness", 0.25, "pin push fit"),     ("pin_looseness", -0.05, "parts apart"),
+    ("halo_radius", 18.5, "halo on the cap's front"),
 ])
 def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule): ...
-    # env = DESIGN._env(**{"height": DESIGN.lock().env["height"], name: value}): derived ones follow
+    # env = DESIGN._env(**{"ring_height": DESIGN.lock().env["ring_height"], name: value}): derived ones follow
 
 def test_a_hopeless_height_is_refused_not_an_error():
-    assert DESIGN.feasible(DESIGN._env(height=8.0), "section")
+    assert DESIGN.feasible(DESIGN._env(ring_height=8.0), "section")
 
 def test_lock_is_stale_when_the_joints_defaults_change():
     d = replace(design(), drawn={**DESIGN.drawn, "joint": "another"})
@@ -375,7 +383,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
 
 - [ ] **Step 2: Run them** — FAIL, no module `design`.
 - [ ] **Step 3: Write `design.py`.** Run `make solve FIG=soyombo_ball` (about 2 minutes: some 8
-  tries at 12 s). Expected: `height = 11 [pinned]`, `height_min=10.8`, binding `socket works`: just
+  tries at 12 s). Expected: `ring_height = 11 [pinned]`, `ring_height_min=10.8`, binding `socket works`: just
   under 10.8 the play is still within 1.0, but the mechanics' check already fails.
 - [ ] **Step 4: Cut `model.py`** to its docstring and `PIECE = DESIGN.lock().piece()`. Delete the
   tests a rule now covers: overlap, pin fit, hanging tilt and hole wall, webs, ray clearance. Keep
@@ -384,17 +392,29 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   shapes unchanged.
 - [ ] **Step 6: Commit** "soyombo_ball: defined by its constraints, height pinned at 11, locked".
 
-### Task 6: The height solved
+### Task 6: The height solved, the lock computed
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
 
-- [ ] **Step 1: Change the test:** `DESIGN.lock().env["height"] == pytest.approx(10.8)`. Run — FAIL, 11.
+- [ ] **Step 1: Change the test:** `DESIGN.lock().env["ring_height"] == pytest.approx(10.8)`. Add:
+
+```python
+def test_the_lock_has_no_weak_layer():
+    s = f.PIECE.socket
+    ledge = s.rim - (s._cone - s.collar_r - s.fit)
+    assert (s.height - s.rim, ledge, s.floor) == pytest.approx((2.8, 2.75, 2.8))
+    assert (s.collar, s.outer_r - s.channel_r) == pytest.approx((1.425, 1.425))
+```
+
+  Run — FAIL: 11, and (2.8, 1.75, 4.0).
 - [ ] **Step 2: `pinned(11.0, 8.0, 14.0, ...)` → `free(8.0, 14.0, ...)`**, then
   `make solve FIG=soyombo_ball`. Expected: 10.8, binding `socket works`.
+  In the same step the lock's sizes go from Task 5's stand-ins to the spec's four computed
+  variables, `lock_walls`, `tooth_height`, `front_and_floor` and `ledge_height`.
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. Pin unchanged; body and cap
   change. The domes do not: if they do, stop, something else moved.
 - [ ] **Step 4: Run** `make test FIG=soyombo_ball`, then `make test-slicer FIG=soyombo_ball` — PASS.
 - [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
-- [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball with room to spare".
-- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in?
+- [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball with room to spare; its lock balanced".
+- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in? Does the cap turn, click and hold?
