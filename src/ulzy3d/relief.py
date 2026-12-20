@@ -5,11 +5,14 @@ manifold3d. One period of the relief is a slab, a Manifold in flat (u, v, t) coo
 v in the surface's chart, t off the surface. `wrap_relief` repeats it and maps it to 3D with a
 raise function: `normal_raise(surface)`, straight up off any pattern surface with t in mm, or
 one of the caller's own.
+
+For what lies flat, `ridge` makes an outline solid: faces rise from its edge and meet in a ridge.
 """
 from collections.abc import Callable
 
 import numpy as np
-from manifold3d import CrossSection, Manifold, OpType
+from manifold3d import CrossSection, Error, Manifold, Mesh, OpType
+from scipy.spatial import Voronoi
 
 from .pattern import ConformalSurface, Stroke
 
@@ -65,3 +68,63 @@ def wrap_relief(slab: Manifold, raise_fn: RaiseFn, period: float, reps: int,
         raise ValueError("raise_fn turns the slab inside out: (u, v, t) must map to a "
                          "right-handed frame")
     return Manifold.batch_boolean(copies, OpType.Add)
+
+
+def along(section: CrossSection, step: float = 0.2) -> np.ndarray:
+    """Points about `step` apart, evenly along the one outline of a section, counterclockwise."""
+    if section.num_contour() != 1:
+        raise ValueError(f"takes one outline without holes, not {section.num_contour()} contours")
+    p, = section.to_polygons()
+    p = np.vstack([p, p[:1]])
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    at = np.linspace(0, s[-1], int(s[-1] / step), endpoint=False)
+    return np.c_[np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])]
+
+
+def to_edge(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
+    """Distance of each point p from the closed line through edge."""
+    d = np.roll(edge, -1, 0) - edge
+    w = p[:, None] - edge
+    t = np.clip((w * d).sum(2) / (d * d).sum(1), 0, 1)
+    return np.linalg.norm(w - t[..., None] * d, axis=2).min(1)
+
+
+def within(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
+    """Which of the points p lie inside the closed line through edge."""
+    x, y = p[:, :1], p[:, 1:]
+    after = np.roll(edge, -1, 0)
+    passes = (edge[:, 1] > y) != (after[:, 1] > y)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cross = edge[:, 0] + (y - edge[:, 1]) * (after - edge)[:, 0] / (after - edge)[:, 1]
+    return (passes & (x < cross)).sum(1) % 2 == 1
+
+
+def ridge(outline: np.ndarray, edge: float, slope: float) -> Manifold:
+    """What `outline` (as from `along`) encloses, its faces rising from `edge` high at the outline,
+    by `slope`, until they meet. Flat below, on z = 0.
+
+    They meet where two parts of the outline are equally near: on the Voronoi diagram of points
+    along it. Each point's cell, cut into triangles from that point, is its piece of the face."""
+    n, vor = len(outline), Voronoi(outline)
+    v, inside = vor.vertices, within(vor.vertices, outline)
+    tris = []
+    for (p, q), (a, b) in zip(vor.ridge_points, vor.ridge_vertices):
+        if (p - q) % n in (1, n - 1):       # neighbours: the line between them comes in from outside
+            p, q = (p, q) if (q - p) % n == 1 else (q, p)
+            tris.append((p, q, n + (a if a >= 0 and inside[a] else b)))
+        elif a >= 0 and b >= 0 and inside[a] and inside[b]:
+            (px, py), (ax, ay) = outline[q] - outline[p], v[b] - v[a]
+            a, b = (a, b) if px * ay - py * ax > 0 else (b, a)
+            tris += [(p, n + a, n + b), (q, n + b, n + a)]
+    plan = np.vstack([outline, v])
+    used, tris = np.unique(np.array(tris), return_inverse=True)
+    tris, plan = tris.reshape(-1, 3), plan[used]    # the outline's points are all used, so still first
+    m, i = len(plan), np.arange(n)
+    j = (i + 1) % n
+    top = np.c_[plan, edge + slope * to_edge(plan, outline)]
+    faces = np.vstack([tris, tris[:, ::-1] + m, np.c_[i, i + m, j + m], np.c_[i, j + m, j]])
+    solid = Manifold(Mesh(np.vstack([top, np.c_[plan, np.zeros(m)]]).astype(np.float32),
+                          faces.astype(np.uint32)))
+    if solid.status() != Error.NoError:
+        raise ValueError(f"the ridge's faces do not close: {solid.status()}")
+    return solid

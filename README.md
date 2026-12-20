@@ -109,7 +109,8 @@ src/ulzy3d/             the engine
   cli.py                `ulzy3d` command (list / plate / export / render)
   piece.py              Piece: the interface every figure has, all the CLI and checks rely on
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
-  ornaments.py          ornament motifs as grids
+  drawings/             flat drawings as SVG files, to be redrawn without touching code: see its README
+  ornaments.py          ornament motifs as grids, and the meander as a drawing
   limits.py             PrintLimits: every print and material limit, in one place
   brim.py               would the slicer give a part a brim, from its foot and height
   joints/               composable joint primitives + built-in mechanical verification contracts:
@@ -131,7 +132,7 @@ src/ulzy3d/             the engine
     symmetry.py           all 7 frieze and 17 wallpaper groups (folding + exact SDF tiling)
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
-  emblem.py             the Soyombo's moon and flame from the front, for the flat figures
+  emblem.py             the Soyombo's flame, moon and rays from the front, as drawings
   naslakh.py            the түмэн наслах, the round longevity sign, as a 2D section
   ball/                 a ball of two parts that screw together, in steps:
     sphere.py             Sphere, and project(): a sign projected onto its top (Top)

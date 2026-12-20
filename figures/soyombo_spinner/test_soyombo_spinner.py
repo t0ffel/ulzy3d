@@ -5,7 +5,7 @@ from manifold3d import JoinType
 
 from figures.soyombo_spinner import model as f
 from ulzy3d import plate
-from ulzy3d.emblem import SIDE_TIP
+from ulzy3d.emblem import FLAME
 from ulzy3d.limits import DEFAULT_LIMITS
 
 
@@ -36,15 +36,23 @@ def test_moon_horns_end_below_the_suns_centre():
     assert -f.R / 3 < top < 0
 
 
+def test_flame_is_the_drawing_off_the_race():
+    flame, (_, foot) = f.flame_section(), FLAME.marks["foot"].at
+    assert flame.area() == pytest.approx(FLAME.outline.area() * f.FLAME_SCALE ** 2)
+    assert flame.bounds()[1] == pytest.approx(f.R + f.FLAME_GAP, abs=0.01)
+    assert f.BULB == pytest.approx(-foot)
+
+
 def test_flame_has_three_tongues_the_middle_one_tallest():
     flame = f.flame_section()
     x0, y0, x1, y1 = flame.bounds()
 
     def tongues(y):
-        return flame ^ f.CrossSection.square((100, 0.1)).translate((-50, y))
-    side_tip = y0 + (f.BULB + SIDE_TIP) * f.FLAME_SCALE
-    assert len(tongues(side_tip - 2).decompose()) == 3
-    assert len(tongues(side_tip + 1).decompose()) == 1
+        return len((flame ^ f.CrossSection.square((100, 0.1)).translate((-50, y))).decompose())
+    middle = flame ^ f.CrossSection.square((0.3 * (x1 - x0), 99)).translate((-0.15 * (x1 - x0), y0))
+    side_tip = (flame - middle).bounds()[3]
+    assert middle.bounds()[3] == y1 > side_tip + 5
+    assert tongues(side_tip - 2) == 3 and tongues(side_tip + 1) == 1
 
 
 def test_hangs_upright_by_a_hole_in_the_flame():

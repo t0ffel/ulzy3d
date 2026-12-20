@@ -13,8 +13,8 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, Manifold, OpType
 
-from ulzy3d import emblem, plate
-from ulzy3d.emblem import BULB, disc, moon_circles, slab
+from ulzy3d import plate
+from ulzy3d.emblem import FLAME, disc, moon_circles, slab
 from ulzy3d.fidget import spline
 from ulzy3d.joints import RollerBearing
 from ulzy3d.pattern import PathBuilder, Stroke
@@ -33,6 +33,7 @@ BEVEL = 0.6             # mm, along their front edges; also the radius of their 
 
 MOON_OUT, MOON_IN = moon_circles(R)     # (centre y, radius)
 
+BULB = -FLAME.marks["foot"].at[1]       # flame units, its foot under the bulb's centre, the origin
 FLAME_SCALE = 0.2035    # mm per unit: the flame balances the moon about the sun
 FLAME_GAP = 1.5         # mm, bulb to outer race
 
@@ -71,7 +72,7 @@ def moon_section() -> CrossSection:
 
 
 def flame_section() -> CrossSection:
-    return emblem.flame_section(FLAME_SCALE, R + FLAME_GAP + BULB * FLAME_SCALE)
+    return FLAME.place(FLAME_SCALE, (0, R + FLAME_GAP + BULB * FLAME_SCALE))
 
 
 def _mirrored(section: CrossSection) -> CrossSection:

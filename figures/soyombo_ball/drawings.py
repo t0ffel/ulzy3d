@@ -1,30 +1,18 @@
 """What the ball Soyombo draws: flame, moon, rays, halo and meander, in one record, so that any
 of them can be swapped. The design sets the size they are used at, and asks nothing of how they
-are made."""
+are made. Their outlines are the engine's (`ulzy3d.drawings`), as files to be redrawn."""
 import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
-from manifold3d import CrossSection, Manifold, OpType
+from manifold3d import CrossSection
 
-from ulzy3d import emblem
-from ulzy3d.emblem import BULB, moon_circles
-from ulzy3d.ornaments import ORNAMENT1
-
-FLAME_UNITS = 112           # flame units to the ring's radius
-APART = 1 / 6               # of the ring's radius, ring to flame: as the moon, clear of the rays
-CORD = (3.5, 60)            # flame units, hole for a cord: as high as there is room for good walls
-
-DRAWN_FOR = 19.3            # mm, the ring's radius the rays and the halo below are drawn for
-RAYS = 12                   # long ones, with as many short ones between
-RAY_LONG, RAY_SHORT = 5.0, 2.8      # mm, beyond the ring, over flame and moon
-RAY_FOOT, RAY_TIP = 2.1, 0.6        # mm, radii at a ray's two ends
-RAY_IN = 0.6                # mm, the middle of its foot, inside the ring's edge
-HALO_R = 17.6               # mm, V groove round the cap's front, inside the rays
+from ulzy3d.drawings import Drawing
+from ulzy3d.emblem import FLAME, MOON, RAYS
+from ulzy3d.ornaments import MEANDER
 
 HASHED = ((112.0, 1.0), (23.0, 1.2))    # (ring_r, size) a drawing is hashed at: how it scales too
-HASHED_RAY = (3.0, 0.4)                 # mm, height and bevel of the rays hashed
 
 
 @dataclass(frozen=True)
@@ -33,26 +21,24 @@ class Drawings:
     `size`: times as drawn against the ring, scaled about the point nearest the ring."""
     flame: Callable[[float, float], CrossSection]       # (ring_r, size): its outline, still sharp
     cord: Callable[[float, float], np.ndarray]          # (ring_r, size): where its cord hole is
-    # (ring_r, size): (centre y, radius) of the outer and of the inner edge
-    moon: Callable[[float, float], tuple[tuple[float, float], tuple[float, float]]]
-    rays: Callable[[float, float, float, float], Manifold]      # (ring_r, z, height, bevel)
+    moon: Callable[[float, float], CrossSection]        # (ring_r, size): its outline, still sharp
+    rays: Callable[[float], CrossSection]               # (ring_r): their outlines
     halo_r: Callable[[float], float]                    # (ring_r): radius of the groove
-    band: tuple[str, ...]                               # the meander's rows
+    gaps: Callable[[float], tuple[float, float]]        # (ring_r): ring to moon, ring to flame, at any size
+    band: tuple[CrossSection, float]    # the meander's ground and its height, for a repeat 1 long, about y = 0
+    sources: tuple[Drawing, ...]        # as drawn, for what each must keep
 
     def hashes(self) -> dict[str, str]:
         """A short hash of each, for the lock: the same on any machine, another if redrawn."""
-        height, bevel = HASHED_RAY
-
-        def rays(ring_r):
-            solid = self.rays(ring_r, 0.0, height, bevel)
-            return [*_contours(solid.project()), *_contours(solid.slice(height - bevel / 2))]
+        ground, height = self.band
         drawn = {
             "flame": [_contours(self.flame(r, s)) for r, s in HASHED],
             "cord": [_rounded(self.cord(r, s)) for r, s in HASHED],
-            "moon": [_rounded(self.moon(r, s)) for r, s in HASHED],
-            "rays": [rays(r) for r, _ in HASHED],
+            "moon": [_contours(self.moon(r, s)) for r, s in HASHED],
+            "rays": [_contours(self.rays(r)) for r, _ in HASHED],
             "halo_r": [_rounded(self.halo_r(r)) for r, _ in HASHED],
-            "band": self.band,
+            "gaps": [_rounded(self.gaps(r)) for r, _ in HASHED],
+            "band": [_contours(ground), _rounded(height)],
         }
         return {k: hashlib.sha256(repr(v).encode()).hexdigest()[:12] for k, v in drawn.items()}
 
@@ -72,47 +58,23 @@ def _contours(section: CrossSection) -> list:
     return sorted(out)
 
 
-# ------------------------------------------------------------------ today's
+# ------------------------------------------------------------------ from the engine's files
 
-def _flame_place(ring_r: float, size: float) -> tuple[float, float]:
-    """(mm per flame unit, height of the bulb's centre)."""
-    scale = ring_r / FLAME_UNITS * size
-    return scale, ring_r * (1 + APART) + BULB * scale
+def drawings_of(flame: Drawing = FLAME, moon: Drawing = MOON, rays: Drawing = RAYS,
+                band: Drawing = MEANDER) -> Drawings:
+    """Those drawings, sized for this figure."""
+    def flame_on(ring_r, size):
+        return flame.on_ring(ring_r, size, "foot")
 
-
-def flame(ring_r: float, size: float) -> CrossSection:
-    return emblem.flame_section(*_flame_place(ring_r, size))
-
-
-def cord(ring_r: float, size: float) -> np.ndarray:
-    scale, y = _flame_place(ring_r, size)
-    return np.array(CORD) * scale + (0, y)
-
-
-def moon(ring_r: float, size: float) -> tuple[tuple[float, float], tuple[float, float]]:
-    outer, (y, r) = moon_circles(ring_r)
-    near = y - r                # the inner edge's lowest point, nearest the ring
-    a, b = ((near + (y - near) * size, r * size) for y, r in (outer, (y, r)))
-    return a, b
+    return Drawings(
+        flame=lambda ring_r, size: flame.place(*flame_on(ring_r, size)),
+        cord=lambda ring_r, size: flame.spot("cord", *flame_on(ring_r, size)),
+        moon=lambda ring_r, size: moon.place(*moon.on_ring(ring_r, size, "cradle")),
+        rays=lambda ring_r: rays.place(*rays.on_ring(ring_r)),
+        halo_r=lambda ring_r: rays.marks["halo"].r * rays.on_ring(ring_r)[0],
+        gaps=lambda ring_r: (moon.gap("cradle", ring_r), flame.gap("foot", ring_r)),
+        band=band.ground(),
+        sources=(flame, moon, rays, band))
 
 
-def rays(ring_r: float, z: float, height: float, bevel: float) -> Manifold:
-    """Drops round the ring, drawn out to a soft point, a long one at the top."""
-    k, h = ring_r / DRAWN_FOR, height - bevel
-
-    def button(r, y):
-        return (Manifold.cylinder(h, r, r, 32) + Manifold.cylinder(bevel, r, r - bevel, 32)
-                .translate((0, 0, h))).translate((0, y, z))
-    foot = button(RAY_FOOT * k, ring_r - RAY_IN * k)
-    drops = [Manifold.batch_hull([foot, button(RAY_TIP * k, ring_r + (out - RAY_TIP) * k)])
-             for out in (RAY_LONG, RAY_SHORT)]
-    return Manifold.batch_boolean([drops[n % 2].rotate((0, 0, 180 * n / RAYS))
-                                   for n in range(2 * RAYS)], OpType.Add)
-
-
-def halo_r(ring_r: float) -> float:
-    return HALO_R * ring_r / DRAWN_FOR
-
-
-DRAWINGS = Drawings(flame, cord, moon, rays, halo_r,
-                    tuple(ORNAMENT1[1:-1]))     # its edge bars are the plain ball above and below
+DRAWINGS = drawings_of()
