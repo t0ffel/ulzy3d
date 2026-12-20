@@ -1,6 +1,6 @@
 # Art as drawings: design
 
-Status: proposed, not yet approved. **Second**, after `2026-12-19-soyombo-ball-constraints-design.md` is built and its figure
+Status: proposed, revised 2026-12-20 after review, not yet approved. **Second**, after `2026-12-19-soyombo-ball-constraints-design.md` is built and its figure
 printed. This branch, `worktree-art-drawings`, stands on that one's.
 
 ## Intent
@@ -13,14 +13,17 @@ and redrawn without touching code, and give it depth by one general step.
 
 - `Art`: one record for a flat drawing, what it is drawn against, and what a redrawing must keep.
 - Flame, moon and rays as SVG files; the meander stays the text grid it is.
-- Two general steps that make an outline solid: `ridge` and `raised`.
-- `soyombo_ball` uses them, and looks as it does now.
+- One general step, `ridge`, that makes flame and moon solid; the rays take `slab`, which is there.
+- `soyombo_ball` uses them, and looks as it does now. The spinner's flame is the same file, so there is one flame, not two.
+- A redrawn flame and moon go through without a change of code, and a test shows it.
 
 ## Non-goals
 
 - New looks, or any change of a size or a joint.
-- Where numbers come from, and rules over them: the constraints spec, already built. One rule is added (last section).
-- The spinner, gear and twist, which keep `flame_section` and `moon_circles`.
+- Where numbers come from, and rules over them: the constraints spec, already built. One rule is added, and one variable
+  becomes two (last section).
+- The gear's and the twist's flames, which are drawings of their own in their own code, and the moon of spinner and gear:
+  they need `moon_circles` as circles, for the scroll's chart and the bushings. So a redrawn `moon.svg` changes the ball only.
 - Projecting the flame. A projection (`ball.project`) is for art on a curved face, as the naslakh sign on its
   ball. Here flame and moon lie flat: they are placed and ridged.
 - The naslakh sign as an SVG: a follow-up (below).
@@ -33,18 +36,24 @@ mechanism**. All three must hold:
 1. *Flat*: an outline in the plane. It could be printed on paper.
 2. *No millimetres*: the ring it is drawn against is in the drawing, and gives its scale; it never says how big, deep, steep or
    how many. Those belong to the figure that uses it.
-3. *Replaceable*: another drawing in its place moves no part and changes no joint. At worst a rule
-   fails, and says which.
+3. *Replaceable*: another drawing in its place needs no change of code. Sizes that follow from it (a bridge's width, the
+   distance to the ring) are worked out again; at worst a rule fails, and says which.
 
-With the drawing goes its **frame**, what any redrawing must keep: how many outlines and holes, the
-tile if it repeats, named **anchors** (places others rely on, such as the flame's cord hole, which a string or key ring goes through).
+**What a redrawing must keep** is small, and stated in code, beside the drawing's name: how many outlines, that they have no
+holes, and which **marks** the file must have. A mark is a circle with a name, at a place others rely on. Where each must
+be is stated too, so that one left out, or left behind when the outline moved, is named at once:
 
-| Art | Drawn against | Frame | Stored as |
+| Art | Outlines | Marks, and where they must be | Stored as |
 |---|---|---|---|
-| `FLAME` | `ring`, 112 units in radius | 1 outline, no holes; anchors `foot` (0, -62), `cord` (3.5, 60) | `flame.svg`, engine |
-| `MOON` | `ring`, the same | 1 outline, no holes; anchor `cradle`, its edge under the ring | `moon.svg`, engine |
-| `MEANDER` | 1 = a cell | tile 12 x 5, joins itself end to end | text grid, `ulzy3d.ornaments` |
-| `RAYS` | `ring`, the same | any number of outlines, each convex, no holes; circle `halo` | `rays.svg`, engine |
+| `FLAME` | 1, no holes | `foot` (0, -62), on the edge: where it is nearest the ring. `cord` (3.5, 60), inside: the hole for a string or key ring | `flame.svg` |
+| `MOON` | 1, no holes | `cradle`, on the edge: where it is nearest the ring | `moon.svg` |
+| `RAYS` | any number, no holes | `halo`, a circle about the ring's centre: its radius counts | `rays.svg` |
+
+All need `ring` as well, 112 units in radius today. `foot` and `cradle` lie on the middle line, x = 0, where the bridges run. On
+the edge means within 0.1 units, 0.02 mm on the ball: room for the sides a curve is cut into.
+
+The meander is no `Art`. It is a text grid with the same virtues (flat, no millimetres, replaceable), and the figure
+cuts its empty cells as they are: a record round it would add nothing.
 
 **The ring is drawn in each SVG**, as a circle `ring`. It is the only unit: scale is the figure's ring radius over that
 circle's radius, place is that circle's centre on the figure's. So no text says "112 = ring radius" for code to
@@ -64,24 +73,25 @@ came about, not what it is; once unitless, nothing in it is left to compute.
 src/ulzy3d/drawings/flame.svg, moon.svg, rays.svg
 ```
 
-**All art is the engine's**, used by one figure or by many: one place to look, one loader's path, one test that every drawing keeps to its
-frame. The rays are the Soyombo's, as flame and moon are, and the next figure with a sun may want them. A figure holds no drawing,
+**All art is the engine's**, used by one figure or by many: one place to look, one loader's path, one test that every drawing keeps
+what it must. The rays are the Soyombo's, as flame and moon are, and the next figure with a sun may want them. A figure holds no drawing,
 only which it uses and how big, deep and where.
 
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-115 -140 230 448">
-  <desc>As in the Mongolian state emblem.</desc>
+  <desc>As in the Mongolian state emblem. Circles are marks: only their centres count, but for the ring's radius.</desc>
   <circle id="ring" cx="0" cy="192.6667" r="112"/>
   <path id="outline" d="M-62,0 C..."/>
+  <circle id="foot" cx="0" cy="62" r="1"/>
   <circle id="cord" cx="3.5" cy="-60" r="1"/>
 </svg>
 ```
 
-- `id="outline"` is the drawing; every other `id` is a circle: an anchor at its centre, and a radius
-  where one is asked for (`ring`, `halo`). `desc` holds where the drawing comes from (the moon's: two equal circles half a ring
-  radius apart).
-- The frame stays in code, with the `Art` record: it is what the figure asks of the drawing, so a
-  redrawing must not be able to loosen it.
+- `id="outline"` is the drawing; every other `id` is a circle, a mark: its centre, and for `ring` and `halo` its radius
+  too. The other marks' radii mean nothing: the figure sizes the cord's hole, 1.5 mm. `desc` says so, as the file is where one
+  would try to change it, and says where the drawing comes from (the moon's: two equal circles half a ring radius apart).
+- What a redrawing must keep stays in code, with the `Art` record. It names each mark it needs, so that a file without one is
+  refused, and a redrawing cannot loosen what the figure asks of it. Names are checked against, not merely read.
 - The loader reads paths of lines, cubics and circular arcs. Inkscape's layers (groups) and its
   notes in its own namespace are read through. Anything else that draws or moves (transforms, text,
   other shapes, images) is refused by name, not skipped: a drawing half read would print.
@@ -94,8 +104,7 @@ The bracelets read the same grid cell by cell, which an SVG would not give them.
 (nothing here needs it to); the loader.
 
 Measured through a file and back: the flame's outline differs by 0.002 mm^2, all of it. Arcs come
-out finer than today's (160 sides to a circle; the rays' had 32), so the rays gain 3 mm^3 in
-903, and the flame 0.6 in 1855.
+out finer than today's (160 sides to a circle; the rays' had 32), and the flame gains 0.6 mm^3 in 1855.
 
 **The naslakh sign** is art too, by the same test, and belongs in an SVG. Its one parameter in use,
 `ring_out`, is a share of the drawing, fixed by choice, and solved for by nothing. Tried: its
@@ -103,11 +112,24 @@ outline read back from an SVG gives the same twist, 76, bound by the same rule. 
 its own, since it changes another figure's design, lock and recorded shapes: `ring_out` leaves the
 variables, and the ring's two radii become circles in the drawing.
 
+## Redrawing one
+
+Written in `src/ulzy3d/drawings/README.md`, beside the files:
+
+1. Edit the SVG, and move its marks along with the outline.
+2. `uv run pytest tests/test_art.py`: is it still what the figures need?
+3. `make solve FIG=soyombo_ball`: the lock is stale. Bridges and distances are worked out again; a rule that fails is named.
+4. `make test FIG=soyombo_ball`. Only the recorded volumes and areas, `SHAPES`, may fail: look at the picture, then record the new ones.
+5. The flame is the spinner's too: `make test FIG=soyombo_spinner`. Its engraved licks are drawn for this flame. Its tests say
+   if they no longer fit, and then they need redrawing, which is code.
+
+So no code changes for the ball; a lock and recorded numbers do, and should.
+
 ## How it is applied
 
 Three steps, always in this order:
 
-1. **Place**: `art.place(scale, at, turn, round_r)`. Now it is an outline in millimetres.
+1. **Place**: `art.place(scale, at)`. Now it is an outline in millimetres.
 2. **Make**: one general step gives it depth. It takes any outline and knows no art by name.
 3. **Join**: the part adds it, cuts it, or is it. *The mechanism wins*: art is trimmed to keep out
    of working surfaces, never the other way round.
@@ -115,29 +137,32 @@ Three steps, always in this order:
 | Art | Make | Join |
 |---|---|---|
 | flame, moon | `ridge`: rises from its edge at one slope to a ridge | is the part |
-| rays | `raised`: flat top, bevelled edge | added to the cap, trimmed clear of the halo and the ball |
-| meander | `band_ground`: wrapped round the ball | its ground is cut into the domes, so nothing stands out of the ball |
+| rays | `slab`, which is there: flat top, its bevel in steps of half a layer | added to the cap, trimmed clear of the halo and the ball |
 
-Steps other figures have: `slab`, `engrave`, `wrap_relief` (raised on a curved face), and
+Steps other figures have: `engrave`, `wrap_relief` (raised on a curved face), and
 `ball.project` with `carry` (right through a ball). On a curved face there are two ways, and they
 differ: *wrap* keeps the drawing's sizes along the face (meander), *project* keeps how it looks from
 one side (the naslakh sign). Flame, moon and rays lie flat and need neither.
 
-Checks: `art.check()` holds each drawing to its frame; the design's rules hold what was made
+Checks: `art.check()` holds each drawing to what it must keep; the design's rules hold what was made
 (meander cells, rays clear flame and moon); the joint's own check runs on the parts with their
 art on, so art that blocks a mechanism fails there.
 
 Measured: the flame ridged is as today. The moon ridged, for today's two cones, differs by
-0.49 mm^3 of 2564. The rays through `raised`, for today's hulls of the same drops, by 0.07 of 903; through
-the existing `slab`, stepped and of any outline, by 6.3, so `raised` is worth having. The meander's
-ground, as its tile less its ink, is exactly today's.
+0.49 mm^3 of 2564. The rays through `slab`, arcs at 160 sides, add 5.1 mm^3 to the cap, which stays one piece. A step of
+their own with a smooth bevel would come within 0.07 of today's, but a bevel of 0.4 mm prints as two layers either way, and it would
+ask every ray to be convex.
+
+**Redrawn, tried**: flame and moon 1.08 times as wide, so that the moon is no longer two circles, and the flame a fifth of the
+ring away, not a sixth. Both ridge, the body is one piece, the cap clears by 1.56 mm as it turns, the cord's wall is 2.13 mm, and it hangs
+0.84 deg off (today 0.79). That was on the constraints' code before its rules; the test asks the rules too.
 
 ## What others do
 
 - **BOSL2** (OpenSCAD) textures: a tile in the unit square, height 0 to 1; size, count, depth and
   inset given where it is used. The same cut as here between drawing and use.
 - **UFO fonts**: one file per glyph, outline and anchors, with the scale kept once for the font.
-  Hence `anchors`, and the one `ring`.
+  Hence the marks, and the one `ring`.
 - **cq_warehouse** (CadQuery): `projectToShape` and `embossToShape` are two operations, the second
   "maintaining original face dimensions where possible": project and wrap, above.
 - **PrusaSlicer**: SVG kept as the source, still editable after placing; size and depth are set on
@@ -145,7 +170,7 @@ ground, as its tile less its ink, is exactly today's.
 - **build123d**: `import_svg` gives faces labelled by their SVG id. It also has an importer that
   turns an SVG into code, the way drawing to code could go here.
 
-None of those read have anything like the frame; it is ours, as here a joint and a hanging hole
+None of those read state what a redrawing must keep; that is ours, as here a joint and a hanging hole
 depend on the drawing.
 
 ## Approaches
@@ -160,31 +185,41 @@ depend on the drawing.
 
 | File | Holds |
 |---|---|
-| `src/ulzy3d/art.py` | `Art`: drawing, frame, anchors, `place`, `on_ring`, `check`; `svg_art`, `grid_art` |
-| `src/ulzy3d/relief.py` | + `ridge`, `raised`, `edge_points`, `to_edge` |
-| `src/ulzy3d/emblem.py`, `ornaments.py` | + `FLAME`, `MOON`, `RAYS`; `MEANDER` |
-| `src/ulzy3d/drawings/` | the SVG files, all of them |
-| `figures/soyombo_ball/drawings.py` | `ART`, the engine's drawings this figure uses, and `DRAWINGS` filled from them; today's splines, circles and hulls go |
-| `figures/soyombo_ball/parts.py` | flame and moon by `ridge`, rays by `raised`; its own two ridges go |
-| `figures/soyombo_ball/connectors.py` | the moon's bridge ends flat, 1.5 mm past the moon's `cradle` |
-| `figures/soyombo_ball/design.py`, `solved.lock` | one more rule; solved again |
+| `src/ulzy3d/art.py` | `Art`: drawing, marks, what it must keep, `place`, `on_ring`, `gap`, `check`; `svg_art` |
+| `src/ulzy3d/relief.py` | + `ridge`, `along`, `to_edge`, from the ball's `parts.py` |
+| `src/ulzy3d/emblem.py` | + `FLAME`, `MOON`, `RAYS`; `flame_section` and its splines go |
+| `src/ulzy3d/drawings/` | the SVG files, all of them, and how to redraw one |
+| `figures/soyombo_ball/drawings.py` | `DRAWINGS` filled from the engine's drawings; today's circles, hulls and numbers go |
+| `figures/soyombo_ball/parts.py` | flame and moon by `ridge`, rays by `slab`; its own two ridges go |
+| `figures/soyombo_ball/connectors.py` | a distance for each bridge; the moon's ends flat, 1.5 mm past the moon's edge |
+| `figures/soyombo_spinner/` | its flame from `FLAME` |
+| `figures/soyombo_ball/design.py`, `solved.lock` | one more rule, two distances for one; solved again |
 
 ## Safety net
 
 Volume and area of every part, as the constraints work leaves them in `SHAPES`, must hold to 1e-5.
 
 Two exceptions, each re-recorded in a commit of its own: the body when the moon goes over to `ridge`
-(about 0.5 mm^3), then body and cap when the art is read from SVG, its arcs finer (the cap by about 3 mm^3).
+(about 0.5 mm^3), then body and cap when the art is read from SVG (arcs finer, the rays by `slab`: the cap by about 6 mm^3).
+
+That the files hold today's shapes is checked once, when they are drawn, and not kept as a test: such a test would fail on
+every redrawing, and need the old splines kept to compare with. Tests that stay ask only what any drawing must keep.
 
 ## What changes in the constraints' work
 
 It gets its drawings through one record, `Drawings`, and that is where this comes in:
 
-- `DRAWINGS` takes flame, cord, rays, halo and meander from `Art`, by `on_ring(ring_r, size, about)`.
-- `Drawings.moon` gives an outline, as the flame's does, not two circles: a redrawn moon need not be made of circles. The one other
-  user of those circles, the moon's bridge, now ends flat, 1.5 mm past `cradle`. Checked: inside the
-  moon either end is swallowed, and the body is the same.
+- `DRAWINGS` takes flame, cord, moon, rays and halo from `Art`, by `on_ring(ring_r, size, about)`. `band` stays.
+- `Drawings.moon` and `Drawings.rays` give outlines, as the flame's does, not two circles and a solid. A redrawn moon need not be made of
+  circles; and the rays' hash, now of a slice in mid bevel, would fall right on one of `slab`'s steps, where the last bits decide
+  between 412 and 374 mm^2. The figure makes the rays solid, as it does flame and moon.
+- **The distances to the ring come from the drawings**: `Drawings.gaps(ring_r)`, read off `cradle` and `foot`. The variable
+  `ring_distance_mm`, a sixth of the ring's radius by formula, would contradict a moon drawn closer. It becomes `moon_distance_mm` and
+  `flame_distance_mm`, as either may be redrawn alone; today both are 3.217. `APART` goes, and whatever used the one distance
+  (bridges, their widths, the rule "moon stands clear") takes its part's own.
+- The other user of the moon's circles was its bridge. It now ends flat, 1.5 mm past the moon's edge, which is at ring plus
+  distance whatever the moon's size. Checked: inside the moon either end is swallowed, and the body is the same.
 - `Drawings.hashes()` sees every drawing change, so the lock is refused as stale until solved again.
-- One rule more: "art fits its frame" (`Art.check`, each), broken in the tests by a flame with a hole.
+- One rule more: "drawings keep what they must" (`Art.check`, each), broken in the tests by a flame with a hole.
 
-Variables, formulas and all other rules stay. If the test print changed a size, that is already in.
+All other variables, formulas and rules stay. If the test print changed a size, that is already in.
