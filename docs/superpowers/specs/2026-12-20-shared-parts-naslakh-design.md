@@ -1,6 +1,6 @@
 # Shared parts in the engine, and the naslakh ball brought level: design
 
-Status: for review. Nothing is built.
+Status: approved. Nothing is built yet.
 
 ## Intent
 
@@ -50,14 +50,10 @@ whatever the depth asked and however steep the slant is to the surface.
 **It has failed if** a shape moves that this spec does not say moves, or if the engine gains a module only one
 figure's quirks explain.
 
-## Approaches
+## Approach
 
-1. **Engine first, then the naslakh ball, then `ScrewBall`** *(recommended)*. Each step moves code under shapes already recorded,
-   so a mistake shows at once, and the naslakh ball changes only once what it needs is there. More commits.
-2. **Naslakh ball first, its faults fixed where they are, sharing later.** The rules come soonest, but the band's check and the
-   hashes would be written a second time in the naslakh folder, then removed.
-3. **One general ball that both figures configure.** Least code on paper. But one is two parts on a screw and the other five in a
-   lock; all they share is a sphere and a band. It would be `ScrewBall` again, with more switches.
+Engine first, then the naslakh ball, then `ScrewBall`. Each step moves code under shapes already recorded, so a mistake shows at once, and the
+naslakh ball changes only once what it needs is there.
 
 ## What moves to the engine
 
@@ -68,7 +64,7 @@ figure's quirks explain.
 | `rounded` | `ulzy3d/relief.py` | the same two offsets in `soyombo_twist` |
 | `_prints` | `ulzy3d/design/rules.py`: `prints(limits)` | naslakh's `_overhangs` |
 | the `choices` loop and its error in `design()` | `ulzy3d/design/core.py`: `choose` | |
-| `part_names`, `parts`, `assembled_parts` | `ulzy3d/piece.py`: `SolidPiece` | the same in `BallFigure`, spinner, gear |
+| `part_names`, `parts`, `assembled_parts` | `ulzy3d/piece.py`: `SolidPiece`, `LoosePiece` | the same in `BallFigure`, spinner, gear |
 | `_pin`, its hole in `_dome`, `_pin_fits` | `ulzy3d/joints/pin.py`: `PressPin` | |
 
 What stays: the bridges' shape, ring with rays and halo, the dome, `hang_hole` (spinner and gear hang by holes of other shapes),
@@ -107,7 +103,7 @@ move changed nothing.
 - `choose(name, vars, choices)` sets picked variables and raises for any other name. It takes `choice` and `override` variables: the naslakh
   ball's `wall` and `ring_end` are overrides, and picked just as much.
 - `prints(limits)` returns the check for the rule; each figure still names the rule and says why.
-- `SolidPiece` is a base with `part_names`, `parts` and `assembled_parts`, worked out from `solids()` and, where there is one, `assembled()`. `Piece` stays the
+- `SolidPiece` is a base with `part_names` and `parts`, worked out from `solids()`; `LoosePiece` adds `loose` and `assembled_parts`, from `assembled()`. `Piece` stays the
   interface: chains and twists, which are not made this way, do not inherit.
 
 ### `PressPin`
@@ -132,7 +128,7 @@ Only one figure uses it. It moves because it is a mechanism with a check, and th
 did. Tried: 18 arcs, the same area to 0.001 of a disc of radius 1, twist 76 stopped by "ground widths" as today, and every rule met on the built ball.
 
 The marks must lie on the drawing's own seams. The loader cannot know that, so a test of the file asks it, and so does the rule "drawings keep what they
-must", through a check in `naslakh.py`: the outline has edges all along both circles but for the slits.
+must", through a check in `naslakh.py`: at least half of either circle lies on the outline. Today 67% and 87% do; of a circle drawn elsewhere, 1 or 2%.
 
 The meander is `MEANDER`, as on the Soyombo ball. `design(draw=...)` takes other drawings, and both fingerprints go in the lock's `drawn`, with the
 chart and how finely it is built, as now.
@@ -177,7 +173,8 @@ Its users are the straight sketch and the engine's tests.
 
 - **Straight ball**: the sketch builds the same design at twist 0. Tried: it meets every rule. It gains what the twisted ball has and it lacked: meander, flat, notch.
 - **Tests**: `tests/balls.py` holds one small function that composes a toy ball from the steps. The tests of seam, sweep, ring ends, flat, notch and bevels go
-  over to it. The recorded toys "toy", "wide", "flat" and "swept" keep their numbers, so the new function is shown to build the same. "banded" is recorded again, with the new cutter.
+  over to it. The recorded toys "toy", "wide", "flat" and "swept" keep their volumes and areas, so the new function is shown to build the same; their byte hashes may change, as empty cuts leave
+  the composition, and are then recorded again. "banded" is recorded again, with the new cutter.
 - **Gone with it**: `seam_groove`, `dimple_cut`, `dimple_rim`, `grip_cut`, their tests, and the toys "grooved" and "handy". No figure uses them; git keeps them. The bevel that
   "handy" also covered gets a toy of its own.
 - `figures/naslakh_ball_twist/sketch.py`, the disposable first draft, goes too.
@@ -208,7 +205,7 @@ Each step leaves `make test-all` passing and can be merged alone.
 - Which extreme settings to test.
 - Whether `SolidPiece` keeps its meshes once made.
 
-## Calls made here, to check
+## Calls made here
 
 1. The naslakh meander's ground is made as deep as its number says, rather than the number changed to what is printed today.
 2. The bridges' strength stays where it is, until the pull test.
