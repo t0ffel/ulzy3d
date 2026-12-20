@@ -194,7 +194,8 @@ above the middle):
 
     play = z - sqrt(z^2 - (H^2 - ball_r^2))        infinite if the root is of a negative number
 
-It agrees with the mechanics check, which tries whole tenths of a millimetre, hence 10.7.
+On the solids the ball meets the ring 0.002-0.009 mm later than that, their faces being flat and a touch
+counting only from 0.001 mm^3: hence 10.7 fails above, its play 0.999.
 
 Other rules today: rays clear flame and moon by 1.56 mm; wall round the cord hole 1.50; dome over
 the pin 3.00; bridges 16.5 and 8.05 mm wide; hangs 0.79 deg off upright; meander's narrowest cell
@@ -325,11 +326,11 @@ and the rest follows (whole figure built each time, every joint, print and fit c
 |---|---|---|---|---|---|
 | **0.30** | 1.0 | **10.8** | 2.8 | 3.8 | 19.30 |
 | 0.35 | 1.0 | 12.4 | 3.4 | 4.2 | 19.35 |
-| 0.40 | 1.0 | 14.0 | 3.8 | 5.0 | 19.40 |
-| 0.45 | 1.0 | 15.6 | 4.4 | 5.4 | 19.45 |
+| 0.40 | 1.0 | 13.8 | 3.8 | 4.8 | 19.40 |
+| 0.45 | 1.0 | 15.4 | 4.4 | 5.2 | 19.45 |
 | 0.40 | 1.3 | 11.4 | 3.0 | 4.0 | 19.40 |
 
-The ring grows fast, 1.6 mm for each 0.05, as a wider gap must not let the sun shift further. Let it
+The ring grows fast, about 1.5 mm for each 0.05, as a wider gap must not let the sun shift further. Let it
 shift further, as in the last row, and the ring stays low. At 0.5 the height would be 17, past
 the range searched, and the solver says so.
 
@@ -412,7 +413,7 @@ art's digest and the segments.
 | function | pin is a push fit | mesh |
 | function | rays clear flame and moon, all the way the cap turns, by >= the joint's lift | mesh |
 | function | closed parts do not overlap | mesh |
-| function | socket works (`check_mechanics`) | mesh |
+| function | socket works (`check_mechanics`, its `max_play` 0.05 over `sun_in_out_play_mm`) | mesh |
 
 "Section" here means quick: it needs the socket or an outline, not the built parts. `ball play`
 turns away 8.0-10.6 in milliseconds; the mechanics (about 12 s a try) run only from there up.
@@ -434,6 +435,11 @@ print that comes out a little wide, or a little wear. How much wider the gap may
 
 At 10.8 that is 0.54 mm; checked on the solids, the ball stays in with the gap at 0.80 and falls
 out at 0.84 (drawn 0.30). So the answer is 10.8, and it is the feel that sets it, not the safety.
+`make solve` must say so too, as the rule it names tells which number to change. The mechanics' check asks
+for the play a second time, on the solids and a hair stricter; asked for the same 1.0 it fails
+last and takes the blame, as "socket works". So it is given 0.05 mm more: `ball play` alone holds the play to
+what was chosen, and the mechanics show that the real parts do stop the ball. Tried with the solver:
+it names `ball play` at every gap in the table above, and `ball cannot fall out` at a margin of 0.6.
 More protection is one number: 0.55 gives 11.0, 0.6 gives 11.2.
 
 The plan does the refactor at today's 11 first, shapes unchanged, and solves in a last task of its

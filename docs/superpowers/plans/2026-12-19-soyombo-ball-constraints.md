@@ -379,7 +379,8 @@ it is, so where the spec's formula gives another value than today's, the variabl
 `ledge_height_mm` 2.8, and, in place of `lock_walls_mm` and `front_and_floor_mm`, `sleeve_wall_mm` 1.5 and
 `front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Task 6 puts in the formulas. The rule
 "bridges hold" asks only for the width here, not the stress: today's bridges do not pass it (the
-moon's meets 32 MPa, the flame's 79, for 25). `_build` passes `max_play=env["sun_in_out_play_mm"]`, `foot`, `bevel=env["ring_front_bevel_mm"]` and the
+moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
+`max_play=env["sun_in_out_play_mm"] + 0.05`, a named constant with the spec's reason beside it, `foot`, `bevel=env["ring_front_bevel_mm"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
 above 0 and at most `push_fit`; turned 4 deg either way, it hits.
 
@@ -428,8 +429,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   is refused as stale until `make solve FIG=naslakh_ball_twist` (about 2 minutes). In the diff of its
   `solved.lock` only the five new names under `limits` may appear; twist stays 76 (tried: so it does).
 - [ ] **Step 4: Write `design.py`.** Run `make solve FIG=soyombo_ball` (about 2 minutes: some 8
-  tries at 12 s). Expected: `ring_height_mm = 11 [pinned]`, `ring_height_mm_min=10.8`, binding `socket works`: just
-  under 10.8 the play is still within 1.0, but the mechanics' check already fails.
+  tries at 12 s). Expected: `ring_height_mm = 11 [pinned]`, `ring_height_mm_min=10.8`, binding `ball play`.
 - [ ] **Step 5: Cut `model.py`** to its docstring and `PIECE = DESIGN.lock().piece()`. Delete the
   tests a rule now covers: overlap, pin fit, hanging tilt and hole wall, bridges, ray clearance. Keep
   the cord passing through, rays' height, and all the others.
@@ -459,7 +459,15 @@ def test_only_eleven_are_for_the_user_to_choose():
     assert sum(v.source in ("choice", "override") for v in DESIGN.vars.values()) == 11
 
 @pytest.mark.slow
-@pytest.mark.parametrize("gap, height", [(0.35, 12.4), (0.40, 14.0)])
+@pytest.mark.parametrize("choices, height, rule", [
+    ({}, 10.8, "ball play"),
+    ({"fall_out_margin_mm": 0.6}, 11.2, "ball cannot fall out"),
+])
+def test_the_rule_named_is_the_one_to_change(choices, height, rule): ...
+    # solved "mesh": `ring_height_mm` == height and binding == [rule], nothing else
+
+@pytest.mark.slow
+@pytest.mark.parametrize("gap, height", [(0.35, 12.4), (0.40, 13.8)])
 def test_a_wider_gap_is_one_change(gap, height): ...
     # the case this design is for: `sun_gap_mm` alone changed, solved "mesh": `ring_height_mm` == height,
     # ring_radius_mm == 19 + gap, and every other choice as it was
@@ -472,7 +480,7 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
 
   Run — FAIL: 11, and (2.8, 1.75, 4.0).
 - [ ] **Step 2: `pinned(11.0, 8.0, 16.0, ...)` → `free(8.0, 16.0, ...)`**, then
-  `make solve FIG=soyombo_ball`. Expected: 10.8, binding `socket works`.
+  `make solve FIG=soyombo_ball`. Expected: 10.8, binding `ball play`.
   In the same step Task 5's eight stand-ins give way to the spec's formulas, and "bridges hold" asks
   for the stress too. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
