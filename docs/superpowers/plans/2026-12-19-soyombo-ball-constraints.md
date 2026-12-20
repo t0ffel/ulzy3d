@@ -4,10 +4,9 @@
 
 **Goal:** Define `soyombo_ball` by variables and rules, and work out its ring height.
 
-**Architecture:** Four main parts: sun, ring, moon, flame. Moon and flame are flat art made solid by
-one engine step, `ridge`. Art, parts and the connectors between them are separate modules. Geometry moves to functions of explicit numbers; `design.py` holds
-the numbers and rules; `model.py` builds from `solved.lock`. The refactor keeps every
-shape (height held at 11); the last task puts the formulas in.
+**Architecture:** Four main parts: sun, ring, moon, flame. Parts, the connectors between them and the drawings they use are
+separate modules. Geometry moves to functions of explicit numbers; `design.py` holds the numbers and rules; `model.py`
+builds from `solved.lock`. The refactor keeps every shape (height held at 11); the last task puts the formulas in.
 
 **Tech Stack:** Python, manifold3d, numpy, scipy, `ulzy3d.design`, pytest.
 
@@ -19,22 +18,22 @@ shape (height held at 11); the last task puts the formulas in.
 - Figures import the engine, never each other; the engine imports no figure.
 - Every `Var` has a source other than `fixed` and a `why`; every rule a `basis` and a `why`.
 - Move the reasons now in `model.py`'s comments into `why=`; do not lose any.
-- Nothing is searched: no `free`, no `pinned`. `ulzy3d.design` gains only Task 5's additions.
+- Nothing is searched: no `free`, no `pinned`. `ulzy3d.design` gains only Task 3's additions.
 - Variable names, meanings and sections exactly as in the spec's Variables; `design.py` follows its order,
   with the limits first: the engine refuses a variable derived from one listed after it.
-- Shapes hold to `rel=1e-5` (spec, Safety net) through Task 5, but for two
-  re-recordings: the body in Task 2, body and cap in Task 4.
+- Shapes hold to `rel=1e-5` (spec, Safety net) through Task 3, with no exception.
+- Independent of the art plan: needs nothing from it, either may go first. If it is in, the spec's last section says what
+  differs: in Task 1 (shapes as found), Task 2 (`DRAWINGS` from `Art`, `ridge` and `raised`) and Task 3 (one more rule).
 - No bare number in a formula, but for geometry's own (halves, the three layers of the lock). What is picked is a
   variable under `Settled` or `Assumed`, where `make solve` shows it.
-- Art carries no millimetres; each SVG holds the `ring` it is drawn against, and nothing else says its unit; the steps that make it solid know no art by name.
 
 ## Review Focus
 
 - Heights where the mouth does not hold the ball at all: `play` is infinite, not a NaN or an error (Task 1).
-- Extreme settings (no margin, a 6 mm sun, a 2 mm ring wall): a named rule fails, nothing raises (Task 6).
-- The joint's defaults changed later: the lock is refused as stale (Task 5).
-- A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 4).
-- `meander_repeats` arrives as a float from the env: used as an int where it counts (Task 4).
+- Extreme settings (no margin, a 6 mm sun, a 2 mm ring wall): a named rule fails, nothing raises (Task 4).
+- The joint's defaults changed later: the lock is refused as stale (Task 3).
+- A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 2).
+- `meander_repeats` arrives as a float from the env: used as an int where it counts (Task 2).
 
 ---
 
@@ -92,200 +91,45 @@ def test_height_to_hold_is_the_hold_turned_round():
 - [ ] **Step 5: Run** `uv run pytest tests/test_joints.py figures/soyombo_ball -k "bayonet or height_to_hold or shapes"` — PASS.
 - [ ] **Step 6: Commit** "BayonetSocket: the ball's play as a number; soyombo_ball's shapes recorded".
 
-### Task 2: One ridge for flame and moon
+### Task 2: Drawings, parts, connectors
 
 **Files:**
-- Modify: `src/ulzy3d/relief.py`, `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
-- Test: `tests/test_relief.py`
-
-**Interfaces:**
-- Produces, in `ulzy3d.relief`:
-
-```python
-edge_points(section: CrossSection, step: float = 0.2) -> np.ndarray   # (n, 2), evenly spaced, ccw
-to_edge(p: np.ndarray, edge: np.ndarray) -> np.ndarray                # distances, as the ball's
-ridge(section: CrossSection, edge: float, slope: float, step: float = 0.2) -> Manifold
-```
-
-- [ ] **Step 1: Write the failing tests**
-
-```python
-def test_ridge_rises_from_the_edge_to_the_middle():
-    disc = ridge(CrossSection.circle(10, 160), edge=3.0, slope=0.5)      # a low cone on a drum
-    assert disc.bounding_box()[5] == pytest.approx(3 + 0.5 * 10, abs=0.02)
-    assert disc.slice(2.9).area() == pytest.approx(np.pi * 100, rel=2e-3)
-    bar = ridge(CrossSection.square((20, 6)), edge=2.0, slope=1.0)
-    assert bar.bounding_box()[5] == pytest.approx(5.0, abs=0.02)
-
-@pytest.mark.parametrize("bad", ["holed", "two pieces"])
-def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying which
-```
-
-- [ ] **Step 2: Run** `uv run pytest tests/test_relief.py -k ridge` — FAIL, no `ridge`.
-- [ ] **Step 3: Move** `flame_outline`'s resampling, `to_edge`, `within` and `ridged_flame`'s Voronoi
-  method there, the section an argument.
-- [ ] **Step 4: The ball's flame uses it.** Run the figure's tests — PASS, shapes unchanged. Commit
-  "relief: ridge, the soyombo ball's flame made general".
-- [ ] **Step 5: The ball's moon uses it** (`rounded(disc - disc)`), the two cones go. Check that old
-  and new moon differ by under 1 mm^3 in all, then re-record `SHAPES["body"]`.
-- [ ] **Step 6: Run** `make test FIG=soyombo_ball` — PASS. Commit "soyombo_ball: the moon ridged as
-  the flame is".
-
-### Task 3: The Art record
-
-**Files:**
-- Create: `src/ulzy3d/art.py`, `src/ulzy3d/drawings/flame.svg`, `src/ulzy3d/drawings/moon.svg`,
-  `tests/test_art.py`
-- Modify: `src/ulzy3d/emblem.py` (`FLAME`, `MOON`), `src/ulzy3d/ornaments.py` (`MEANDER`),
-  `src/ulzy3d/relief.py` (`raised`), `tests/test_relief.py`
-
-**Interfaces:**
-
-```python
-@dataclass(frozen=True)
-class Art:
-    name: str
-    draw: Callable[[], CrossSection]
-    pieces: int | None = 1                      # None: any number
-    holes: int = 0
-    convex: bool = False                        # each piece
-    tile: tuple[float, float] | None = None     # repeats along x; drawn within (0, 0)..tile
-    anchors: Mapping[str, tuple[float, float]] = field(default_factory=dict)
-    radii: Mapping[str, float] = field(default_factory=dict)      # of the same circles
-    outline: CrossSection                       # cached property
-    def check(self) -> list[str]                # each error starts with the name
-    def place(self, scale, at=(0, 0), turn=0.0, round_r=0.0) -> CrossSection    # mm; scaled, turned, moved, points rounded
-    def anchor(self, name, scale, at=(0, 0), turn=0.0) -> np.ndarray            # as place moves it
-    def on_ring(self, radius, size=1.0, about="ring") -> tuple[float, tuple[float, float]]
-        # (scale, at) for `place`: k = radius / radii["ring"]; scale = k * size; at = k * (a - ring) - scale * a, with
-        # a the anchor `about`, which so stays where it is drawn at any size. ValueError without a ring
-    def ground(self) -> CrossSection            # tile less outline; ValueError without a tile
-    def digest(self) -> str                     # 12 hex of sha256: sorted contours to 1e-4, frame, anchors, radii
-
-def svg_art(path: Path, **frame) -> Art
-    # name = the file's stem; outline from id="outline", anchors and radii from circles' ids; y turned up
-    # path commands M L C A Z, absolute and relative; cubics in 16 steps, arcs 160 sides to a circle
-    # (A with rx != ry refused). Even-odd by hand, CrossSection only fills positive: each contour
-    # turned counterclockwise, then out = (out - c) + (c - out)
-def grid_art(name, rows: Sequence[str], **frame) -> Art      # 1 = a cell; '#' drawn; first row on top
-raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; each piece convex, else ValueError
-```
-
-  `FLAME = svg_art(DRAWINGS / "flame.svg")`, `MOON` likewise. Each with its `ring`, r 112: the moon's at (0, 0), with
-  `cradle` at (0, -112 * 7/6); the flame's at (0, -(62 + 112 * 7/6)), the bulb's centre being (0, 0). Six decimals.
-  Draw both files once from today's code: `spline`'s segments are cubics, so each is one `C`; the
-  moon is two `A`. Check the built wheel holds the SVGs (`uv build`, then list it).
-  `MEANDER = grid_art("meander", ORNAMENT1[1:-1], pieces=3)`. `raised` is, for each piece, the hull of the outline
-  at 0 and at `height - bevel`, and of it offset inward by `bevel` (miter) at `height`.
-
-- [ ] **Step 1: Write the failing tests**
-
-```python
-def test_shared_art_keeps_to_its_frame():
-    for a in (emblem.FLAME, emblem.MOON, ornaments.MEANDER):
-        assert not a.check(), a.name
-
-@pytest.mark.parametrize("change, says", [
-    (dict(draw=lambda: FLAME.outline - CrossSection.circle(5)), "hole"),
-    (dict(draw=lambda: FLAME.outline + CrossSection.circle(5).translate((300, 0))), "2 outlines"),
-    (dict(convex=True), "convex"),
-    (dict(tile=(10.0, 10.0)), "tile"),
-])
-def test_art_out_of_its_frame_is_named(change, says):
-    errs = replace(FLAME, **change).check()
-    assert errs and errs[0].startswith("flame") and says in errs[0]
-
-def test_drawings_are_todays_shapes():
-    def off(a, b): return (a - b).area() + (b - a).area()
-    (yo, ro), (yi, ri) = moon_circles(112.0)
-    assert off(FLAME.outline, flame_section(1.0, 0.0)) < 1e-3 * FLAME.outline.area()
-    assert off(MOON.outline, disc(yo, ro) - disc(yi, ri)) < 1e-3 * MOON.outline.area()
-    assert FLAME.anchors["foot"] == (0, -62) and FLAME.anchors["cord"] == (3.5, 60)
-
-def test_drawn_against_the_ring_is_todays_place_at_any_size():
-    for a, about, way in ((FLAME, "foot", 1), (MOON, "cradle", -1)):
-        for size in (1.0, 0.9, 1.2):
-            at = a.anchor(about, *a.on_ring(19.3, size, about))
-            assert at == pytest.approx((0, way * 19.3 * 7 / 6), abs=1e-4)
-    assert FLAME.anchor("cord", *FLAME.on_ring(19.3)) == pytest.approx((0.603125, 43.539881), abs=1e-4)
-
-SQUARE = '<path id="outline" d="M0,0 L4,0 L4,4 L0,4 Z"/>'
-
-@pytest.mark.parametrize("body, says", [
-    ('<g transform="scale(2)">' + SQUARE + "</g>", "transform"),
-    (SQUARE.replace("<path", '<path transform="scale(2)"'), "transform"),
-    ('<path id="outline" d="M0,0 Q1,1 2,0 Z"/>', "Q"),
-    ('<path id="outline" d="M0,0 A2,1 0 0 1 4,0 Z"/>', "ellipse"),
-    ('<path id="outline" d="M0,0 L4,0 L4,4"/>', "not closed"),
-    ('<circle id="cord" cx="0" cy="0" r="1"/>', "no outline"),
-    (SQUARE + "<text>x</text>", "<text>"),
-])
-def test_svg_that_would_be_half_read_is_refused(tmp_path, body, says): ...   # ValueError with file and `says`
-
-def test_inkscapes_layers_and_notes_are_read_through(tmp_path): ...
-    # SQUARE inside <g inkscape:label="Layer 1">, beside <sodipodi:namedview/> and empty <defs/>: area 16
-
-def test_svg_direction_and_relative_commands_do_not_matter(tmp_path): ...
-    # SQUARE, the same backwards, and "m0,0 l4,0 l0,4 l-4,0 z": area 16 each, y from -4 to 0; with an inner
-    # square 1 to 2 in the same path, either direction: area 15
-
-def test_grid_rows_must_be_equally_long():
-    with pytest.raises(ValueError, match="rows"): grid_art("bad", ("#..", "#."))
-
-def test_place_scales_turns_then_moves():
-    a = Art("dot", lambda: CrossSection.square((1, 1)), anchors={"corner": (1, 0)})
-    assert a.place(2, at=(5, 0), turn=90).bounds() == pytest.approx((3, 0, 5, 2))
-    assert a.anchor("corner", 2, at=(5, 0), turn=90) == pytest.approx((5, 2))
-
-def test_digest_tells_a_redrawing():
-    moved = replace(FLAME, anchors={**FLAME.anchors, "cord": (4, 60)})
-    redrawn = replace(FLAME, draw=lambda: FLAME.outline.scale((1.01, 1)))
-    assert replace(FLAME).digest() == FLAME.digest()
-    assert len({FLAME.digest(), moved.digest(), redrawn.digest()}) == 3
-
-def test_raised_is_flat_on_top_with_a_bevelled_edge():
-    m = raised(CrossSection.square((10, 10)), height=3, bevel=0.5)
-    assert m.volume() == pytest.approx(10 * 10 * 2.5 + (100 + 81 + 90) / 3 * 0.5, rel=1e-4)
-    with pytest.raises(ValueError, match="convex"): raised(MOON.outline, 3, 0.5)
-```
-
-- [ ] **Step 2: Run** `uv run pytest tests/test_art.py tests/test_relief.py` — FAIL, no `ulzy3d.art`.
-- [ ] **Step 3: Implement**, with the standard library's `xml.etree`, no new dependency. Leave `flame_section`, `moon_circles` and `ORNAMENT1` as they are:
-  spinner, gear, twist and the naslakh ball use them.
-- [ ] **Step 4: Run** the same — PASS; `uv run pytest tests/test_figures.py` — PASS (the engine
-  imports no figure).
-- [ ] **Step 5: Commit** "Art: flat drawings with the ring they are drawn against, a frame and anchors; shared ones named".
-
-### Task 4: Art, parts, connectors
-
-**Files:**
-- Create, in `figures/soyombo_ball/`: `art.py`, `parts.py`, `connectors.py`, `figure.py`,
-  `drawings/rays.svg`
+- Create, in `figures/soyombo_ball/`: `drawings.py`, `parts.py`, `connectors.py`, `figure.py`
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces** (lengths mm; bodies are today's, with globals made arguments):
 
 ```python
-# art.py: the list of all art on this figure
-from ulzy3d.emblem import FLAME, MOON
-from ulzy3d.ornaments import MEANDER
-RAYS: Art                  # svg_art, pieces=None, convex. Today's 24, every 15 deg, long first at the top.
-                           # Each two arcs and their two common tangents, about (0, R - 0.6) r 2.1
-                           # and (0, R + out - 0.6) r 0.6, for R = 19.3; out 5 and 2.8 by turns.
-                           # All times 112 / 19.3, with `ring` r 112 and `halo` r 17.6 * 112 / 19.3, both at (0, 0)
-ART = (FLAME, MOON, MEANDER, RAYS)
+# drawings.py: the spec's table; today's code behind it
+@dataclass(frozen=True)
+class Drawings:
+    flame: Callable[[float, float], CrossSection]               # (ring_r, size); sharp, not yet rounded
+    cord: Callable[[float, float], np.ndarray]
+    moon: Callable[[float, float], tuple[tuple[float, float], tuple[float, float]]]
+    rays: Callable[[float, float, float, float], Manifold]      # (ring_r, z, height, bevel)
+    halo_r: Callable[[float], float]
+    band: tuple[str, ...]
+    def hashes(self) -> dict[str, str]     # for the lock: 12 hex of sha256 of each, outlines (the rays' by
+                                           # `project()`) as sorted contours to 1e-4, for a ring of 112, size 1
+DRAWINGS = Drawings(...)
+# size s scales about the point nearest the ring, (0, 7/6 ring_r) for the flame, (0, -7/6 ring_r) for the moon,
+# read off `moon_circles`: the inner circle's lowest point. Rays and halo: today's for 19.3, scaled by ring_r / 19.3,
+# but for `height` and `bevel`, which are given
 
 # parts.py
 @dataclass(frozen=True)
 class Sun:   dome: Manifold; pin: Manifold     # two of the domes
 @dataclass(frozen=True)
 class Ring:  hoop: Manifold; cap: Manifold
-def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band: Art, band_n, band_cut, band_wall) -> Sun
-def ring(socket, rays: CrossSection, halo_r, halo_d) -> Ring    # placed, in mm
+def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band: Sequence[str], band_n, band_cut, band_wall) -> Sun
+def ring(socket, rays: Manifold, halo_r, halo_d) -> Ring
+def ridged_flame(outline: np.ndarray, edge, slope) -> Manifold
+def ridged_moon(circles, round_r, edge, slope) -> Manifold
+def rounded(section, r) -> CrossSection
 def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold
-def band_cell(ball_r, band: Art, n: int) -> float   # narrowest: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
+def band_cell(ball_r, band: Sequence[str], n: int) -> float   # narrowest: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
 
-# connectors.py: knows sizes and places, imports neither art nor parts
+# connectors.py: knows sizes and places, imports neither drawings nor parts
 @dataclass(frozen=True)
 class Bridges:
     ring_r: float; gap: float; h: float; half_moon: float; half_flame: float
@@ -351,13 +195,23 @@ def test_least_width_just_holds():
     w = connectors.least_width(3.8, tip, (0.0, 3.2), 25, 25)
     assert connectors.bridge_stress(w, 3.8, tip, 25) == pytest.approx(25, rel=1e-4)
 
-def test_art_is_listed_and_in_its_frame():
-    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "rays"]
-    assert not [e for a in art.ART for e in a.check()]
+def test_drawings_follow_the_ring_and_keep_their_distance():
+    d = drawings.DRAWINGS
+    for ring_r, size in ((19.3, 1.0), (19.3, 0.9), (23.0, 1.2)):
+        assert d.flame(ring_r, size).bounds()[1] == pytest.approx(ring_r * 7 / 6, abs=1e-3)
+        (_, _), (y, r) = d.moon(ring_r, size)
+        assert y - r == pytest.approx(-ring_r * 7 / 6)
+    assert d.cord(19.3, 1.0) == pytest.approx((0.603125, 43.539881), abs=1e-6)
+    assert d.halo_r(19.3) == pytest.approx(17.6)
+
+def test_a_hash_tells_a_redrawing():
+    d = drawings.DRAWINGS
+    moved = replace(d, cord=lambda r, s: d.cord(r, s) + (0.1, 0))
+    assert {k for k, v in moved.hashes().items() if v != d.hashes()[k]} == {"cord"}
 
 def test_band_cells():
-    assert parts.band_cell(15.0, art.MEANDER, 6) == pytest.approx(1.278, abs=1e-3)
-    assert parts.band_cell(15.0, art.MEANDER, 8) == pytest.approx(0.969, abs=1e-3)
+    assert parts.band_cell(15.0, drawings.DRAWINGS.band, 6) == pytest.approx(1.278, abs=1e-3)
+    assert parts.band_cell(15.0, drawings.DRAWINGS.band, 8) == pytest.approx(0.969, abs=1e-3)
 
 def test_pieces_are_made_only_when_asked_for():
     def make(): raise AssertionError("built")
@@ -366,18 +220,16 @@ def test_pieces_are_made_only_when_asked_for():
     assert p.part_names() and p.summary()
 ```
 
-- [ ] **Step 2: Run them** — FAIL, no module `art`.
-- [ ] **Step 3: Write `art.py`**, then `parts.py`, `connectors.py` and `figure.py`. `model.py` keeps
+- [ ] **Step 2: Run them** — FAIL, no module `drawings`.
+- [ ] **Step 3: Write `drawings.py`**, then `parts.py`, `connectors.py` and `figure.py`. `model.py` keeps
   its constants for now and passes them in. Adapt the existing tests to the new calls, keeping what
   each asserts.
 - [ ] **Step 4: Look for leftovers.** `grep -nE "\b(15|19\.3|112)\b" figures/soyombo_ball/{parts,connectors,figure}.py`
   finds no size that should have been an argument.
-- [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS but for body and cap, whose arcs are
-  finer. Check that old and new differ by under 4 mm^3 in all for the cap and 3 for the body, then
-  re-record both. Domes and pin unchanged.
-- [ ] **Step 6: Commit** "soyombo_ball: art, parts and connectors apart".
+- [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS, every shape unchanged.
+- [ ] **Step 6: Commit** "soyombo_ball: drawings, parts and connectors apart".
 
-### Task 5: The design, height held at 11
+### Task 3: The design, height held at 11
 
 **Files:**
 - Create: `figures/soyombo_ball/design.py`, `figures/soyombo_ball/solved.lock` (by `make solve`)
@@ -386,7 +238,7 @@ def test_pieces_are_made_only_when_asked_for():
   `figures/naslakh_ball_twist/solved.lock` (solved again, for the new limits)
 
 **Interfaces:**
-- Consumes: Task 1's `play`, Task 4's `art`, `parts`, `connectors`, `figure`.
+- Consumes: Task 1's `play`, Task 2's `drawings`, `parts`, `connectors`, `figure`.
 - Produces, in `ulzy3d.design`: `calc(fn: Callable[..., float], *args: Expr | float) -> Expr`, for roots and
   rounding, with a `__str__` naming `fn` and its arguments, as a lock writes rules down; `Design(..., sections:
   Mapping[str, tuple[str, ...]] = {})`: every variable in exactly one section when given, else
@@ -394,10 +246,9 @@ def test_pieces_are_made_only_when_asked_for():
   brackets as now, and the rules by basis after; `explain(room=False, all=False)`, `room` as it is: without `all`, sections whose name
   starts with `Worked out` or `Limits` are left out, with a line saying how many variables, and so are numbers
   outside a `Yours` section from the room's. Without sections, as today. Tests in `tests/test_design.py`.
-- Produces: `design(*, choices: Mapping[str, float] = {}, **art: Art) -> Design`, `DESIGN`; lock variant `"base"`.
+- Produces: `design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> Design`, `DESIGN`; lock variant `"base"`.
   `choices` puts other values in place of choices, by name (another name: ValueError), for tests and
-  trials. `art` swaps drawings by
-  keyword (`flame`, `moon`, `meander`, `rays`); `drawn` holds each one's `digest()`.
+  trials; `draw` swaps drawings. `drawn` holds `draw.hashes()`.
 
 Variables, rules, tiers and bases: exactly the spec's tables, rule names as below, the
 variables in the spec's sections: `Yours: size and looks`, `Yours: feel`, `Ring height`, `Settled`, `Assumed`, `Worked out: sun`, and so
@@ -410,8 +261,8 @@ it is, so where the spec's formula gives another value than today's, the variabl
 `meander_depth_mm` 0.7, `pin_length_mm` 16, `moon_bridge_width_mm` 16, `flame_bridge_width_mm` 8, `bridge_thickness_mm` 3.0,
 `tooth_reach_mm` 1.0,
 `ledge_height_mm` 2.8, and, in place of `lock_walls_mm` and `front_and_floor_mm`, `sleeve_wall_mm` 1.5 and
-`front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Task 6 puts in the formulas. The rule
-"moon and flame hold" waits for Task 6: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
+`front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Task 4 puts in the formulas. The rule
+"moon and flame hold" waits for Task 4: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
 `max_play=env["sun_in_out_play_mm"] + 0.05`, a named constant with the spec's reason beside it, `foot`, `bevel=env["edge_bevel_mm"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
 above 0 and at most `push_fit`; turned 4 deg either way, it hits.
@@ -433,17 +284,16 @@ SPOILED = [     # only what a user can do: set a choice, or redraw
     ({"flame_size": 0.8}, "wall round the cord"),
     ({"halo_depth_mm": 1.4}, "halo on the cap's front"),
     ({"relief_edge_height_mm": 7.0}, "parts apart"),
-    ({"rays": LONG_RAYS}, "rays clear"),            # scaled by 1.25: tips 30 mm out, not 24
-    ({"rays": LONG_RAYS}, "socket works"),          # the cap jams
-    ({"flame": LEANING}, "hangs upright"),          # `cord` at (10, 60): 2.27 deg
-    ({"flame": HOLED}, "art fits its frame"),
-    ({"flame": FAR_OFF}, "bridges join"),           # its outline 60 units further from the ring
+    (LONG_RAYS, "rays clear"),          # each of these a Drawings: rays scaled by 1.25, tips 30 mm out, not 24
+    (LONG_RAYS, "socket works"),        # the cap jams
+    (LEANING, "hangs upright"),         # `cord` at (10, 60) of the flame's units: 2.27 deg
+    (FAR_OFF, "bridges join"),          # flame and cord 10 mm further from the ring
 ]
 
 @pytest.mark.slow
 @pytest.mark.parametrize("change, rule", SPOILED)
 def test_a_setting_or_a_redrawing_breaks_the_rule_behind_it(change, rule): ...
-    # design(choices=..., **art) with the change; its env at "mesh": `rule` is among those that fail
+    # design(choices=change), or design(draw=change); its env at "mesh": `rule` is among those that fail
 
 def test_no_rule_is_there_that_nothing_can_break():
     assert {rule for _, rule in SPOILED} == {c.name for c in DESIGN.constraints}
@@ -475,7 +325,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   tests/test_design.py` — PASS, shapes unchanged.
 - [ ] **Step 7: Commit** "soyombo_ball: defined by its constraints, height held at 11, locked".
 
-### Task 6: The height and the rest worked out
+### Task 4: The height and the rest worked out
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
@@ -524,7 +374,7 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
   Run — FAIL: 11, and (2.8, 1.75, 4.0).
 - [ ] **Step 2: `ring_height_mm` becomes a `calc`:** `height_to_hold`, up to a whole layer, less 1e-6 of
   one for rounding. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01.
-  In the same step Task 5's ten stand-ins give way to the spec's formulas, and the rule
+  In the same step Task 3's ten stand-ins give way to the spec's formulas, and the rule
   "moon and flame hold" goes in, with the spec's two asserts in `_build`: `socket.hold >= margin` and each
   `bridge_stress <= safe_stress`, both to 1e-6. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
