@@ -7,7 +7,7 @@ import pytest
 from manifold3d import CrossSection
 
 from ulzy3d import drawings
-from ulzy3d.drawings import Drawing, Mark, svg_drawing
+from ulzy3d.drawings import Drawing, Mark, fingerprint, svg_drawing
 from ulzy3d.emblem import FLAME, MOON, RAYS
 from ulzy3d.ornaments import MEANDER
 
@@ -227,3 +227,16 @@ def test_marks_and_tile_are_read_with_y_up(tmp_path):
     a = svg_drawing(svg(tmp_path, SQUARE + '<circle id="ring" cx="1" cy="2" r="3"/>'
                         '<rect id="tile" x="1" y="2" width="4" height="3"/>'))
     assert a.marks == {"ring": Mark((1, -2), 3)} and a.tile == (1, -5, 5, -2)
+
+
+# ------------------------------------------------------------------ what a lock holds
+
+def test_a_fingerprint_tells_shapes_and_numbers_but_not_the_last_bits_or_the_order():
+    a, b = CrossSection.square((2, 1)), CrossSection.square((1, 1)).translate((5, 0))
+    f = fingerprint(a + b, 0.5, [1, 2])
+    assert len(f) == 12 and int(f, 16) >= 0
+    assert f == fingerprint(b + a, 0.5 + 1e-9, [1.0, 2.0])
+    turned = CrossSection([np.roll(a.to_polygons()[0], 1, axis=0)])     # starts at another corner
+    assert fingerprint(turned) == fingerprint(a)
+    assert fingerprint([-0.0]) == fingerprint([0.0])
+    assert len({f, fingerprint(a, 0.5, [1, 2]), fingerprint(a + b, 0.6, [1, 2])}) == 3

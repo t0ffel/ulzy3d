@@ -260,3 +260,13 @@ class Measure:
     def __gt__(self, limit: float): return self._constraint(">", limit)
     def __le__(self, limit: float): return self._constraint("<=", limit)
     def __lt__(self, limit: float): return self._constraint("<", limit)
+
+
+def choose(name: str, vars: Mapping[str, Var], choices: Mapping[str, float]) -> None:
+    """Sets what was picked, by name, in `vars`; `name` is the design's. Only a choice or an
+    override can be: of any other the error names those that can."""
+    for k, x in choices.items():
+        if k not in vars or vars[k].source not in ("choice", "override"):
+            raise ValueError(f"{name}: {k!r} is no choice; those are "
+                             f"{[n for n, u in vars.items() if u.source in ('choice', 'override')]}")
+        vars[k].lo = vars[k].hi = vars[k].value = x

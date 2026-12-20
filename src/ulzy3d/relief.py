@@ -11,7 +11,7 @@ For what lies flat, `ridge` makes an outline solid: faces rise from its edge and
 from collections.abc import Callable
 
 import numpy as np
-from manifold3d import CrossSection, Error, Manifold, Mesh, OpType
+from manifold3d import CrossSection, Error, JoinType, Manifold, Mesh, OpType
 from scipy.spatial import Voronoi
 
 from .pattern import ConformalSurface, Stroke
@@ -128,3 +128,11 @@ def ridge(outline: np.ndarray, edge: float, slope: float) -> Manifold:
     if solid.status() != Error.NoError:
         raise ValueError(f"the ridge's faces do not close: {solid.status()}")
     return solid
+
+
+def rounded(section: CrossSection, r: float, tidy: float = 0.005) -> CrossSection:
+    """Sharp points rounded for the fingers: `r` mm off and back on. `tidy`: mm the outline may
+    move to lose points the arcs left on straight edges; 0 keeps all."""
+    core = section.offset(-r, JoinType.Round, 2, 48)
+    back = core.offset(r, JoinType.Round, 2, 48)
+    return back.simplify(tidy) if tidy else back

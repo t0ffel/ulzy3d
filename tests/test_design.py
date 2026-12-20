@@ -6,8 +6,8 @@ from dataclasses import replace
 
 import pytest
 
-from ulzy3d.design import (Constraint, Measure, calc, choice, derived, fixed, free, limit, override,
-                           pinned)
+from ulzy3d.design import (Constraint, Measure, calc, choice, choose, derived, fixed, free, limit,
+                           override, pinned, rules)
 from ulzy3d.limits import DEFAULT_LIMITS
 
 
@@ -460,3 +460,17 @@ def test_a_lock_bears_another_machines_rounding_of_what_is_derived_only(tmp_path
     for name, by in (("root", 1e-3), ("a", 1e-9)):
         with pytest.raises(ValueError, match="stale lock"):
             off(name, by)
+
+
+def test_choose_sets_what_was_picked_and_refuses_the_rest_by_name():
+    v = {"a": choice(1.0), "b": override(2.0, 1.2), "c": derived(3.0), "l": limit(DEFAULT_LIMITS, "layer")}
+    choose("toy", v, {"a": 5.0, "b": 6.0})
+    assert [(v[k].lo, v[k].hi, v[k].value) for k in "ab"] == [(5.0,) * 3, (6.0,) * 3]
+    for k in ("c", "l", "nope"):
+        with pytest.raises(ValueError, match=rf"toy: '{k}' is no choice; those are \['a', 'b'\]"):
+            choose("toy", v, {k: 1.0})
+
+
+def test_prints_names_the_part(monkeypatch):
+    monkeypatch.setattr(rules, "check_piece", lambda b, limits: {"lid": ["steep"], "box": []})
+    assert rules.prints(DEFAULT_LIMITS)({}, None) == ["lid: steep"]

@@ -12,11 +12,11 @@ from ulzy3d.ball.measure import brim, ledge_width, notched_ring, stands_back
 from ulzy3d.brim import LEAST
 from ulzy3d.design import (Constraint, Design, Measure, choice, derived, free, limit, maximize,
                            minimize, override)
+from ulzy3d.design.rules import prints
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.naslakh import RING_IN, naslakh
 from ulzy3d.ornaments import ORNAMENT1
-from ulzy3d.printcheck import check_piece
 
 NAME = "naslakh_ball_twist"
 
@@ -82,10 +82,6 @@ def _moves(env, b) -> list[str]:
     a, s = b.assembled(), b.seam.sections
     return b.seam.lattice.check_mechanics(a["ink"], a["ground"],
                                           sections=[s["ink"], s["ground"]], limits=LIMITS)
-
-
-def _overhangs(env, b) -> list[str]:
-    return [f"{part}: {e}" for part, errs in check_piece(b, LIMITS).items() for e in errs]
 
 
 def _flat_above_bed(env, b) -> float:
@@ -181,7 +177,7 @@ def design(search: str = "twist") -> Design:
         (Measure("foot edges", "mesh", lambda env, b:
                  stands_back(b)) >= LIMITS.elephant_foot - TOL).because(
             "the first layer squashes out that far"),
-        Constraint("prints without supports above the middle", "mesh", _overhangs,
+        Constraint("prints without supports above the middle", "mesh", prints(LIMITS),
                    "slopes, shelves and islands; below the middle the supports hold it"),
     ]
     # One print peeled, at these sizes and with 0.8 mm ledges, worst there: which of them did it

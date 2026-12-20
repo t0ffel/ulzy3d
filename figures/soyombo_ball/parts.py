@@ -114,12 +114,6 @@ def ring(socket: BayonetSocket, rays: Manifold, halo_r, halo_d) -> Ring:
 
 # ------------------------------------------------------------------ flame and moon
 
-def rounded(section: CrossSection, r) -> CrossSection:
-    """Sharp points rounded for the fingers."""
-    core = section.offset(-r, JoinType.Round, 2, 48)
-    return core.offset(r, JoinType.Round, 2, 48).simplify(0.005)
-
-
 def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold:
     """What to cut from the flame to hang it by, `height` tall at least. Its front bevel follows
     the faces, as deep on the ridge as beside it."""

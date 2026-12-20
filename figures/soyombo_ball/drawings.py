@@ -1,14 +1,13 @@
 """What the ball Soyombo draws: flame, moon, rays, halo and meander, in one record, so that any
 of them can be swapped. The design sets the size they are used at, and asks nothing of how they
 are made. Their outlines are the engine's (`ulzy3d.drawings`), as files to be redrawn."""
-import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 from manifold3d import CrossSection
 
-from ulzy3d.drawings import Drawing
+from ulzy3d.drawings import Drawing, fingerprint
 from ulzy3d.emblem import FLAME, MOON, RAYS
 from ulzy3d.ornaments import MEANDER
 
@@ -31,31 +30,15 @@ class Drawings:
     def hashes(self) -> dict[str, str]:
         """A short hash of each, for the lock: the same on any machine, another if redrawn."""
         ground, height = self.band
-        drawn = {
-            "flame": [_contours(self.flame(r, s)) for r, s in HASHED],
-            "cord": [_rounded(self.cord(r, s)) for r, s in HASHED],
-            "moon": [_contours(self.moon(r, s)) for r, s in HASHED],
-            "rays": [_contours(self.rays(r)) for r, _ in HASHED],
-            "halo_r": [_rounded(self.halo_r(r)) for r, _ in HASHED],
-            "gaps": [_rounded(self.gaps(r)) for r, _ in HASHED],
-            "band": [_contours(ground), _rounded(height)],
+        return {
+            "flame": fingerprint(*(self.flame(r, s) for r, s in HASHED)),
+            "cord": fingerprint(*(self.cord(r, s) for r, s in HASHED)),
+            "moon": fingerprint(*(self.moon(r, s) for r, s in HASHED)),
+            "rays": fingerprint(*(self.rays(r) for r, _ in HASHED)),
+            "halo_r": fingerprint(*(self.halo_r(r) for r, _ in HASHED)),
+            "gaps": fingerprint(*(self.gaps(r) for r, _ in HASHED)),
+            "band": fingerprint(ground, height),
         }
-        return {k: hashlib.sha256(repr(v).encode()).hexdigest()[:12] for k, v in drawn.items()}
-
-
-def _rounded(p) -> list:
-    """To 1e-4 mm. The sum makes one zero of -0.0 and 0.0."""
-    return (np.round(np.asarray(p, float), 4) + 0.0).tolist()
-
-
-def _contours(section: CrossSection) -> list:
-    """The outlines' points, each from its lowest on, in order."""
-    out = []
-    for p in section.to_polygons():
-        q = _rounded(p)
-        k = q.index(min(q))
-        out.append(q[k:] + q[:k])
-    return sorted(out)
 
 
 # ------------------------------------------------------------------ from the engine's files
