@@ -23,8 +23,8 @@ constraints that is one change (`sun_gap_mm`), and the rest follows.
 - Searching. Every size here has a formula (below).
 - New looks: flame, moon, rays and meander keep their shapes.
 - Moving the dome's meander or the piece into the engine. No second figure needs them.
-- How the art is stored and drawn: `2026-12-19-art-drawings-design.md`. **Neither spec needs the other, and either
-  may be built first** (last section). Here the drawings stay the code they are, behind one record.
+- How the art is stored and drawn. **This spec comes first.** Art as SVG files is a second one, on a branch of its own
+  (`worktree-art-drawings`), begun once this one is built and printed. Here the drawings stay the code they are, behind one record.
 - The other figures.
 
 ## Model: parts, connectors, drawings
@@ -401,13 +401,8 @@ refactor:
 
 No exception until the last task, which changes sizes on purpose and records them again.
 
-## With the art spec
+## What comes after
 
-Nothing here needs it. If it is built already, then:
-
-- the table above is taken as found at the start, its moon and arcs a little different;
-- `DRAWINGS` takes its functions from `Art` (`place`, `on_ring`, `anchor`, the `halo` circle), not from today's code;
-- flame and moon in `parts.py` are the engine's `ridge`, rays its `raised`;
-- the design gains the rule "art fits its frame" (`Art.check`, each), broken in the tests by a flame with a hole.
-
-Variables, formulas and all other rules are the same either way.
+The art spec, second: flame, moon and rays as SVG files. It changes what stands behind `Drawings` and how an outline is
+made solid, and adds one rule. Variables, formulas and all other rules stay. The test print comes between the two, so that
+what it shows is owed to the sizes set here and not to new drawings.

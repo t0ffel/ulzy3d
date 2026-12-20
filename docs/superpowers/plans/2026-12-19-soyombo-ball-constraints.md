@@ -22,8 +22,7 @@ builds from `solved.lock`. The refactor keeps every shape (height held at 11); t
 - Variable names, meanings and sections exactly as in the spec's Variables; `design.py` follows its order,
   with the limits first: the engine refuses a variable derived from one listed after it.
 - Shapes hold to `rel=1e-5` (spec, Safety net) through Task 3, with no exception.
-- Independent of the art plan: needs nothing from it, either may go first. If it is in, the spec's last section says what
-  differs: in Task 1 (shapes as found), Task 2 (`DRAWINGS` from `Art`, `ridge` and `raised`) and Task 3 (one more rule).
+- This plan comes first. The art plan follows it, on its own branch, after the test print: no SVG and no `Art` here.
 - No bare number in a formula, but for geometry's own (halves, the three layers of the lock). What is picked is a
   variable under `Settled` or `Assumed`, where `make solve` shows it.
 
