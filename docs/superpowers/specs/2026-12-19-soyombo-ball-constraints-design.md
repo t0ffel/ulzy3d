@@ -10,7 +10,7 @@ about 40 module constants, some tied to each other only by comments.
 
 The telling case is the ring. Its gap went 0.2 → 0.3 mm because a printed sun stuck; then `height`,
 `rim`, `lug_top` and `floor` were each raised by hand until the ball was held again. With
-constraints that is one change (`sun_gap`), and the solver finds the rest.
+constraints that is one change (`sun_gap_mm`), and the solver finds the rest.
 
 ## Goals
 
@@ -144,7 +144,7 @@ Three steps, always in this order:
 |---|---|---|
 | flame, moon | `ridge`: rises from its edge at one slope to a ridge | is the part |
 | rays | `raised`: flat top, bevelled edge | added to the cap, trimmed clear of the halo and the ball |
-| meander | `band_ground`: wrapped round the ball | its ground is cut 0.7 mm into the domes, so nothing stands out of the ball |
+| meander | `band_ground`: wrapped round the ball | its ground is cut into the domes, so nothing stands out of the ball |
 
 Steps other figures have: `slab`, `engrave`, `wrap_relief` (raised on a curved face), and
 `ball.project` with `carry` (right through a ball). On a curved face there are two ways, and they
@@ -287,15 +287,18 @@ could go before a quick rule stops it (`Solution.room`).
 | `pin_hole_radius_mm` | 3.0 | `sun_radius / 5` | six-sided, to its corners |
 | `pin_length_mm` | 15 | `sun_radius` | half in either dome |
 | `pin_end_space_mm` | 0.3 | `min_gap + layer / 2` | spare depth at either end |
+| **Moon and flame** | | | |
+| `ring_distance_mm` | 3.217 | `ring_radius / 6` | ring to moon, ring to flame |
+| `tip_rounding_mm` | 0.6 | `min_xy_wall / 2` | their sharp points end in a curve of this radius: as thin as prints well, and not prickly |
+| `moon_scale`, `flame_scale` | | widths above | mm per unit of the drawing |
+| `moon_y_mm`, `flame_y_mm` | | `cradle`, `foot` at `ring_distance` | places |
 | **Bridges** | | | |
 | `bridge_thickness_mm` | 3.8 | `relief_edge_height` | flush with the edges it joins |
 | `moon_bridge_width_mm` | 13.3 | least that holds, below | |
 | `flame_bridge_width_mm` | 15.2 | least that holds, below | |
-| `ring_distance_mm` | 3.217 | `ring_radius / 6` | ring to moon, ring to flame |
-| **Moon and flame** | | | |
-| `tip_rounding_mm` | 0.6 | `min_xy_wall / 2` | their sharp points end in a curve of this radius: as thin as prints well, and not prickly |
-| `moon_scale`, `flame_scale` | | widths above | mm per unit of the drawing |
-| `moon_y_mm`, `flame_y_mm` | | `cradle`, `foot` at `ring_distance` | places |
+
+Formulas here leave the endings out. A variable is listed after those it is worked
+out from, as the engine demands; the limits come before them all.
 
 Limits (`PrintLimits`): `layer`, `min_gap`, `min_xy_wall`, `load_z_wall`, `max_slope_deg`,
 `elephant_foot`, as they are, and five new ones, so that no figure has to choose them again. Every limit is written into every lock, so
@@ -350,7 +353,7 @@ cord hole, and the rule says so: a smaller figure needs a wider flame.
 
 ### Why one is solved and the lock computed
 
-`ring_height` is searched for: lower is better, and rules stop it. The lock needs no search. Its
+`ring_height_mm` is searched for: lower is better, and rules stop it. The lock needs no search. Its
 sizes share out a height and a wall that are already fixed, so the one sensible answer is a formula:
 no layer weaker than it need be.
 
@@ -367,7 +370,7 @@ floor. With `loss = lift + tooth_reach - turn_fit`, what the teeth's slant takes
 
 Measured: balanced, the figure passes every joint and print check at 10.8, 11.0, 11.2 and 12.4, ring
 radius unchanged. It evens out thickness; it does not predict at what pull the lock breaks, for
-which there is no print to go by. `tooth_reach`, a quarter of the wall, is
+which there is no print to go by. `tooth_reach_mm`, a quarter of the wall, is
 in the same way a proportion that works, not a calculated strength.
 
 The lift, the teeth's number and angles, the turn and the click stay `BayonetSocket`'s defaults,

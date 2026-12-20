@@ -19,8 +19,9 @@ shape (height pinned at 11); the last task frees the height.
 - Figures import the engine, never each other; the engine imports no figure.
 - Every `Var` has a source other than `fixed` and a `why`; every rule a `basis` and a `why`.
 - Move the reasons now in `model.py`'s comments into `why=`; do not lose any.
-- One searched variable: `ring_height`. `ulzy3d.design` gains only Task 5's two additions.
-- Variable names, meanings and sections exactly as in the spec's Variables; `design.py` follows its order.
+- One searched variable: `ring_height_mm`. `ulzy3d.design` gains only Task 5's additions.
+- Variable names, meanings and sections exactly as in the spec's Variables; `design.py` follows its order,
+  with the limits first: the engine refuses a variable derived from one listed after it.
 - Shapes hold to `rel=1e-5` (spec, Safety net) through Task 5, but for two
   re-recordings: the body in Task 2, body and cap in Task 4.
 - Art carries no millimetres; the steps that make it solid know no art by name.
@@ -294,7 +295,7 @@ def test_sun_is_three_pieces_and_ring_two():
     assert [len(m.decompose()) for m in (b.sun.dome, b.sun.pin, b.ring.hoop, b.ring.cap)] == [1] * 4
     assert list(f.PIECE.assembled()) == ["body", "cap", "sun1", "sun2", "pin"]
 
-def test_only_the_webs_join_the_body():
+def test_only_the_bridges_join_the_body():
     b = f.PIECE.built
     assert len((b.ring.hoop + b.moon + b.flame).decompose()) == 3
     assert len(b.body.decompose()) == 1
@@ -360,14 +361,14 @@ def test_pieces_are_made_only_when_asked_for():
   Mapping[str, tuple[str, ...]] = {})`: every variable in exactly one section when given, else
   ValueError; `explain` then prints the variables by section, in order, each with its source in
   brackets as now, and the rules by basis after; `explain(room=False, all=False)`, `room` as it is: without `all`, sections whose name
-  starts with `Worked out` are left out, with a line saying how many variables, and so are numbers
+  starts with `Worked out` or `Limits` are left out, with a line saying how many variables, and so are numbers
   outside a `Yours` section from the room's. Without sections, as today. Tests in `tests/test_design.py`.
 - Produces: `design(**art: Art) -> Design`, `DESIGN`; lock variant `"base"`. `art` swaps drawings by
   keyword (`flame`, `moon`, `meander`, `rays`); `drawn` holds each one's `digest()`.
 
 Variables, rules, tiers and bases: exactly the spec's tables, rule names as below, the
 variables in the spec's sections: `Yours: size and looks`, `Yours: feel`, `Solved`, `Worked out: sun`, and so
-on. `Design(..., limits=LIMITS)`, and `LIMITS` handed to every check that takes limits, as the naslakh
+on, and `Limits` last. `Design(..., limits=LIMITS)`, and `LIMITS` handed to every check that takes limits, as the naslakh
 design does. The five new limits go into `PrintLimits`.
 `ring_height_mm = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
 `minimize(ring_height_mm)`. For this task every shape stays as
@@ -422,8 +423,8 @@ def test_lock_is_stale_when_the_joints_defaults_change():
 
 - [ ] **Step 2: Run them** — FAIL, no module `design`.
 - [ ] **Step 3: Add the five limits, then solve the naslakh ball again.** Every limit is in its lock, so it
-  is refused as stale until `make solve FIG=naslakh_ball_twist` (about 90 s). In the diff of its
-  `solved.lock` only the five new names under `limits` may appear; twist stays 76.
+  is refused as stale until `make solve FIG=naslakh_ball_twist` (about 2 minutes). In the diff of its
+  `solved.lock` only the five new names under `limits` may appear; twist stays 76 (tried: so it does).
 - [ ] **Step 4: Write `design.py`.** Run `make solve FIG=soyombo_ball` (about 2 minutes: some 8
   tries at 12 s). Expected: `ring_height_mm = 11 [pinned]`, `ring_height_mm_min=10.8`, binding `socket works`: just
   under 10.8 the play is still within 1.0, but the mechanics' check already fails.
