@@ -200,7 +200,8 @@ At 25 N the flame stands on a neck nearly three quarters of its own width, and a
 it looks much as today. The flame is then a little stronger than today, 10 N for 8, but the moon half as strong, 10 N for 20.
 
 **So pull first, then decide**, before the new sizes are built (the plan's step before Task 5). On a printed body of today's, its flame
-bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bridge gives:
+bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bridge gives. **Hold it by the ring, not the moon:** held by the moon, the hoop is
+loaded as much as the bridge, and may go first (both about 53 MPa for 25 N at the tip; by the ring, 53 in the bridge, 36 in the hoop).
 
 | Hook at | Stress in the bridge | 25 MPa, trusted | 50 MPa, breaks, if the model is right |
 |---|---|---|---|
@@ -209,7 +210,7 @@ bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bri
 
 Half of the stress it broke at becomes `safe_stress_mpa`. That is the one the scale can measure. `hand_force_n` is
 a decision, how much a careless hand may pull, to be made with the picture and that result at hand. The upper end of
-sense is about 34 N: there the moon itself, bent front to back, meets 25 MPa.
+sense is lower than the moon's own 34 N: the hoop meets 25 MPa at about 17 N held by the ring, 9 N held by the moon (Rules).
 
 ### 5. Worked out
 
@@ -303,11 +304,10 @@ cord hole, and 29.6 MPa there, and two rules say so: a smaller figure needs a la
 
 ### How the lock is worked out
 
-Its sizes share out a height and a wall that are already fixed, so that no layer is weaker than it
-need be.
+Its sizes share out a height and a wall that are already fixed, **in equal thicknesses, by choice**. That is a plain way to
+share, not a proof of strength: the layers do not carry the same load.
 
-Three layers carry the pull on the cap: its front, the hoop's ledge over the teeth, and the hoop's
-floor. With `loss = lift + tooth_reach - turn_fit`, what the teeth's slant takes off the ledge:
+Along the height there are three: the cap's front, the hoop's ledge over the teeth, and the hoop's floor. With `loss = lift + tooth_reach - turn_fit`, what the teeth's slant takes off the ledge:
 
     front = floor = (ring_height - tooth_height - loss) / 3, to the nearest layer
     ledge_height  = ring_height - tooth_height - 2 * front
@@ -315,11 +315,28 @@ floor. With `loss = lift + tooth_reach - turn_fit`, what the teeth's slant takes
 | | front | ledge over the teeth | floor | sleeve | hoop behind |
 |---|---|---|---|---|---|
 | today's sizes, at 10.8 | 2.8 | **1.75** | 3.8 | 1.5 | 1.35 |
-| balanced, at 10.6 | 2.8 | 2.6 | 2.8 | 1.45 | 1.45 |
+| equal, at 10.6 | 2.8 | 2.6 | 2.8 | 1.45 | 1.45 |
 
-Measured: balanced, the figure passes every joint and print check at 10.6, 10.8, 11.0, 11.2 and 12.4, ring
-radius unchanged. It evens out thickness; it does not predict at what pull the lock breaks, for
-which there is no print to go by. With teeth of two beads, suns of 12, 15 and 18 mm pass the same checks.
+What each carries:
+
+- **Front and ledge: a pull on the cap.** It goes from the front down the sleeve, through the teeth, into the ledge and the hoop's wall. It
+  never reaches the floor.
+- **Floor: a pull on flame or moon.** The bridges join the hoop at its height, and the hoop's back takes their bending.
+- The sun pushed at the back is next to nothing for it: about 1 MPa for 25 N.
+
+So the floor's 4.0 to 2.8 is paid for by flame and moon, not by the lock. Worst stress for 25 N on the flame's tip, front to back, the
+bridges as for 25 N, over the worst 8 mm³ (solid model, cubes of 0.5 to 0.6 mm; the body alone, without the stiffening cap):
+
+| Held by | Floor 2.8: in the floor | in the wall over it | Floor 4.0: in the floor | in the wall over it |
+|---|---|---|---|---|
+| the ring's far half | 33 MPa | 36 | 28 | 32 |
+| the moon | **68** | 57 | 58 | 44 |
+
+The thinner floor costs about a sixth. 4.0 at the same height would leave front and ledge about 2.1 each for 2.8 and 2.6, so
+equal it stays. But either way **the hoop, not the bridge, is then the weakest place**, see Rules.
+
+Measured: with equal layers, the figure passes every joint and print check at 10.6, 10.8, 11.0, 11.2 and 12.4, ring
+radius unchanged. At what pull the lock breaks is not predicted: there is no print to go by. With teeth of two beads, suns of 12, 15 and 18 mm pass the same checks.
 
 The lift, the teeth's number and angles, the turn and the click stay `BayonetSocket`'s defaults,
 held by its invariants. They are recorded in the lock through `repr(BayonetSocket())`, with a hash of each
@@ -349,6 +366,11 @@ as the formula meant. Elsewhere it sees what the formula cannot:
 | `relief_edge_height_mm` 2.5 | 39.5 | the same; its bridge, 34 mm, is wider than the flame too |
 | `sun_radius_mm` 12 | 29.6 | the same |
 
+**It does not see the hoop.** It starts at the ring and goes out, and in the hoop the stress is higher (the table in "How the lock is worked
+out"): held by the ring, 25 MPa is met at about 17 N on the flame's tip; held by the moon, at about 9 N. So "holds 25 N" is said of
+bridges, flame and moon, not of the body. That counts for choosing `hand_force_n`: bridges for much more than the hoop bears cost looks and
+add little. No rule on the hoop for now: a section does not give its stress, and the solid model takes minutes.
+
 | Basis | Rule | Tier |
 |---|---|---|
 | design | hangs upright: tilt < 1.5 deg | mesh |
@@ -357,7 +379,7 @@ as the formula meant. Elsewhere it sees what the formula cannot:
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
 | design | bridges narrower than their parts (flame 21.4 mm, moon 51.5) | section |
-| physical | moon and flame hold: worst stress of `hand_force_n`, any point, any direction, cut by cut through the finished body, <= 1.02 x `safe_stress_mpa` | mesh |
+| physical | moon and flame hold, from the ring out: worst stress of `hand_force_n`, any point, any direction, cut by cut through the finished body, <= 1.02 x `safe_stress_mpa` | mesh |
 | design | halo on the cap's front: halo radius + depth < ring radius - `edge_bevel_mm` (18.1 < 18.9) | algebra |
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |

@@ -375,7 +375,7 @@ One test print after all three: they fail in different places, so it tells which
 - [ ] **Step 1: Change the test:** `DESIGN.lock().env["ring_height_mm"] == pytest.approx(10.6)`. Add:
 
 ```python
-def test_the_lock_has_no_weak_layer():
+def test_the_lock_shares_its_height_and_wall_equally():      # a choice, no claim of strength
     s = f.PIECE.socket
     ledge = s.rim - (s._cone - s.collar_r - s.fit)
     assert (s.height - s.rim, ledge, s.floor) == pytest.approx((2.8, 2.6, 2.8))
@@ -402,18 +402,19 @@ def test_a_wider_gap_is_one_change(gap, height): ...
   their stand-ins. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01, teeth 0.95, walls 1.45.
 - [ ] **Step 3: Run** `make test FIG=soyombo_ball` — only `SHAPES` fails, and only for body and cap. Re-record those two, with a
   comment saying why; run again — PASS.
-- [ ] **Step 4: Commit** "soyombo_ball: ring height worked out, 10.6, the least that holds the ball with room to spare; its lock balanced".
+- [ ] **Step 4: Commit** "soyombo_ball: ring height worked out, 10.6, the least that holds the ball with room to spare; its lock shared out equally".
 
 ### Before Task 5: the pull
 
 Not for an agent: it takes hands, a printed body of today's (bridges 8 x 3.0 and 16 x 3.0) and a luggage scale. Only the
 bridges rest on it: Tasks 1-4 and 6 need not wait.
 
-- [ ] **Pull the flame,** square to its face, until it gives. Hook through the cord hole: near 25 N supports the model; at the
+- [ ] **Pull the flame,** square to its face, until it gives. Hold the body by the ring's far half, cap off, not by the moon: there the hoop may
+  go first. Hook through the cord hole: near 25 N supports the model; at the
   tip: near 16 N. Note the N, the hook's place, and where it broke.
 - [ ] **Broke at the bridge:** `safe_stress_mpa` = half of 2.0 x N (hole) or 3.1 x N (tip). Broke elsewhere: the bridge is stronger than
   that; use the number as a lower bound.
-- [ ] **Choose `hand_force_n`** by the spec's picture and table. Write both, and the result, into the spec. Both stay in the section
+- [ ] **Choose `hand_force_n`** by the spec's picture and table, and by what the hoop bears: about 17 N held by the ring, 9 N by the moon. Write both, and the result, into the spec. Both stay in the section
   `Assumed`, their `why` saying which is now measured and which chosen.
 
 **Task 5 does not start without this.** If it is late, do Task 6's Steps 2 and 3 first; its two tests
