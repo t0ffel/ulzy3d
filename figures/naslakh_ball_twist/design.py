@@ -4,6 +4,8 @@
 `search="R"` (the question turned round): twist fixed at that solved value, the smallest ball
 that holds.
 """
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
@@ -14,10 +16,10 @@ from ulzy3d.brim import LEAST
 from ulzy3d.design import (Constraint, Design, Measure, choice, derived, free, limit, maximize,
                            minimize, override)
 from ulzy3d.design.rules import prints
-from ulzy3d.drawings import fingerprint
+from ulzy3d.drawings import Drawing, fingerprint
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.limits import DEFAULT_LIMITS
-from ulzy3d.naslakh import RING_IN, naslakh
+from ulzy3d.naslakh import NASLAKH, rings
 from ulzy3d.ornaments import MEANDER
 
 NAME = "naslakh_ball_twist"
@@ -27,12 +29,27 @@ HOOP_PEELED, BEHIND_PEELED = 2.5, 1.36      # mm, of the one print whose hoop pe
 TOL = 0.02                      # mm, tessellation allowed on what is measured on the built ball
 
 # What is drawn, no number to solve or check:
-RING_OUT = 0.95                 # of the sign's disc; a choice, see `ring_out` below
 # The white hoop's band is soyombo_ball's meander, drawn from the middle of a bar; turned by half a
 # bar, its bars stand where they always have against the sign:
 BAND_TURN = 1 / 24              # of a repeat
 # How finely it is made, and how the view from above is undone near the rim:
 CHART, DIVISIONS, SEGMENTS = Orthographic(steep=1.0), 120, 192
+
+
+@dataclass(frozen=True)
+class Drawings:
+    """What the ball draws, so that either can be swapped."""
+    sign: Drawing = NASLAKH
+    band: Drawing = MEANDER
+
+    def hashes(self) -> dict[str, str]:
+        """A short hash of each, for the lock: the same on any machine, another if redrawn. Of one
+        that lost what it must keep, what that is."""
+        return {
+            "sign": "; ".join(self.sign.check())
+                    or fingerprint(self.sign.place(*self.sign.on_ring(100.0))),
+            "band": "; ".join(self.band.check()) or fingerprint(*self.band.ground()),
+        }
 
 
 def summary(R: float, twist: float) -> str:
@@ -41,28 +58,28 @@ def summary(R: float, twist: float) -> str:
             f"together, {how}; supports under the lower half")
 
 
-def _build(d, env) -> BallFigure:
-    """The ball composed from its steps. Every radius of a round seam is `top.seam_r(c)`, where
-    the chart puts it. The parts are made when first asked for: the sections' checks need only
-    the steps."""
-    R, inset, rings = env["R"], env["inset"], (RING_IN, env["ring_out"])
+def _build(env, draw: Drawings, seams: tuple[float, float]) -> BallFigure:
+    """The ball composed from its steps. seams: radii of the black ring's two edges, of the
+    sign's disc. Every radius of a round seam is `top.seam_r(c)`, where the chart puts it. The
+    parts are made when first asked for: the sections' checks need only the steps."""
+    R, inset = env["R"], env["inset"]
     sphere = Sphere(R, env["foot_r"], SEGMENTS)
-    top = project(naslakh(joined=True, ring_out=env["ring_out"]), CHART, sphere, inset * R)
+    top = project(draw.sign.place(*draw.sign.on_ring(1.0)), CHART, sphere, inset * R)
     screw = Screw.through(sphere, env["twist"], DIVISIONS)
     seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
 
     def make():
         ends = ring_ends(sphere, seam, [
-            (top.seam_r(c), env["hoop_end"] if c == max(rings) else env["ring_end"])
-            for c in rings])
+            (top.seam_r(c), env["hoop_end"] if c == max(seams) else env["ring_end"])
+            for c in seams])
         n = int(env["band_n"])
-        band = band_ground(R, MEANDER.ground(), n, env["band_depth"], env["band_wall"],
+        band = band_ground(R, draw.band.ground(), n, env["band_depth"], env["band_wall"],
                            segments=SEGMENTS).rotate((0, 0, BAND_TURN * 360 / n))
         bev = bevels(sphere, seam, env["bevel"])
-        h = flat_depth(sphere, seam, top.seam_r(rings[0]), env["ring_end"])
+        h = flat_depth(sphere, seam, top.seam_r(seams[0]), env["ring_end"])
         # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
         notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
-        flat = flat_band(sphere, seam, top.seam_r(rings[0]), top.seam_r(rings[1]), h, notch,
+        flat = flat_band(sphere, seam, top.seam_r(seams[0]), top.seam_r(seams[1]), h, notch,
                          env["lip"])
         shared = ends + flat["cut"]
         ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
@@ -90,17 +107,24 @@ def _moves(env, b) -> list[str]:
                                           sections=[s["ink"], s["ground"]], limits=LIMITS)
 
 
-def _flat_above_bed(env, b) -> float:
-    return b.sphere.low - flat_depth(b.sphere, b.seam, b.top.seam_r(RING_IN), env["ring_end"])
+def _flat_above_bed(env, b, ring_in: float) -> float:
+    return b.sphere.low - flat_depth(b.sphere, b.seam, b.top.seam_r(ring_in), env["ring_end"])
 
 
-def _pulled_ring(env, b) -> tuple[float, float]:
-    return notched_ring(b, b.top.seam_r(RING_IN), env["lip"] - b.features["flat_z"])
+def _pulled_ring(env, b, ring_in: float) -> tuple[float, float]:
+    return notched_ring(b, b.top.seam_r(ring_in), env["lip"] - b.features["flat_z"])
 
 
-def design(search: str = "twist") -> Design:
+def design(search: str = "twist", *, draw: Drawings = Drawings()) -> Design:
+    """draw: other drawings than the ball's own."""
     if search not in ("twist", "R"):
         raise ValueError(f"search is 'twist' or 'R', not {search!r}")
+
+    @cache
+    def seams() -> tuple[float, float]:
+        """Measured when first asked for: a sign without them still makes a design."""
+        return rings(draw.sign)
+
     if search == "twist":
         twist = free(0, 120, step=1.0, unit="deg",
                      why="solved: as much twist as the widths allow")
@@ -108,7 +132,7 @@ def design(search: str = "twist") -> Design:
                                "channels come out under the `wall` chosen near the rim")
         objective, lock = maximize(twist), Path(__file__).with_name("solved.lock")
     else:
-        base = design("twist").lock().env["twist"]
+        base = design("twist", draw=draw).lock().env["twist"]
         twist = derived(base, "deg", "the base design's solved twist (solved.lock): as much as "
                                    "the widths allow")
         R = free(18.0, 30.0, step=0.05, unit="mm",
@@ -125,8 +149,6 @@ def design(search: str = "twist") -> Design:
         "R": R,
         "inset": choice(0.88, "", "the sign fills 88% of the ball; outside it the white hoop, "
                                   "3.5 mm at the middle: more sign, a thinner hoop"),
-        "ring_out": choice(RING_OUT, "", "of the sign's disc: the black ring as wide as the "
-                                         "strokes, 0.10; drawn to 1 the hoop is 1 mm thinner"),
         "foot_r": choice(11.0, "mm", "like the reference ball's; smaller, more of the ball on "
                                      "supports, larger, more of it flat"),
         "lip": lip,
@@ -143,7 +165,7 @@ def design(search: str = "twist") -> Design:
         _widths("ground", "the white strips held to the `wall` chosen, not to the print limit; "
                           "this is what stops the twist"),
         (Measure("ring behind notch", "mesh", lambda env, b:
-                 _pulled_ring(env, b)[1] - env["ring_end"]) >= -TOL).because(
+                 _pulled_ring(env, b, seams()[0])[1] - env["ring_end"]) >= -TOL).because(
             "the `ring_end` chosen is left to pull by"),
         # printed with a 5 mm brim all the same: a rule of thumb, not a limit
         (Measure("stands without a brim", "section", lambda env, b:
@@ -175,10 +197,10 @@ def design(search: str = "twist") -> Design:
                    lambda env, b: b.seam.lattice.check_invariants(LIMITS),
                    "gap, wall and the helix's slope within the print limits (45 deg)"),
         (Measure("hoop ledge", "mesh", lambda env, b: ledge_width(
-            b, b.top.seam_r(env["ring_out"]))) >= LIMITS.min_xy_wall - TOL).because(
+            b, b.top.seam_r(seams()[1]))) >= LIMITS.min_xy_wall - TOL).because(
             "a wall's least width; two-bead ledges peeled off their supports"),
         (Measure("finger catch", "mesh", lambda env, b:
-                 _pulled_ring(env, b)[0]) >= LIMITS.finger_catch - TOL).because(
+                 _pulled_ring(env, b, seams()[0])[0]) >= LIMITS.finger_catch - TOL).because(
             "less, a finger slips off the notch"),
         (Measure("foot edges", "mesh", lambda env, b:
                  stands_back(b)) >= LIMITS.elephant_foot - TOL).because(
@@ -191,7 +213,7 @@ def design(search: str = "twist") -> Design:
     peeled = "peeled when this thin, with ledges 0.8 wide; the least that holds is not known"
     evidence = [
         (Measure("hoop", "section", lambda env, b: b.sphere.radius - (
-            b.top.seam_r(env["ring_out"]) + b.seam.lattice.xy_gap)) > HOOP_PEELED
+            b.top.seam_r(seams()[1]) + b.seam.lattice.xy_gap)) > HOOP_PEELED
          ).because(peeled),
         (Measure("behind meander", "mesh", lambda env, b: b.features["band"].min_gap(
             b.assembled()["ink"], 3.0) - b.seam.lattice.xy_gap) > BEHIND_PEELED
@@ -200,7 +222,8 @@ def design(search: str = "twist") -> Design:
 
     # ---- FUNCTION: what it must do to work at all ------------------------------------------
     works = [
-        (Measure("flat above the bed", "section", _flat_above_bed) > 0).because(
+        (Measure("flat above the bed", "section", lambda env, b:
+                 _flat_above_bed(env, b, seams()[0])) > 0).because(
             "the foot would cut the ring's flat away; what keeps the foot small"),
         _one_piece("ink"),
         _one_piece("ground"),
@@ -212,10 +235,9 @@ def design(search: str = "twist") -> Design:
     cons = [c.on(basis) for basis, rules in (
         ("design", wanted), ("physical", physical), ("evidence", evidence),
         ("function", works)) for c in rules]
-    return Design(NAME, v, objective, _build, cons, lock_file=lock,
-                  variant="base" if search == "twist" else "R",
-                  drawn={"chart": CHART, "band": fingerprint(*MEANDER.ground()),
-                         "band_turn": BAND_TURN, "ring_in": RING_IN,
+    return Design(NAME, v, objective, lambda d, env: _build(env, draw, seams()), cons,
+                  lock_file=lock, variant="base" if search == "twist" else "R",
+                  drawn={"chart": CHART, **draw.hashes(), "band_turn": BAND_TURN,
                          "divisions": DIVISIONS, "segments": SEGMENTS}, limits=LIMITS)
 
 

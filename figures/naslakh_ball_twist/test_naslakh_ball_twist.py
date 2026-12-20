@@ -12,14 +12,17 @@ from manifold3d import CrossSection, JoinType
 
 from figures.naslakh_ball_twist import design as source
 from figures.naslakh_ball_twist import model as f
-from figures.naslakh_ball_twist.design import DESIGN, design
+from figures.naslakh_ball_twist.design import DESIGN, Drawings, design
 from ulzy3d.ball import Stereographic
 from ulzy3d.design import choice, scan
+from ulzy3d.drawings import Mark
 from ulzy3d.joints.lattice import _thickest, narrow
-from ulzy3d.naslakh import RING_IN, naslakh
+from ulzy3d.naslakh import NASLAKH, rings
+from ulzy3d.ornaments import MEANDER
 
 P = f.PIECE
 R = P.sphere.radius
+RING_IN, RING_OUT = rings(NASLAKH)
 
 
 def built(**env):
@@ -39,22 +42,26 @@ def mesh_hashes(piece) -> dict[str, str]:
 @pytest.mark.skipif(bool(os.environ.get("CI")),
                     reason="byte hashes hold only on the machine that recorded them")
 def test_meshes_are_todays():
-    # ground re-recorded when the meander's ground became as deep low down as in the middle; before
-    # that: d3e899b2fd6412de. Both re-recorded when the notch became a finger's catch, 1 mm into
-    # the ring (it was 1.08); before that, at twist 76: c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
-    # recorded when the empty cuts left the composition; before that,
-    # at 62713cf: 67452386.../64ba598f...
-    assert mesh_hashes(P) == {"ink": "84798de42777bf56", "ground": "b46ff5299633b33d"}
+    # Both re-recorded when the sign became a drawing, the sign's arcs read at 160 sides; before
+    # that: 84798de42777bf56/b46ff5299633b33d. Ground when the meander's ground became as deep low
+    # down as in the middle; before that: d3e899b2fd6412de. Both when the notch became a finger's
+    # catch, 1 mm into the ring (it was 1.08); before that, at twist 76:
+    # c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d, recorded when
+    # the empty cuts left the composition; before that, at 62713cf: 67452386.../64ba598f...
+    assert mesh_hashes(P) == {"ink": "81d9fc0f61ae9bf7", "ground": "955aefd31ea05028"}
 
 
 def test_shapes_are_todays():
     """Volume and surface area of each part: what the hashes above check, on any machine.
-    Ground re-recorded when the meander's ground became 0.7 deep all over, 0.60 low down until then;
-    before that: (23808.150641, 22815.876333). Both when the notch became 1 mm into the
-    ring; before that, at twist 76: ink (17793.79626, 19949.763293), ground (23807.142802, 22815.963764); at 75 (recorded at 45e8f56 before the
-    split): ink (17794.022842, 19928.897024), ground (23828.237194, 22797.276217)."""
+    Both re-recorded when the sign became a drawing, the sign's arcs read at 160 sides; before
+    that: ink (17802.349629, 19940.268249), ground (23794.831244, 22835.837302). Ground when the
+    meander's ground became 0.7 deep all over, 0.60 low down until then; before that:
+    (23808.150641, 22815.876333). Both when the notch became 1 mm into the ring; before that, at
+    twist 76: ink (17793.79626, 19949.763293), ground (23807.142802, 22815.963764); at 75
+    (recorded at 45e8f56 before the split): ink (17794.022842, 19928.897024), ground
+    (23828.237194, 22797.276217)."""
     got = {n: (m.volume(), m.surface_area()) for n, m in P.assembled().items()}
-    want = {"ink": (17802.349629, 19940.268249), "ground": (23794.831244, 22835.837302)}
+    want = {"ink": (17802.050852, 19940.702439), "ground": (23792.466048, 22836.642125)}
     assert got.keys() == want.keys()
     for part, (vol, area) in want.items():
         assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
@@ -92,7 +99,7 @@ def test_a_45_mm_ball_on_two_feet():
 def test_from_above_the_ink_is_the_naslakh(r):
     """Out to where the twist is wholly undone (r < R / sqrt 2), the strokes seen on top are the
     sign's, with its lower stub; the ground is the rest, less the clearance."""
-    drawn = naslakh(joined=True, ring_out=f.RING_OUT).scale((P.top.scale, P.top.scale))
+    drawn = NASLAKH.place(*NASLAKH.on_ring(P.top.scale))
     ring = CrossSection.circle(r, 512) - CrossSection.circle(r - 0.3, 512)
     z = math.sqrt(R * R - r * r) - 0.05
     ink, ground = (P.assembled()[k].slice(z) ^ ring for k in ("ink", "ground"))
@@ -127,7 +134,7 @@ def test_no_slivers_the_slicer_would_leave_out():
 def test_the_white_hoop_is_thick_and_ends_in_ledges_three_beads_wide():
     """2.5 mm at most and 0.8 at its ledges, its strands peeled off, worst at the lower ledge
     over the supports. 3.4 is today's ball, kept from slipping; not a limit."""
-    inner = P.top.seam_r(f.RING_OUT) + P.seam.lattice.xy_gap
+    inner = P.top.seam_r(RING_OUT) + P.seam.lattice.xy_gap
     assert R - inner > 3.4                                       # at the middle
     out = CrossSection.circle(R + 1, 384) - CrossSection.circle(inner - 0.05, 384)
     end = DESIGN.lock().env["hoop_end"]
@@ -140,7 +147,7 @@ def test_the_white_hoop_is_thick_and_ends_in_ledges_three_beads_wide():
 
 
 def test_the_black_ring_is_as_wide_as_the_strokes_across():
-    assert f.RING_OUT - RING_IN == pytest.approx(0.10)
+    assert RING_OUT - RING_IN == pytest.approx(0.10)
 
 
 def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
@@ -167,7 +174,7 @@ def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():
     notch round its side to catch a finger, all within the ring, so the parts still screw apart
     both ways. The top keeps the ball's curve. No dish, no grip notches."""
     a, h, d = P.assembled(), P.features["flat_z"], P.top.scale
-    s = f.RING_OUT * d                                          # the ring's outside
+    s = RING_OUT * d                                            # the ring's outside
     lip, notch = (DESIGN.lock().env[k] for k in ("lip", "notch"))
     assert 13 < h < 14.5
     band = CrossSection.circle(s, 512) - CrossSection.circle(RING_IN * d + 0.1, 512)
@@ -218,7 +225,7 @@ def test_side_walls_swept_for_the_layer_steps():
     r_dr = sum(np.abs(np.roll(r2, -1) - r2).sum() / 2
                for r2 in ((np.asarray(q) ** 2).sum(1) for q in slim.to_polygons()))
     assert (wide - slim).area() == pytest.approx(math.radians(rate * sweep) * r_dr, rel=0.01)
-    ring_cut = P.top.seam_r(f.RING_OUT)
+    ring_cut = P.top.seam_r(RING_OUT)
     for k in ("ink", "ground"):
         assert not narrow(P.seam.sections[k], wall), k
     assert narrow(built(sweep=0.12).seam.sections["ground"], wall)
@@ -256,6 +263,35 @@ def test_a_changed_number_is_not_built_from_the_old_lock(name, value):
         d.lock()
 
 
+def test_a_sign_drawn_to_another_scale_and_place_is_the_same_ball():
+    m = NASLAKH.marks["ring"]
+    moved = replace(NASLAKH, outline=NASLAKH.outline.scale((2, 2)).translate((7, -3)),
+                    marks={"ring": Mark((2 * m.at[0] + 7, 2 * m.at[1] - 3), 2 * m.r)})
+    d = design(draw=Drawings(sign=moved))
+    a = d.build(d, DESIGN.lock().env).seam.sections["ink"]
+    b = P.seam.sections["ink"]
+    assert (a - b).area() + (b - a).area() < 1e-3
+
+
+@pytest.mark.parametrize("draw", [
+    Drawings(sign=replace(NASLAKH, outline=NASLAKH.outline.offset(0.5))),
+    Drawings(band=replace(MEANDER, outline=MEANDER.outline.offset(0.05)))])
+def test_lock_is_stale_when_redrawn(draw):
+    with pytest.raises(ValueError, match="stale lock"):
+        design(draw=draw).lock()
+
+
+@pytest.mark.parametrize("draw, which", [
+    (Drawings(sign=replace(NASLAKH, marks={})), "sign"),
+    (Drawings(sign=replace(NASLAKH, outline=NASLAKH.outline.scale((1.05, 1)))), "sign"),
+    (Drawings(band=replace(MEANDER, tile=None)), "band")])
+def test_a_spoiled_drawing_still_makes_a_design_only_not_from_the_old_lock(draw, which):
+    """So that a rule can name what is wrong with it."""
+    d = design(draw=draw)
+    with pytest.raises(ValueError, match=f"stale lock.*{which}"):
+        d.lock()
+
+
 def test_another_chart_is_built_and_judged_by_the_rules_not_by_the_old_lock(monkeypatch):
     """Stereographic: the ring comes out 1.15 mm wide, under the wall. Its rules say so."""
     env = DESIGN.lock().env
@@ -264,7 +300,7 @@ def test_another_chart_is_built_and_judged_by_the_rules_not_by_the_old_lock(monk
     with pytest.raises(ValueError, match="stale lock.*chart Orthographic.*-> Stereographic"):
         d.lock()
     b = d.build(d, env)
-    assert b.top.seam_r(0.95) - b.top.seam_r(RING_IN) == pytest.approx(1.152, abs=1e-3)
+    assert b.top.seam_r(RING_OUT) - b.top.seam_r(RING_IN) == pytest.approx(1.152, abs=1e-3)
     assert all(len(m.decompose()) == 1 for m in b.assembled().values())
     errs = d.feasible(env, "mesh")
     assert {e.split(":")[0] for e in errs} == {"ink widths", "ground widths", "hoop ledge",

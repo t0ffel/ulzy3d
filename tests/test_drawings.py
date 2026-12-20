@@ -9,9 +9,10 @@ from manifold3d import CrossSection
 from ulzy3d import drawings
 from ulzy3d.drawings import Drawing, Mark, fingerprint, svg_drawing
 from ulzy3d.emblem import FLAME, MOON, RAYS
+from ulzy3d.naslakh import NASLAKH, sign_errors
 from ulzy3d.ornaments import MEANDER
 
-ALL = (FLAME, MOON, RAYS, MEANDER)
+ALL = (FLAME, MOON, RAYS, MEANDER, NASLAKH)
 
 
 # ------------------------------------------------------------------ what each must keep
@@ -19,6 +20,7 @@ ALL = (FLAME, MOON, RAYS, MEANDER)
 def test_every_drawing_keeps_what_it_must():
     for a in ALL:
         assert a.check() == [], a.name
+    assert sign_errors(NASLAKH) == []                    # its ring round, too
     files = {p.stem for p in drawings.FOLDER.glob("*.svg")}
     assert files == {a.name for a in ALL}                # none lies there unchecked
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-105 -105 210 210">
+  <desc>The түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity sign of Buryat and Mongolian ornament, redrawn after a picture of the round sign, its proportions measured, not traced: a ring in four arcs, a hooked fret in each quarter hanging from it, three bands across, and two short stubs joining them, so that it is one piece. The circle is a mark, and the code goes by its name. ring: the sign's disc, which it is drawn against. The black ring's two edges must stay circles about ring's centre: how far out they are is measured on them.</desc>
+  <circle id="ring" cx="0" cy="0" r="100" fill="none" stroke="#b00" stroke-width="1"/>
+  <path id="outline" fill="#000" d="M-94.86833,5 L-6,5 L-6,18 L-83.072258,18 L-93.279151,18 A95,95 0 0 0 -6.5,94.777371
+     L-6.5,84.751106 L-6.5,53 L-6.5,42 L-16,42 L-48,42 L-48,49.264706 L-48,53 L-48,53.247696
+     L-44.740638,58.788611 L-35.259362,53.211389 L-35.383708,53 L-16,53 L-16,83.480537
+     A85,85 0 0 1 -80.255841,28 L80.255841,28 A85,85 0 0 1 16,83.480537 L16,53 L35.383708,53
+     L35.259362,53.211389 L44.740638,58.788611 L48,53.247696 L48,53 L48,49.264706 L48,42 L16,42
+     L6.5,42 L6.5,53 L6.5,84.751106 L6.5,94.777371 A95,95 0 0 0 93.279151,18 L83.072258,18 L6,18
+     L6,5 L94.86833,5 A95,95 0 0 0 94.86833,-5 L6,-5 L6,-18 L83.072258,-18 L93.279151,-18
+     A95,95 0 0 0 6.5,-94.777371 L6.5,-84.751106 L6.5,-53 L6.5,-42 L16,-42 L48,-42
+     L48,-49.264706 L48,-53 L48,-53.247696 L44.740638,-58.788611 L35.259362,-53.211389
+     L35.383708,-53 L16,-53 L16,-83.480537 A85,85 0 0 1 80.255841,-28 L-80.255841,-28
+     A85,85 0 0 1 -16,-83.480537 L-16,-53 L-35.383708,-53 L-35.259362,-53.211389
+     L-44.740638,-58.788611 L-48,-53.247696 L-48,-53 L-48,-49.264706 L-48,-42 L-16,-42 L-6.5,-42
+     L-6.5,-53 L-6.5,-84.751106 L-6.5,-94.777371 A95,95 0 0 0 -93.279151,-18 L-83.072258,-18
+     L-6,-18 L-6,-5 L-94.86833,-5 A95,95 0 0 0 -94.86833,5 Z"/>
+</svg>

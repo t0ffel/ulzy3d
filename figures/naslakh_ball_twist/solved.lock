@@ -9,8 +9,8 @@
     "band_turn": "0.041666666666666664",
     "chart": "Orthographic(steep=1.0)",
     "divisions": "120",
-    "ring_in": "0.85",
-    "segments": "192"
+    "segments": "192",
+    "sign": "'969454fe8611'"
    },
    "limits": {
     "bead": 0.4,
@@ -72,7 +72,6 @@
     "lip": 1.5,
     "notch": 1.0,
     "ring_end": 0.8,
-    "ring_out": 0.95,
     "sweep": 0.1,
     "wall": 1.6
    }

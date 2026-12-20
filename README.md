@@ -136,7 +136,7 @@ src/ulzy3d/             the engine
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's flame, moon and rays from the front, as drawings
-  naslakh.py            the түмэн наслах, the round longevity sign, as a 2D section
+  naslakh.py            the түмэн наслах, the round longevity sign, as a drawing; its ring measured
   ball/                 a ball of two parts that screw together, in steps:
     sphere.py             Sphere, and project(): a sign projected onto its top (Top)
     charts.py             Chart: Orthographic, Stereographic

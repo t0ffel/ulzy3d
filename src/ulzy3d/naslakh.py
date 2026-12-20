@@ -1,55 +1,49 @@
 """The түмэн наслах (tümen naslakh, "live ten thousand years"): the round longevity sign of Buryat
-and Mongolian ornament, as the black strokes of a 2D CrossSection in a disc of radius 1.
+and Mongolian ornament, its black strokes as a drawing.
 
-Redrawn from rectangles and straight strokes after the round sign in assets/, its proportions
-measured, not traced. A ring in four arcs, a hooked fret in each quarter hanging from it, three
-bands across, and a short stub joining the middle band to the upper one.
+Redrawn after a picture of the round sign, its proportions measured, not traced. A ring in four
+arcs, a hooked fret in each quarter hanging from it, three bands across, and two short stubs
+joining the middle band to the others.
 """
 import numpy as np
-from manifold3d import CrossSection
 
-SEGMENTS = 256
+from .drawings import FOLDER, TOL, Drawing, svg_drawing
 
-RING_IN = 0.85          # of the radius; the ring runs out to `ring_out`, 1 as drawn
-SLIT = 0.065            # half width of the slit down the middle, through ring and frets
-STEM = 0.16             # a fret's stem, from the slit out to here
-BAR = (0.42, 0.53)      # a fret's bar, from the bands outward (y)
-BAR_END = 0.48          # x: clear of the ring, for the ground between
-HOOK = ((0.45, 0.475), (0.40, 0.56), 0.11)  # the hook back up and in: from, to, width
-BAND_MID = 0.05         # half height of the middle band
-BAND = (0.18, 0.28)     # the outer bands (y); the ring is open beside the bands between them
-STUB = 0.06             # half width of a stub between bands
-RINGS = (RING_IN, 1.0)  # radii of the round seams: inside the ring, and round it
+# Drawn in a disc, `ring`.
+NASLAKH = svg_drawing(FOLDER / "naslakh.svg", holes=True)
 
 
-def rect(x0, y0, x1, y1) -> CrossSection:
-    return CrossSection([[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]])
+def rings(sign: Drawing) -> tuple[float, float]:
+    """The black ring's inner and outer radius, as shares of `ring`: of the circles about its
+    centre that the outline follows for at least half a turn. Raises where there are not two."""
+    radii, turns = [], []
+    for p in sign.place(*sign.on_ring(1.0)).to_polygons():
+        q = np.roll(p, -1, axis=0)
+        # the middle keeps out a straight stroke from ring to ring, only its ends are on one
+        far = np.hypot(*np.stack([p, q, (p + q) / 2]).T)        # edge, (end, end, middle)
+        round_ = np.ptp(far, axis=1) < TOL
+        a, b = (np.arctan2(e[:, 1], e[:, 0]) for e in (p, q))
+        turn = np.abs((b - a + np.pi) % (2 * np.pi) - np.pi)
+        radii.append(far[round_, :2].mean(axis=1))
+        turns.append(turn[round_])
+    r, turn = (np.concatenate([[], *x]) for x in (radii, turns))
+    order = np.argsort(r)
+    r, turn = r[order], turn[order]
+    apart = np.flatnonzero(np.diff(r) > TOL) + 1
+    found = [float(np.average(g, weights=t))
+             for g, t in zip(np.split(r, apart), np.split(turn, apart)) if t.sum() >= np.pi]
+    if len(found) != 2:
+        raise ValueError(f"{sign.name}: the black ring's two edges are not round about the ring's "
+                         f"centre: {len(found)} such circles, not 2")
+    return found[0], found[1]
 
 
-def stroke(a, b, w) -> CrossSection:
-    """A straight stroke of width w from a to b, square ended."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    n = np.array([-(b - a)[1], (b - a)[0]])
-    n *= w / 2 / np.linalg.norm(n)
-    return CrossSection([[tuple(a - n), tuple(b - n), tuple(b + n), tuple(a + n)]])
-
-
-def disc(r: float, n: int = SEGMENTS) -> CrossSection:
-    return CrossSection.circle(r, n)
-
-
-def naslakh(joined: bool = True, ring_out: float = 1.0) -> CrossSection:
-    """The black strokes. As drawn, they are two pieces, the lower band and frets on their own;
-    joined adds the lower stub, the upper one's mirror, and makes them one. ring_out: where the
-    ring ends; less than 1 thins it, and leaves ground round it out to the disc's edge."""
-    ring = disc(ring_out) - disc(RING_IN)
-    ring -= rect(-SLIT, -2, SLIT, 2)
-    ring -= rect(-2, -BAND[0], 2, BAND[0])
-    fret = (rect(SLIT, BAR[0], STEM, 1.1)               # stem, from the ring down
-            + rect(SLIT, BAR[0], BAR_END, BAR[1])        # bar out to the side
-            + (stroke(*HOOK) ^ rect(0, BAR[0], BAR_END, 1)))  # hook, flush with the bar's end
-    upper = fret + fret.mirror((1, 0)) + rect(-1.1, BAND[0], 1.1, BAND[1])
-    middle = rect(-1.1, -BAND_MID, 1.1, BAND_MID) + rect(-STUB, 0.0, STUB, BAND[0] + 0.01)
-    if joined:
-        middle += rect(-STUB, -BAND[0] - 0.01, STUB, 0.0)
-    return (ring + upper + upper.mirror((0, 1)) + middle) ^ disc(ring_out)
+def sign_errors(sign: Drawing) -> list[str]:
+    """What the sign lost of what it must keep, empty when nothing. Each starts with its name."""
+    if errs := sign.check():
+        return errs
+    try:
+        rings(sign)
+    except ValueError as e:
+        return [str(e)]
+    return []

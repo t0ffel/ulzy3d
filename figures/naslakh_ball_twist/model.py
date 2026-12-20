@@ -5,6 +5,6 @@ the ball along a 76 deg twist, the most the widths allow. A square meander runs 
 middle. From straight above the two colours draw the sign exactly; from below it is swirled. Each part prints upright on
 its foot, with tree supports under the lower half of the ball.
 """
-from .design import DESIGN, RING_OUT
+from .design import DESIGN
 
 PIECE = DESIGN.lock().piece()
