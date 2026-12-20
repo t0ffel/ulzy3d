@@ -1,6 +1,6 @@
 # Soyombo ball as constraints: design
 
-Status: proposed, not yet approved. Open decision: "The one thing to decide", below.
+Status: proposed, not yet approved.
 
 ## Intent
 
@@ -72,17 +72,18 @@ mechanism**. All three must hold:
    fails, and says which.
 
 With the drawing goes its **frame**, what any redrawing must keep: how many outlines and holes, the
-tile if it repeats, named **anchors** (places others rely on, such as the flame's cord hole).
+tile if it repeats, named **anchors** (places others rely on, such as the flame's cord hole, which a string or key ring goes through).
 
 | Art | Unit | Frame | Stored as |
 |---|---|---|---|
-| `FLAME` | 112 = ring radius | 1 outline, no holes; anchors `bulb` (0, 0), `cord` (3.5, 60) | `flame.svg`, engine |
-| `MOON` | 1 = ring radius | 1 outline, no holes | `moon.svg`, engine |
+| `FLAME` | 112 = ring radius | 1 outline, no holes; anchors `foot` (0, -62), `cord` (3.5, 60) | `flame.svg`, engine |
+| `MOON` | 1 = ring radius today | 1 outline, no holes; anchor `cradle` (0, -7/6), where the ring hangs over it | `moon.svg`, engine |
 | `MEANDER` | 1 = a cell | tile 12 x 5, joins itself end to end | text grid, `ulzy3d.ornaments` |
-| `RAY`, `RAY_SHORT` | 1 = ring radius | 1 outline, no holes, convex | `ray.svg`, `ray_short.svg`, figure |
+| `RAYS` | 1 = ring radius | any number of outlines, each convex, no holes | `rays.svg`, figure |
 
 The halo fails the test: it is a circle and two numbers, with nothing drawn. It is a trim of the
-cap. So the rays' widths and lengths are now drawing, not design variables; their count stays one.
+cap. The rays are one drawing, the whole sunburst: how many, how long and how
+wide is all in it, and the design has no number for them.
 
 ### How it is stored
 
@@ -91,7 +92,7 @@ came about, not what it is; once unitless, nothing in it is left to compute.
 
 ```
 src/ulzy3d/drawings/flame.svg, moon.svg          shared by figures
-figures/soyombo_ball/drawings/ray.svg, ray_short.svg     this figure's own
+figures/soyombo_ball/drawings/rays.svg                   this figure's own
 ```
 
 ```xml
@@ -206,7 +207,7 @@ the most there can be.
   but the magic numbers stay.
 - **B. Whole figure, one solved variable (recommended).** Geometry becomes functions of explicit
   numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball. The engine
-  gains one property, the `Art` record, and two steps, `ridge` and `raised`.
+  gains two properties, the `Art` record, and two steps, `ridge` and `raised`.
 - **C. Solve several variables at once** (height, gap, wall, pin). Needs a new solver and weights
   between goals. The other numbers are looks, limits or plain sums, so it would buy nothing.
 
@@ -214,7 +215,7 @@ the most there can be.
 
 | File | Holds |
 |---|---|
-| `src/ulzy3d/joints/bayonet.py` | + property `play`, the formula above |
+| `src/ulzy3d/joints/bayonet.py` | + properties `play` and `hold`, by the formulas here |
 | `src/ulzy3d/relief.py` | + `ridge`, `raised`, `edge_points`, `to_edge` |
 | `figures/soyombo_ball/art.py` | all the art this figure uses, listed |
 | `src/ulzy3d/art.py` | `Art`: drawing, unit, frame, anchors, `place`, `check`, `digest` |
@@ -232,10 +233,14 @@ the most there can be.
 | Source | Variables |
 |---|---|
 | **solved** | `height`: minimise over 8-14, step one layer (0.2) |
-| **choice** | `ball_r` 15, `play` 1.0, `lug` 1.0, `fit` 0.15, `flange` 2.8, `ledge` 2.8, `lug_z` 1.4, `cap_bevel` 0.4; `tip_r` 0.6; `rays` 12, `halo_r` 17.6, `halo_d` 0.5; `band_n` 6, `band_cut` 0.7, `band_wall` 50; `pin_r` 3, `pin_l` 16, `pin_end` 0.3; `edge` 3.8, `slope` 0.75; `hang_r` 1.5, `hang_bevel` 0.4; `web_h` 3, `web_moon` 8, `web_flame` 4 |
+| **choice** | `ball_r` 15, `play` 1.0, `lug` 1.0, `fit` 0.15, `flange` 2.8, `ledge` 2.8, `lug_z` 1.4, `cap_bevel` 0.4; `tip_r` 0.6; `protection` 0.5; `moon_size` 1.7156 and `flame_size` 0.7123, their widths as shares of the sun's; `halo_r` 17.6, `halo_d` 0.5; `band_n` 6, `band_cut` 0.7, `band_wall` 50; `pin_r` 3, `pin_l` 16, `pin_end` 0.3; `edge` 3.8, `slope` 0.75; `hang_r` 1.5, `hang_bevel` 0.4; `web_h` 3, `web_moon` 8, `web_flame` 4 |
 | **override** | `gap` 0.3 (of `min_gap` 0.2); `collar` 1.5 and `hoop_wall` 1.35 (of `min_xy_wall` 1.2); `pin_play` 0.06 (of `min_gap` 0.2: a push fit) |
 | **limit** | `layer`, `foot` = `elephant_foot` |
-| **derived** | `wall` = collar + lug + fit + hoop_wall (4.0); `ring_r` = ball_r + gap + wall (19.3); `rim` = height - flange; `lug_top` = rim - ledge; `floor` = lug_top - lug_z; `pin_deep` = pin_l / 2 + pin_end; `flame_scale` = ring_r / 112; `flame_gap` = ring_r / 6; `flame_y` = ring_r + flame_gap + BULB * flame_scale |
+| **derived** | `wall` = collar + lug + fit + hoop_wall (4.0); `ring_r` = ball_r + gap + wall (19.3); `rim` = height - flange; `lug_top` = rim - ledge; `floor` = lug_top - lug_z; `pin_deep` = pin_l / 2 + pin_end; `moon_scale`, `flame_scale` = size x 2 ball_r / the art's width; `stand_off` = ring_r / 6, from ring to moon and to flame; `moon_y`, `flame_y`: where `cradle` and `foot` stand that far off |
+
+Moon and flame are sized by the sun, the sunburst by the ring it sits on. `band_n` is how large the
+meander's relief is: fewer periods, larger cells (6 gives 1.28 mm, 4 gives 1.9). `pin_l` is a size that
+does the job, held to its rules, not stretched to them.
 
 `flange`, `ledge` and `lug_z` are measured down from the top. At height 11 they give today's rim
 8.2, lug top 5.4 and floor 4.0; at any height on the layer grid all three stay on it too.
@@ -259,7 +264,9 @@ its invariants.
 | function | webs join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
 | evidence | gap > 0.2: a printed sun stuck there | algebra |
-| function | ball play <= `play` | section |
+| function | ball cannot fall out: `hold` >= `protection` | section |
+| design | ball play <= `play` | section |
+| function | moon and flame stand `stand_off` clear of the ring (a moon under about 1.5 suns wide closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |
 | function | rays clear flame and moon, all the way the cap turns, by >= the joint's lift | mesh |
@@ -269,12 +276,27 @@ its invariants.
 "Section" here means quick: it needs the socket or an outline, not the built parts. `ball play`
 turns away 8.0-10.6 in milliseconds; the mechanics (about 12 s a try) run only from there up.
 
-## The one thing to decide
+## The ring's height, and its protection
 
-**Solve the height (10.8, recommended) or keep 11.** The naslakh ball was decided this way: solved,
-with no margin. But 10.8 leaves the play at 0.99 of the 1.0 allowed, and it has not been printed.
-Keeping 11 is the same design with `pinned(11.0, ...)`, reporting 10.8 as its headroom. The plan
-does the refactor at 11 first, shapes unchanged, and goes to 10.8 in a last task of its own.
+The height is solved: the least that meets two rules, kept apart because they rest on different
+things.
+
+| Rule | Basis | Least height |
+|---|---|---|
+| the ball cannot fall out, **even with the gap `protection` = 0.5 mm wider than drawn** | function | 10.6 |
+| the ball slides at most `play` = 1.0 mm | design: how loose it may feel | **10.8** |
+
+With no protection the first would give 6.63 mm: a ball just held as drawn, and lost with the first
+print that comes out a little wide, or a little wear. How much wider the gap may get is
+
+    hold = sqrt(ball_r^2 + z^2) - ball_r - gap        z as above
+
+At 10.8 that is 0.54 mm; checked on the solids, the ball stays in with the gap at 0.80 and falls
+out at 0.84 (drawn 0.30). So the answer is 10.8, and it is the feel that sets it, not the safety.
+More protection is one number: 0.55 gives 11.0, 0.6 gives 11.2.
+
+The plan does the refactor at today's 11 first, shapes unchanged, and solves in a last task of its
+own. 10.8 has not been printed.
 
 ## Safety net
 

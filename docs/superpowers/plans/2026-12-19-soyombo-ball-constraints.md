@@ -41,7 +41,8 @@ shape (height pinned at 11); the last task frees the height.
 - Test: `tests/test_joints.py` (after the BayonetSocket invariants), `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces:**
-- Produces: `BayonetSocket.play -> float` (property): mm the ball can shift along the axis.
+- Produces: `BayonetSocket.play -> float` (property): mm the ball can shift along the axis;
+  `BayonetSocket.hold -> float`: mm the gap could grow before the ball falls out.
 
 - [ ] **Step 1: Add `SHAPES` (the spec's table) and `test_shapes_are_todays`** to the figure's
   tests, over `PIECE.assembled()`, in the style of `tests/test_golden.py`. Run it: PASS, as
@@ -57,10 +58,21 @@ def test_bayonet_socket_play_is_how_far_the_ball_shifts():
     def hits(d): return (ball.translate((0, 0, s.height / 2 + d)) ^ ring).volume() > 1e-3
     assert hits(s.play + 0.05) and not hits(s.play - 0.05)
     assert replace(s, height=6.0).play == np.inf
+
+def test_bayonet_socket_hold_is_how_much_wider_the_gap_may_get():
+    s = BayonetSocket(gap=0.3, height=10.8, rim=8.0, lug_top=5.2, floor=3.8, segments=256)
+    assert s.hold == pytest.approx(0.543, abs=1e-3)
+    ball = Manifold.sphere(s.ball_r, 256)
+    def stays(gap):     # pushed out of the back, 14 mm
+        ring = (w := replace(s, gap=gap)).hoop() + w.cap()
+        return any((ball.translate((0, 0, s.height / 2 - d)) ^ ring).volume() > 1e-2
+                   for d in np.arange(0.2, 14, 0.2))
+    assert stays(0.80) and not stays(0.88)
+    assert replace(s, height=6.0).hold < 0
 ```
 
-- [ ] **Step 3: Run it.** `uv run pytest tests/test_joints.py -k play` — FAIL, no attribute `play`.
-- [ ] **Step 4: Implement `play`** by the spec's formula. Leave `check_invariants` as it is.
+- [ ] **Step 3: Run it.** `uv run pytest tests/test_joints.py -k "play or hold"` — FAIL, no such attributes.
+- [ ] **Step 4: Implement `play` and `hold`** by the spec's formulas. Leave `check_invariants` as it is.
 - [ ] **Step 5: Run** `uv run pytest tests/test_joints.py figures/soyombo_ball -k "bayonet or shapes"` — PASS.
 - [ ] **Step 6: Commit** "BayonetSocket: the ball's play as a number; soyombo_ball's shapes recorded".
 
@@ -119,9 +131,9 @@ class Art:
     name: str
     draw: Callable[[], CrossSection]
     unit: str                                   # "112 = ring radius"
-    pieces: int = 1
+    pieces: int | None = 1                      # None: any number
     holes: int = 0
-    convex: bool = False
+    convex: bool = False                        # each piece
     tile: tuple[float, float] | None = None     # repeats along x; drawn within (0, 0)..tile
     anchors: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     outline: CrossSection                       # cached property
@@ -137,13 +149,13 @@ def svg_art(path: Path, unit, **frame) -> Art
     # (A with rx != ry refused). Even-odd by hand, CrossSection only fills positive: each contour
     # turned counterclockwise, then out = (out - c) + (c - out)
 def grid_art(name, rows: Sequence[str], unit="1 = a cell", **frame) -> Art      # '#' drawn; first row on top
-raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; convex only, else ValueError
+raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; each piece convex, else ValueError
 ```
 
   `FLAME = svg_art(DRAWINGS / "flame.svg", "112 = ring radius")`, `MOON` likewise, 1 = ring radius.
   Draw both files once from today's code: `spline`'s segments are cubics, so each is one `C`; the
   moon is two `A`. Check the built wheel holds the SVGs (`uv build`, then list it).
-  `MEANDER = grid_art("meander", ORNAMENT1[1:-1], pieces=3)`. `raised` is the hull of the outline
+  `MEANDER = grid_art("meander", ORNAMENT1[1:-1], pieces=3)`. `raised` is, for each piece, the hull of the outline
   at 0 and at `height - bevel`, and of it offset inward by `bevel` (miter) at `height`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -168,7 +180,7 @@ def test_drawings_are_todays_shapes():
     (yo, ro), (yi, ri) = moon_circles(1.0)
     assert off(FLAME.outline, flame_section(1.0, 0.0)) < 1e-3 * FLAME.outline.area()
     assert off(MOON.outline, disc(yo, ro) - disc(yi, ri)) < 1e-3 * MOON.outline.area()
-    assert FLAME.anchors == {"bulb": (0, 0), "cord": (3.5, 60)}
+    assert FLAME.anchors == {"foot": (0, -62), "cord": (3.5, 60)}
 
 SQUARE = '<path id="outline" d="M0,0 L4,0 L4,4 L0,4 Z"/>'
 
@@ -221,7 +233,7 @@ def test_raised_is_flat_on_top_with_a_bevelled_edge():
 
 **Files:**
 - Create, in `figures/soyombo_ball/`: `art.py`, `parts.py`, `connectors.py`, `figure.py`,
-  `drawings/ray.svg`, `drawings/ray_short.svg`
+  `drawings/rays.svg`
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces** (lengths mm; bodies are today's, with globals made arguments):
@@ -230,9 +242,10 @@ def test_raised_is_flat_on_top_with_a_bevelled_edge():
 # art.py: the list of all art on this figure
 from ulzy3d.emblem import FLAME, MOON
 from ulzy3d.ornaments import MEANDER
-RAY, RAY_SHORT: Art        # svg_art, convex. Each two arcs and their two common tangents, about
-                           # (0, R - 0.6) r 2.1 and (0, R + out - 0.6) r 0.6, over R = 19.3; out 5, 2.8
-ART = (FLAME, MOON, MEANDER, RAY, RAY_SHORT)
+RAYS: Art                  # svg_art, pieces=None, convex. Today's 24, every 15 deg, long first at the top.
+                           # Each two arcs and their two common tangents, about (0, R - 0.6) r 2.1
+                           # and (0, R + out - 0.6) r 0.6, over R = 19.3; out 5 and 2.8 by turns
+ART = (FLAME, MOON, MEANDER, RAYS)
 
 # parts.py
 @dataclass(frozen=True)
@@ -240,7 +253,7 @@ class Sun:   dome: Manifold; pin: Manifold     # two of the domes
 @dataclass(frozen=True)
 class Ring:  hoop: Manifold; cap: Manifold
 def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band: Art, band_n, band_cut, band_wall) -> Sun
-def ring(socket, ray: CrossSection, ray_short: CrossSection, rays: int, halo_r, halo_d) -> Ring    # placed, in mm
+def ring(socket, rays: CrossSection, halo_r, halo_d) -> Ring    # placed, in mm
 def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold
 def band_cell(ball_r, band: Art, n: int) -> float   # narrowest: c = 2*pi/(n*cols); ball_r*c/cosh(rows/2*c)
 
@@ -248,6 +261,7 @@ def band_cell(ball_r, band: Art, n: int) -> float   # narrowest: c = 2*pi/(n*col
 @dataclass(frozen=True)
 class Webs:
     ring_r: float; gap: float; h: float; half_moon: float; half_flame: float
+    moon_inner: tuple[float, float]            # (centre y, radius) of the crescent's inner edge
     moon: Manifold (property); flame: Manifold (property)
     def widths(self) -> dict[str, float]       # "moon", "flame": in a 0.1 mm ring, 0.7 outside ring_r
 
@@ -282,7 +296,7 @@ def test_only_the_webs_join_the_body():
         assert (web ^ other).volume() == 0
 
 def test_art_is_listed_and_in_its_frame():
-    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "ray", "ray_short"]
+    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "rays"]
     assert not [e for a in art.ART for e in a.check()]
 
 def test_band_cells():
@@ -316,7 +330,7 @@ def test_pieces_are_made_only_when_asked_for():
 **Interfaces:**
 - Consumes: Task 1's `play`, Task 4's `art`, `parts`, `connectors`, `figure`.
 - Produces: `design(**art: Art) -> Design`, `DESIGN`; lock variant `"base"`. `art` swaps drawings by
-  keyword (`flame`, `moon`, `meander`, `ray`, `ray_short`); `drawn` holds each one's `digest()`.
+  keyword (`flame`, `moon`, `meander`, `rays`); `drawn` holds each one's `digest()`.
 
 Variables, rules, tiers and bases: exactly the spec's two tables, rule names as below. The choices
 stand under the headings sun, ring, moon, flame, connectors.
@@ -331,7 +345,8 @@ above 0 and at most `pin_play`; turned 4 deg either way, it hits.
 
 ```python
 @pytest.mark.parametrize("name, value, rule", [
-    ("height", 10.6, "ball play"),          ("gap", 0.2, "gap that rolls"),
+    ("height", 10.6, "ball play"),          ("height", 10.4, "ball cannot fall out"),
+    ("moon_size", 1.4, "moon stands clear"), ("gap", 0.2, "gap that rolls"),
     ("hoop_wall", 1.1, "socket invariants"), ("band_n", 8, "meander cells"),
     ("band_n", 7, "meander meets"),         ("pin_l", 20.0, "dome over the pin"),
     ("hang_r", 2.3, "wall round the cord"), ("web_flame", 2.5, "webs"),
@@ -353,8 +368,8 @@ def test_lock_is_stale_when_the_joints_defaults_change():
 
   "webs join" has its control in Task 4: without webs the body is three pieces.
 
-  And redrawings, through `design(...)`, each with the rule it breaks: a ray 10 mm out
-  (`(R + 10 - 0.6) / R`) breaks "rays clear"; a flame with its `cord` at (10, 60) breaks "hangs upright"
+  And redrawings, through `design(...)`, each with the rule it breaks: the rays scaled by 1.25
+  (tips 30 mm out, not 24) breaks "rays clear"; a flame with its `cord` at (10, 60) breaks "hangs upright"
   (2.27 deg); a flame with a hole breaks "art fits its frame"; any of them makes `lock()` raise
   "stale lock".
 
@@ -369,7 +384,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   shapes unchanged.
 - [ ] **Step 6: Commit** "soyombo_ball: defined by its constraints, height pinned at 11, locked".
 
-### Task 6: The height solved (only if 10.8 is chosen)
+### Task 6: The height solved
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
@@ -381,5 +396,5 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   change. The domes do not: if they do, stop, something else moved.
 - [ ] **Step 4: Run** `make test FIG=soyombo_ball`, then `make test-slicer FIG=soyombo_ball` — PASS.
 - [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
-- [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball".
+- [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball with room to spare".
 - [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in?
