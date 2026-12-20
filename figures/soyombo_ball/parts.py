@@ -130,7 +130,7 @@ def to_edge(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
     return np.linalg.norm(w - t[..., None] * d, axis=2).min(1)
 
 
-def _within(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
+def within(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
     """Which of the points p lie inside the closed line through edge."""
     x, y = p[:, :1], p[:, 1:]
     after = np.roll(edge, -1, 0)
@@ -146,7 +146,7 @@ def ridged_flame(outline: np.ndarray, edge, slope) -> Manifold:
     They meet where two parts of the outline are equally near: on the Voronoi diagram of points
     along it. Each point's cell, cut into triangles from that point, is its piece of the face."""
     n, vor = len(outline), Voronoi(outline)
-    v, inside = vor.vertices, _within(vor.vertices, outline)
+    v, inside = vor.vertices, within(vor.vertices, outline)
     tris = []
     for (p, q), (a, b) in zip(vor.ridge_points, vor.ridge_vertices):
         if (p - q) % n in (1, n - 1):       # neighbours: the line between them comes in from outside

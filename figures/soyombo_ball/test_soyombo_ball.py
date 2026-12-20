@@ -8,11 +8,15 @@ from manifold3d import CrossSection, Manifold
 
 from figures.soyombo_ball import connectors, drawings, figure, parts
 from figures.soyombo_ball import model as f
-from ulzy3d import plate
+from figures.soyombo_ball.design import DESIGN, design
+from ulzy3d.joints import BayonetSocket
 from ulzy3d.limits import DEFAULT_LIMITS
 
 WALL = DEFAULT_LIMITS.min_xy_wall
-MID = f.SOCKET.height / 2
+E = DESIGN.lock().env
+BALL_R, BAND_N, BAND_CUT = E["sun_radius_mm"], int(E["meander_repeats"]), E["meander_depth_mm"]
+EDGE, SLOPE = E["relief_edge_height_mm"], E["relief_slope"]
+MOON = drawings.DRAWINGS.moon(E["ring_radius_mm"], E["moon_size"])
 
 
 def test_names_match_the_solids():
@@ -54,80 +58,56 @@ def test_printed_parts_are_those_of_the_closed_figure():
 
 # ------------------------------------------------------------------ the sun
 
-def test_closed_parts_do_not_overlap():
-    """Cap and body touch at the rim, the halves of the sun where they meet."""
-    for (a, p), (b, q) in combinations(f.PIECE.assembled().items(), 2):
-        assert (p ^ q).volume() < 1e-3, (a, b)
-
-
-def test_pin_is_a_push_fit_that_lines_up_the_halves():
+def test_pin_reaches_well_into_both_halves():
     parts = f.PIECE.assembled()
-    halves, pin = parts["sun1"] + parts["sun2"], parts["pin"]
-
-    def hits(q):
-        return (q ^ halves).volume() > 1e-3
-    assert not hits(pin)
-    assert 0 < halves.min_gap(pin, 1.0) <= f.PLAY
-    assert hits(pin.rotate((0, 0, 4))) and hits(pin.rotate((0, 0, -4)))
-    for way in (1, -1):                                   # both halves reach well over it
-        assert hits(pin.translate((0, 0, way)))
-    assert f.BALL_R - f.PIN_DEEP - f.PIN_R - f.BAND_CUT >= WALL
+    halves = parts["sun1"] + parts["sun2"]
+    for way in (1, -1):
+        assert (parts["pin"].translate((0, 0, way)) ^ halves).volume() > 1e-3
 
 
-GROUND = parts.band_ground(f.BALL_R, drawings.DRAWINGS.band, f.BAND_N, f.BAND_CUT, f.BAND_WALL)
+GROUND = parts.band_ground(BALL_R, drawings.DRAWINGS.band, BAND_N, BAND_CUT, E["meander_wall_deg"])
 
 
 def test_meander_is_level_with_the_ball():
     """Sunk relief: nothing stands out, and no cut is deeper than the ground."""
     ball = f.PIECE.ball()
-    assert (ball - Manifold.sphere(f.BALL_R + 0.01, 256)).volume() < 1e-3
-    crust = Manifold.sphere(f.BALL_R, parts.SEGMENTS) - Manifold.sphere(f.BALL_R - f.BAND_CUT, parts.SEGMENTS)
+    assert (ball - Manifold.sphere(BALL_R + 0.01, 256)).volume() < 1e-3
+    crust = Manifold.sphere(BALL_R, parts.SEGMENTS) - Manifold.sphere(BALL_R - BAND_CUT, parts.SEGMENTS)
     assert 0.02 < (GROUND ^ crust).volume() / crust.volume() < 0.25
-    below = GROUND ^ Manifold.sphere(f.BALL_R - f.BAND_CUT - 0.02, parts.SEGMENTS)
+    below = GROUND ^ Manifold.sphere(BALL_R - BAND_CUT - 0.02, parts.SEGMENTS)
     assert below.volume() < 1e-3
 
 
 def test_meander_runs_on_from_one_half_to_the_other():
     """It repeats all the way round, across both seams."""
-    assert f.BAND_N % 2 == 0
-    shell = Manifold.sphere(f.BALL_R - 0.1, 256) - Manifold.sphere(f.BALL_R - 0.4, 256)
+    shell = Manifold.sphere(BALL_R - 0.1, 256) - Manifold.sphere(BALL_R - 0.4, 256)
     # clear of the seams' own chamfers; the band runs about the y axis
     band = shell ^ Manifold.cube((99, 8, 99), True)
     ground = band - f.PIECE.ball()
-    turned = ground.rotate((0, 360 / f.BAND_N, 0))
+    turned = ground.rotate((0, 360 / BAND_N, 0))
     assert ground.volume() > 10
     assert (ground - turned).volume() < 0.1 * ground.volume()
 
 
-def test_rays_point_up_and_stay_clear_of_flame_and_moon():
-    cap, around = f.PIECE.assembled()["cap"], f.PIECE.built
-    around = around.flame + around.moon + around.bridges.moon + around.bridges.flame
-    assert cap.bounding_box()[4] == pytest.approx(f.R + drawings.RAY_LONG, abs=0.01)
-    for deg in range(0, int(f.SOCKET.turn) + 1, 3):       # also while it is turned shut
-        assert cap.rotate((0, 0, deg)).min_gap(around, 1.0) >= f.SOCKET.lift
+def test_rays_point_up():
+    cap = f.PIECE.assembled()["cap"]
+    assert cap.bounding_box()[4] == pytest.approx(E["ring_radius_mm"] + drawings.RAY_LONG, abs=0.01)
 
 
 # ------------------------------------------------------------------ flame and moon
 
 def test_flame_and_moon_rise_to_a_ridge():
-    flame, moon = parts.ridged_flame(f.OUTLINE, f.EDGE, f.SLOPE), f.PIECE.built.moon
+    flame, moon = parts.ridged_flame(f.PIECE.flame_outline, EDGE, SLOPE), f.PIECE.built.moon
     for m in (flame, moon):
-        assert m.slice(f.EDGE - 0.1).area() == pytest.approx(m.slice(0.1).area(), rel=1e-2)
-        assert m.bounding_box()[5] > f.EDGE + 1.5
-    thick = f.MOON[1][0] - f.MOON[0][0]
-    assert moon.bounding_box()[5] == pytest.approx(f.EDGE + f.SLOPE * thick / 2, abs=0.05)
+        assert m.slice(EDGE - 0.1).area() == pytest.approx(m.slice(0.1).area(), rel=1e-2)
+        assert m.bounding_box()[5] > EDGE + 1.5
+    thick = MOON[1][0] - MOON[0][0]
+    assert moon.bounding_box()[5] == pytest.approx(EDGE + SLOPE * thick / 2, abs=0.05)
 
 
-def test_hangs_upright_by_a_hole_in_the_flame():
-    x, y = f.PIECE.hang_at
-    parts = [plate.from_manifold(m) for m in f.PIECE.assembled().values()]
-    mass = np.array([plate.volume(p) for p in parts])
-    cx, cy, _ = mass @ np.array([plate.centre_of_mass(p) for p in parts]) / mass.sum()
-    assert y > cy and abs(np.degrees(np.arctan2(x - cx, y - cy))) < 1.5
-    cord = Manifold.cylinder(30, f.HANG_R - 0.05).translate((x, y, -5))
+def test_a_cord_passes_through_the_flame():
+    cord = Manifold.cylinder(30, E["cord_hole"] / 2 - 0.05).translate((*f.PIECE.hang_at, -5))
     assert all((cord ^ m).volume() < 1e-6 for m in f.PIECE.assembled().values())
-    around = CrossSection.circle(f.HANG_R + f.HANG_BEVEL + WALL, 64).translate((x, y))
-    assert (around - CrossSection([f.OUTLINE])).area() < 1e-6     # a full wall all round
 
 
 def test_webs_are_strong_enough():
@@ -213,7 +193,7 @@ def test_pieces_are_made_only_when_asked_for():
     def make():
         raise AssertionError("built")
 
-    p = figure.BallSoyombo(f.SOCKET, make, pin_l=16.0, moon_d=51.5, flame_outline=None,
+    p = figure.BallSoyombo(f.PIECE.socket, make, pin_l=16.0, moon_d=51.5, flame_outline=None,
                            hang_at=(0, 0), bridges=None)
     assert p.part_names() and p.summary()
 
@@ -226,3 +206,84 @@ def test_stress_on_a_finished_bar_is_the_bridges():
         s, y = connectors.worst_stress(bar.scale((1, way, 1)), tip * (1, way), 0.2 * way, 29 * way, 25)
         want = connectors.bridge_stress(15, 3, tip - (0, 0.2), 25)
         assert (s, y) == (pytest.approx(want, rel=1e-4), 0.2 * way)
+
+
+# ------------------------------------------------------------------ the design
+
+def test_every_number_and_rule_says_what_it_rests_on():
+    for k, v in DESIGN.vars.items():
+        assert v.source != "fixed" and v.why, k
+    for c in DESIGN.constraints:
+        assert c.basis != "unsaid" and c.why, c.name
+
+
+def test_names_say_their_units():
+    ends = {"mm": "_mm", "deg": "_deg", "N": "_n", "MPa": "_mpa"}
+    for k, v in DESIGN.vars.items():
+        if v.source != "limit":
+            assert k.endswith(ends.get(v.unit, "")) and (v.unit or not k.endswith(tuple(ends.values()))), k
+
+
+def test_lock_is_todays_solution():
+    assert DESIGN.lock().env == pytest.approx(DESIGN.solve("section").env, rel=1e-9)
+
+
+@pytest.mark.slow
+def test_lock_meets_every_rule():
+    assert DESIGN.refused(**{k: x for k, x in DESIGN.lock().env.items()}) == []
+
+
+def test_only_a_choice_can_be_chosen():
+    assert design(choices={"moon_size": 1.1}).vars["moon_size"].value == 1.1
+    for name in ("ring_radius_mm", "layer", "moonsize"):
+        with pytest.raises(ValueError, match="is no choice"):
+            design(choices={name: 1.0})
+
+
+D = drawings.DRAWINGS
+LONG_RAYS = replace(D, rays=lambda r, z, h, b: D.rays(r, z, h, b).scale((1.25, 1.25, 1)))
+LEANING = replace(D, cord=lambda r, s: D.cord(r, s) + ((10 - 3.5) * r / 112 * s, 0))
+FAR_OFF = replace(D, flame=lambda r, s: D.flame(r, s).translate((0, 10)),
+                  cord=lambda r, s: D.cord(r, s) + (0, 10))
+
+SPOILED = [     # only what a user can do: set a choice, or redraw
+    ({"moon_size": 0.8}, "moon stands clear"),
+    ({"sun_gap_mm": 0.2}, "gap that rolls"),
+    ({"ring_wall_mm": 3.2}, "socket invariants"),
+    ({"meander_repeats": 8}, "meander cells"),
+    ({"meander_repeats": 7}, "meander meets"),
+    ({"meander_wall_deg": 45.0}, "prints without supports"),
+    ({"pin_radius_in_suns": 0.4}, "dome over the pin"),
+    ({"pin_radius_in_suns": 0.1}, "pin push fit"),
+    ({"flame_size": 0.8}, "wall round the cord"),
+    ({"halo_depth_mm": 1.4}, "halo on the cap's front"),
+    ({"relief_edge_height_mm": 7.0}, "parts apart"),
+    (LONG_RAYS, "rays clear"),          # tips 30 mm out, not 24
+    (LONG_RAYS, "socket works"),        # the cap jams
+    (LEANING, "hangs upright"),
+    (FAR_OFF, "bridges join"),          # flame and cord 10 mm further from the ring
+]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("change, rule", SPOILED, ids=[rule for _, rule in SPOILED])
+def test_a_setting_or_a_redrawing_breaks_the_rule_behind_it(change, rule):
+    d = design(choices=change) if isinstance(change, dict) else design(draw=change)
+    assert rule in {e.split(":")[0] for e in d.feasible(d._env(), "mesh")}
+
+
+def test_no_rule_is_there_that_nothing_can_break():
+    assert {rule for _, rule in SPOILED} == {c.name for c in DESIGN.constraints}
+
+
+def test_lock_is_stale_when_the_joints_defaults_change():
+    assert DESIGN.drawn["joint"] == repr(BayonetSocket())       # recorded at all
+    d = replace(design(), drawn={**DESIGN.drawn, "joint": "another"})
+    with pytest.raises(ValueError, match="stale lock"):
+        d.lock()
+
+
+@pytest.mark.parametrize("draw", [LONG_RAYS, LEANING, FAR_OFF])
+def test_lock_is_stale_when_redrawn(draw):
+    with pytest.raises(ValueError, match="stale lock"):
+        design(draw=draw).lock()

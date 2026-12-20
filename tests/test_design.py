@@ -1,11 +1,12 @@
 """The design package: variables, expressions, tiered constraints."""
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 import pytest
 
-from ulzy3d.design import (Constraint, Measure, choice, derived, fixed, free, limit, override,
+from ulzy3d.design import (Constraint, Measure, calc, choice, derived, fixed, free, limit, override,
                            pinned)
 from ulzy3d.limits import DEFAULT_LIMITS
 
@@ -358,3 +359,104 @@ def test_explain_shows_room_only_when_asked():
     out = s.explain(room=True).split("ROOM")[1]
     assert "a = 1 mm" in out and "top" in out and "only the built piece's rules may stop them: loose" in out
     assert "NOT asked" in out
+
+
+def test_room_of_a_number_with_a_step_goes_by_whole_steps():
+    n = choice(6, step=2)
+    even = Constraint("even", "algebra", lambda e, b: ["odd"] if e["n"] % 2 else [])
+
+    def room(*more):
+        return Design("n", {"n": n}, minimize(n), lambda d, e: None, [even, *more]).solve().room()["n"]
+    r = room((n <= 9).named("top"), (n >= 3).named("floor"))
+    assert (r.lo, r.below, r.hi, r.above) == (4, ["floor"], 8, ["top"])
+    assert room().lo is room().hi is None               # down to 0 and up to double
+
+
+# -- worked out by a function, in sections, refused by name ---------------------------------
+
+def whole_layers(x, layer):
+    return math.ceil(x / layer) * layer
+
+
+def test_calc_is_a_number_by_any_function_and_says_which():
+    a, layer = choice(1.1), fixed(0.5)
+    up = derived(calc(whole_layers, a + 0.1, layer))
+    d = Design("c", {"a": a, "layer": layer, "up": up}, minimize(a), lambda d, e: None,
+               [(calc(whole_layers, a, 0.5) <= 2).named("top")])
+    assert d.solve().env["up"] == 1.5
+    assert d.constraints[0].text() == "algebra whole_layers(a, 0.5) <= 2"
+    with pytest.raises(ValueError, match="up is derived from a"):
+        Design("c", {"up": up, "a": a, "layer": layer}, minimize(a), lambda d, e: None)
+
+
+def sectioned(sections):
+    a, b, lay = choice(1.0, "mm"), choice(2.0), limit(DEFAULT_LIMITS, "layer", "mm")
+    v = {"layer": lay, "a": a, "b": b, "c": derived(a * 2)}
+    return Design("s", v, minimize(a), lambda d, e: None,
+                  [(a <= 1.5).named("cap").on("physical"), (b <= 3).named("look").on("design")],
+                  sections=sections)
+
+
+def test_explain_prints_by_the_designs_own_sections():
+    s = sectioned({"Yours": ("a",), "Settled": ("b",), "Worked out: c": ("c",),
+                   "Limits": ("layer",)}).solve()
+    short, full = s.explain(room=True), s.explain(room=True, all=True)
+    assert "c = 2  [derived]" not in short and "layer = " not in short
+    assert "2 more variables" in short and "more variables" not in full
+    heads = [full.index(h) for h in ("\nYours", "\nSettled", "\nWorked out: c", "\nLimits",
+                                     "look [algebra]", "cap [algebra]")]
+    assert heads == sorted(heads) and "a = 1 mm  [choice]" in full
+    assert "a = 1 mm  from" in short.split("ROOM")[1] and "b = 2" not in short.split("ROOM")[1]
+    assert "b = 2  from" in full.split("ROOM")[1]
+
+
+@pytest.mark.parametrize("sections", [
+    {"Yours": ("a", "b", "c")}, {"Yours": ("a", "b", "c", "layer"), "More": ("a",)},
+    {"Yours": ("a", "b", "c", "layer", "d")}])
+def test_every_variable_is_in_exactly_one_section(sections):
+    with pytest.raises(ValueError, match="sections"):
+        sectioned(sections)
+
+
+def refusing(a=1.0, build=lambda d, e: "piece", **kw):
+    v = {"a": (n := choice(a)), "root": derived(calc(math.sqrt, n))}
+    return Design("f", v, minimize(n), build,
+                  [Constraint("solid", "mesh", lambda e, b: [] if b else ["hollow"]),
+                   Constraint("slice", "section", lambda e, b: ["thin"] if e["a"] > 3 else []),
+                   (n <= 9).named("cap")], **kw)
+
+
+def test_refused_names_the_rule_and_goes_no_further_than_the_tier_that_fails():
+    built = []
+
+    def build(d, e):
+        built.append(e["a"])
+        return "piece"
+    assert refusing(build=build).refused() == [] and built == [1.0]
+    assert refusing(5.0, lambda d, e: None).refused() == ["slice: thin"]     # "solid" not asked
+    assert refusing(20.0, build).refused() == ["cap: 20.00 > 9.00"] and built == [1.0]
+    assert refusing(1.0, lambda d, e: None).refused("section") == []
+    with pytest.raises(Infeasible, match="slice: thin$"):
+        refusing(5.0, lambda d, e: None).solve()
+
+
+def test_what_cannot_be_built_is_one_refusal_not_an_error():
+    def build(d, e):
+        raise ZeroDivisionError("no size")
+    assert refusing(build=build).refused() == ["cannot be built: no size"]
+    assert refusing().refused(a=-1.0)[0].startswith("cannot be built: ")     # in the env already
+
+
+def test_a_lock_bears_another_machines_rounding_of_what_is_derived_only(tmp_path):
+    f = tmp_path / "solved.lock"
+    refusing(lock_file=f).solve().write_lock()
+
+    def off(name, by):
+        data = json.loads(f.read_text())
+        data["base"]["solved_for"]["values"][name] *= 1 + by
+        (g := tmp_path / "off.lock").write_text(json.dumps(data))
+        return refusing(lock_file=g).lock()
+    assert off("root", 1e-9).env["root"] == 1.0
+    for name, by in (("root", 1e-3), ("a", 1e-9)):
+        with pytest.raises(ValueError, match="stale lock"):
+            off(name, by)
