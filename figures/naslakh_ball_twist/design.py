@@ -1,9 +1,11 @@
 """The naslakh ball as a design: its variables, the rules it must meet, and what binds.
 
-`search="twist"` (the ball as printed): twist is solved: the most the widths allow, 0-120.
-`search="R"` (the question turned round): twist fixed at that solved value, the smallest ball
-that holds.
+`search="twist_deg"` (the ball as printed): the twist is solved: the most the widths allow, 0-120.
+`search="ball_radius_mm"` (the question turned round): the twist fixed at the one solved for the
+same choices and drawings, the smallest ball that holds. A name says its unit: _mm, _deg; without
+one it is a plain number.
 """
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -13,8 +15,8 @@ from ulzy3d.ball.features import bevels, flat_band, flat_depth, ring_ends
 from ulzy3d.ball.measure import brim, ledge_width, notched_ring, stands_back
 from ulzy3d.band import band_ground
 from ulzy3d.brim import LEAST
-from ulzy3d.design import (Constraint, Design, Measure, choice, derived, free, limit, maximize,
-                           minimize, override)
+from ulzy3d.design import (Constraint, Design, Measure, choice, choose, derived, free, limit,
+                           maximize, minimize, override)
 from ulzy3d.design.rules import prints
 from ulzy3d.drawings import Drawing, fingerprint
 from ulzy3d.joints.lattice import narrow
@@ -52,8 +54,8 @@ class Drawings:
         }
 
 
-def summary(R: float, twist: float) -> str:
-    how = f"{twist:.0f} deg of twist" if twist else "sliding straight"
+def summary(R: float, twist_deg: float) -> str:
+    how = f"{twist_deg:.0f} deg of twist" if twist_deg else "sliding straight"
     return (f"{NAME}: {2 * R:.0f} mm ball of 2 parts, ornament and ground, that screw "
             f"together, {how}; supports under the lower half")
 
@@ -62,31 +64,31 @@ def _build(env, draw: Drawings, seams: tuple[float, float]) -> BallFigure:
     """The ball composed from its steps. seams: radii of the black ring's two edges, of the
     sign's disc. Every radius of a round seam is `top.seam_r(c)`, where the chart puts it. The
     parts are made when first asked for: the sections' checks need only the steps."""
-    R, inset = env["R"], env["inset"]
-    sphere = Sphere(R, env["foot_r"], SEGMENTS)
+    R, inset = env["ball_radius_mm"], env["sign_in_balls"]
+    sphere = Sphere(R, env["foot_radius_mm"], SEGMENTS)
     top = project(draw.sign.place(*draw.sign.on_ring(1.0)), CHART, sphere, inset * R)
-    screw = Screw.through(sphere, env["twist"], DIVISIONS)
-    seam = carry(top, screw, env["gap"], env["sweep"], env["wall"])
+    screw = Screw.through(sphere, env["twist_deg"], DIVISIONS)
+    seam = carry(top, screw, env["min_gap"], env["sweep_mm"], env["strip_width_mm"])
 
     def make():
         ends = ring_ends(sphere, seam, [
-            (top.seam_r(c), env["hoop_end"] if c == max(seams) else env["ring_end"])
+            (top.seam_r(c), env["hoop_ledge_mm"] if c == max(seams) else env["ring_ledge_mm"])
             for c in seams])
-        n = int(env["band_n"])
-        band = band_ground(R, draw.band.ground(), n, env["band_depth"], env["band_wall"],
+        n = int(env["meander_repeats"])
+        band = band_ground(R, draw.band.ground(), n, env["meander_depth_mm"], env["meander_wall_deg"],
                            segments=SEGMENTS).rotate((0, 0, BAND_TURN * 360 / n))
-        bev = bevels(sphere, seam, env["bevel"])
-        h = flat_depth(sphere, seam, top.seam_r(seams[0]), env["ring_end"])
-        # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
-        notch = env["notch"] + seam.lattice.xy_gap / 2 if env["notch"] > 0 else 0.0
+        bev = bevels(sphere, seam, env["foot_bevel_mm"])
+        h = flat_depth(sphere, seam, top.seam_r(seams[0]), env["ring_ledge_mm"])
+        # cut from half the gap outside the ring: that much deeper, to be `notch_mm` into the ring
+        notch = env["notch_mm"] + seam.lattice.xy_gap / 2 if env["notch_mm"] > 0 else 0.0
         flat = flat_band(sphere, seam, top.seam_r(seams[0]), top.seam_r(seams[1]), h, notch,
-                         env["lip"])
+                         env["lip_mm"])
         shared = ends + flat["cut"]
         ink = seam.part("ink").add(flat["ink"]).cut(shared).cut(bev["ink"])
         ground = seam.part("ground").add(flat["ground"]).cut(shared).cut(band).cut(bev["ground"])
         return [ink, ground], {"ring_ends": ends, "band": band, "flat": flat, "flat_z": h,
                                "bevels": bev}
-    return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist"]))
+    return BallFigure(NAME, sphere, top, screw, seam, make, summary(R, env["twist_deg"]))
 
 
 def _widths(k: str, why: str) -> Constraint:
@@ -108,91 +110,129 @@ def _moves(env, b) -> list[str]:
 
 
 def _flat_above_bed(env, b, ring_in: float) -> float:
-    return b.sphere.low - flat_depth(b.sphere, b.seam, b.top.seam_r(ring_in), env["ring_end"])
+    return b.sphere.low - flat_depth(b.sphere, b.seam, b.top.seam_r(ring_in), env["ring_ledge_mm"])
 
 
 def _pulled_ring(env, b, ring_in: float) -> tuple[float, float]:
-    return notched_ring(b, b.top.seam_r(ring_in), env["lip"] - b.features["flat_z"])
+    return notched_ring(b, b.top.seam_r(ring_in), env["lip_mm"] - b.features["flat_z"])
 
 
-def design(search: str = "twist", *, draw: Drawings = Drawings()) -> Design:
-    """draw: other drawings than the ball's own."""
-    if search not in ("twist", "R"):
-        raise ValueError(f"search is 'twist' or 'R', not {search!r}")
+def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
+           draw: Drawings = Drawings()) -> Design:
+    """`choices`: other values for what is picked, by name; `draw`: other drawings."""
+    if search not in ("twist_deg", "ball_radius_mm"):
+        raise ValueError(f"search is 'twist_deg' or 'ball_radius_mm', not {search!r}")
 
     @cache
     def seams() -> tuple[float, float]:
         """Measured when first asked for: a sign without them still makes a design."""
         return rings(draw.sign)
 
-    if search == "twist":
+    # ---- PHYSICAL LIMITS: print, material, hand; not ours to choose ------------------------
+    given = {
+        "layer": limit(LIMITS, "layer", "mm", "as sliced"),
+        "bead": limit(LIMITS, "bead", "mm", "one line of plastic"),
+        "min_gap": limit(LIMITS, "min_gap", "mm", "square to the helical walls"),
+        "min_xy_wall": limit(LIMITS, "min_xy_wall", "mm", "three beads"),
+        "load_z_wall": limit(LIMITS, "load_z_wall", "mm", "a level skin that bears a load"),
+        "finger_catch": limit(LIMITS, "finger_catch", "mm", "round the ring's side, into the ring: "
+                                                            "the ball is pulled apart, not turned"),
+        "elephant_foot": limit(LIMITS, "elephant_foot", "mm", "both parts' edges at the foot, "
+                                                              "which would catch going together"),
+    }
+    layer = given["layer"]
+
+    # ---- the search ------------------------------------------------------------------------
+    if search == "twist_deg":
         twist = free(0, 120, step=1.0, unit="deg",
                      why="solved: as much twist as the widths allow")
-        R = choice(22.5, "mm", "45 mm across, the reference ball's size; on 40 mm the white "
-                               "channels come out under the `wall` chosen near the rim")
+        radius = choice(22.5, "mm", "45 mm across, the reference ball's size; on 40 mm the white "
+                                    "channels come out under the `strip_width_mm` chosen near the "
+                                    "rim")
         objective, lock = maximize(twist), Path(__file__).with_name("solved.lock")
     else:
-        base = design("twist", draw=draw).lock().env["twist"]
-        twist = derived(base, "deg", "the base design's solved twist (solved.lock): as much as "
-                                   "the widths allow")
-        R = free(18.0, 30.0, step=0.05, unit="mm",
-                 why="searched: the smallest ball that keeps the widths at that twist")
-        objective, lock = minimize(R), None
+        # the twist of the same choices and drawings: today's lock holds for no other
+        if not choices and draw.sign is NASLAKH and draw.band is MEANDER:
+            base = design().lock().env["twist_deg"]
+        else:
+            base = design(choices=choices, draw=draw).solve("section").env["twist_deg"]
+        twist = derived(base, "deg", "the twist of the ball as printed, solved for the same "
+                                     "choices and drawings: as much as the widths allow")
+        radius = free(18.0, 30.0, step=0.05, unit="mm",
+                      why="searched: the smallest ball that keeps the widths at that twist")
+        objective, lock = minimize(radius), None
 
-    lip = choice(1.5, "mm", "of ring under the notch, for the finger to pull on")
-    ring_end = override(0.8, LIMITS.min_xy_wall, "mm",
-                        "two beads: the ring's ledges, and the ring behind the notch; it is 2 mm "
-                        "wide, a finger's catch and 1.2 do not both fit")
-
-    # ---- DESIGN CHOICES: decided on purpose, free to change --------------------------------
-    chosen = {
-        "R": R,
-        "inset": choice(0.88, "", "the sign fills 88% of the ball; outside it the white hoop, "
-                                  "3.5 mm at the middle: more sign, a thinner hoop"),
-        "foot_r": choice(11.0, "mm", "like the reference ball's; smaller, more of the ball on "
-                                     "supports, larger, more of it flat"),
-        "lip": lip,
-        "band_n": choice(6, "", "periods of the meander round the hoop: 10 mm tall"),
-        "band_depth": choice(0.7, "mm", "how far the meander stands out"),
-        "band_wall": choice(50.0, "deg", "the meander's walls, from flat: steeper than the 45 "
-                                         "that print"),
-        "wall": override(1.6, LIMITS.min_xy_wall, "mm",
-                         "strips and gaps: the ground's strips are tall and thin"),
-        "ring_end": ring_end,
+    # ---- YOURS: decided on purpose, free to change -----------------------------------------
+    looks = {
+        "ball_radius_mm": radius,
+        "sign_in_balls": choice(0.88, "", "the sign fills 88% of the ball; outside it the white "
+                                          "hoop, 3.5 mm at the middle: more sign, a thinner hoop"),
+        "meander_repeats": choice(6, "", "periods of the meander round the hoop: 10 mm tall",
+                                  step=1),
+        "meander_depth_mm": choice(0.7, "mm", "how far the meander stands out"),
     }
+    lip = choice(1.5, "mm", "of ring under the notch, for the finger to pull on")
+    feel = {"lip_mm": lip}
+
+    # ---- SETTLED: picked, and any of a range would do --------------------------------------
+    strip = override(1.6, LIMITS.min_xy_wall, "mm",
+                     "strips and gaps: the ground's strips are tall and thin")
+    ring_ledge = override(0.8, LIMITS.min_xy_wall, "mm",
+                          "two beads: the ring's ledges, and the ring behind the notch; it is 2 mm "
+                          "wide, a finger's catch and 1.2 do not both fit")
+    settled = {
+        "strip_width_mm": strip,
+        "ring_ledge_mm": ring_ledge,
+        "meander_wall_deg": choice(50.0, "deg", "the meander's walls, from flat: steeper than the "
+                                                "45 that print"),
+        "foot_radius_mm": choice(11.0, "mm", "like the reference ball's; smaller, more of the "
+                                             "ball on supports, larger, more of it flat"),
+    }
+
+    # ---- WORKED OUT ------------------------------------------------------------------------
+    worked = {
+        "hoop_ledge_mm": derived(given["min_xy_wall"], "mm", "the hoop's ledges, three beads: two "
+                                                             "peeled off their supports"),
+        "notch_mm": derived(given["finger_catch"], "mm", "round the ring's side, into the ring: "
+                                                         "the ball is pulled apart, not turned"),
+        "foot_bevel_mm": derived(given["elephant_foot"], "mm", "both parts' edges at the foot, "
+                                                               "which would catch going together"),
+        "sweep_mm": derived(layer / 2, "mm", "half a layer: a layer is level, so its sides are "
+                            "off by up to that along the screw, and rubbed; the hole is swept "
+                            "along it as far each way"),
+    }
+    sections = {
+        "Solved": {"twist_deg": twist} if search == "twist_deg" else {"ball_radius_mm": radius},
+        "Yours: size and looks": {k: x for k, x in looks.items()
+                                  if search == "twist_deg" or k != "ball_radius_mm"},
+        "Yours: feel": feel, "Settled": settled,
+        "Worked out": worked if search == "twist_deg" else {"twist_deg": twist, **worked},
+        "Limits": given,
+    }
+    # each after those it is worked out from
+    v = {**given, **{k: x for title, group in sections.items() if title != "Limits"
+                     for k, x in group.items()}}
+
+    choose(NAME, v, choices)
+
+    # ---- RULES -----------------------------------------------------------------------------
     wanted = [
-        _widths("ink", "strokes held to the `wall` chosen, at the ball's every section"),
-        _widths("ground", "the white strips held to the `wall` chosen, not to the print limit; "
-                          "this is what stops the twist"),
+        _widths("ink", "strokes held to the `strip_width_mm` chosen, at the ball's every section"),
+        _widths("ground", "the white strips held to the `strip_width_mm` chosen, not to the print "
+                          "limit; this is what stops the twist"),
         (Measure("ring behind notch", "mesh", lambda env, b:
-                 _pulled_ring(env, b, seams()[0])[1] - env["ring_end"]) >= -TOL).because(
-            "the `ring_end` chosen is left to pull by"),
+                 _pulled_ring(env, b, seams()[0])[1] - env["ring_ledge_mm"]) >= -TOL).because(
+            "the `ring_ledge_mm` chosen is left to pull by"),
         # printed with a 5 mm brim all the same: a rule of thumb, not a limit
         (Measure("stands without a brim", "section", lambda env, b:
                  brim(b, LIMITS.max_speed)) < LEAST).because(
             "the slicer's rule of thumb, from height and first layer; what keeps the foot large"),
     ]
-
-    # ---- PHYSICAL LIMITS: print, material, hand; not ours to choose ------------------------
-    layer = limit(LIMITS, "layer", "mm", "as sliced")
-    given = {
-        "gap": limit(LIMITS, "min_gap", "mm", "square to the helical walls"),
-        "layer": layer,
-        "hoop_end": limit(LIMITS, "min_xy_wall", "mm", "the hoop's ledges, three beads: two "
-                                                       "peeled off their supports"),
-        "notch": limit(LIMITS, "finger_catch", "mm", "round the ring's side, into the ring: "
-                                                     "the ball is pulled apart, not turned"),
-        "bevel": limit(LIMITS, "elephant_foot", "mm", "both parts' edges at the foot, which "
-                                                      "would catch going together"),
-    }
-    sweep = derived(layer / 2, "mm",
-                    "half a layer: a layer is level, so its sides are off by up to that along "
-                    "the screw, and rubbed; the hole is swept along it as far each way")
     physical = [
-        (ring_end >= 2 * LIMITS.bead).named("ring ledges").because(
-            "two beads, whatever `ring_end` is chosen: one alone holds to nothing beside it"),
+        (ring_ledge >= 2 * LIMITS.bead).named("ring ledges").because(
+            "two beads, whatever `ring_ledge_mm` is chosen: one alone holds to nothing beside it"),
         (lip >= LIMITS.load_z_wall).named("lip holds a pull").because(
-            "a level skin that bears a load, however thin a `lip` is chosen"),
+            "a level skin that bears a load, however thin a `lip_mm` is chosen"),
         Constraint("joint invariants", "section",
                    lambda env, b: b.seam.lattice.check_invariants(LIMITS),
                    "gap, wall and the helix's slope within the print limits (45 deg)"),
@@ -231,14 +271,14 @@ def design(search: str = "twist", *, draw: Drawings = Drawings()) -> Design:
                    "the parts keep the whole gap, slid along the screw either way"),
     ]
 
-    v = {"twist": twist, **chosen, **given, "sweep": sweep}
     cons = [c.on(basis) for basis, rules in (
         ("design", wanted), ("physical", physical), ("evidence", evidence),
         ("function", works)) for c in rules]
     return Design(NAME, v, objective, lambda d, env: _build(env, draw, seams()), cons,
-                  lock_file=lock, variant="base" if search == "twist" else "R",
+                  lock_file=lock, variant="base" if search == "twist_deg" else "ball_radius_mm",
                   drawn={"chart": CHART, **draw.hashes(), "band_turn": BAND_TURN,
-                         "divisions": DIVISIONS, "segments": SEGMENTS}, limits=LIMITS)
+                         "divisions": DIVISIONS, "segments": SEGMENTS}, limits=LIMITS,
+                  sections={k: tuple(g) for k, g in sections.items()})
 
 
 DESIGN = design()

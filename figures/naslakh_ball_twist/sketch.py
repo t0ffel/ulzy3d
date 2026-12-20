@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.append(str(REPO))      # run as a script, it finds only its own folder
 from figures.naslakh_ball_twist.design import DESIGN  # noqa: E402
 
-BALL = replace(DESIGN.build(DESIGN, {**DESIGN.lock().env, "twist": 0.0}),
+BALL = replace(DESIGN.build(DESIGN, {**DESIGN.lock().env, "twist_deg": 0.0}),
                name="naslakh_ball_straight")
 OUT = REPO / "build" / BALL.name
 COLOURS = [(48, 44, 52), (236, 226, 200)]
