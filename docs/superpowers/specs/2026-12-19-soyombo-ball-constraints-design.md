@@ -233,10 +233,15 @@ the most there can be.
 | Source | Variables |
 |---|---|
 | **solved** | `height`: minimise over 8-14, step one layer (0.2) |
-| **choice** | `ball_r` 15, `play` 1.0, `lug` 1.0, `fit` 0.15, `flange` 2.8, `ledge` 2.8, `lug_z` 1.4, `cap_bevel` 0.4; `tip_r` 0.6; `protection` 0.5; `moon_size` 1.7156 and `flame_size` 0.7123, their widths as shares of the sun's; `halo_r` 17.6, `halo_d` 0.5; `band_n` 6, `band_cut` 0.7, `band_wall` 50; `pin_r` 3, `pin_l` 16, `pin_end` 0.3; `edge` 3.8, `slope` 0.75; `hang_r` 1.5, `hang_bevel` 0.4; `web_h` 3, `web_moon` 8, `web_flame` 4 |
+| **choice** | `ball_r` 15, `play` 1.0, `lug` 1.0, `fit` 0.15, `flange` 2.8, `ledge` 2.8, `lug_z` 1.4, `cap_bevel` 0.4; `tip_r` 0.6; `protection` 0.5; `moon_size` 1.7156 and `flame_size` 0.7123, their widths as shares of the sun's; `halo_d` 0.5; `band_n` 6, `band_cut` 0.7, `band_wall` 50; `pin_r` 3, `pin_l` 16, `pin_end` 0.3; `edge` 3.8, `slope` 0.75; `hang_r` 1.5, `hang_bevel` 0.4; `web_h` 3, `web_moon` 8, `web_flame` 4 |
 | **override** | `gap` 0.3 (of `min_gap` 0.2); `collar` 1.5 and `hoop_wall` 1.35 (of `min_xy_wall` 1.2); `pin_play` 0.06 (of `min_gap` 0.2: a push fit) |
 | **limit** | `layer`, `foot` = `elephant_foot` |
-| **derived** | `wall` = collar + lug + fit + hoop_wall (4.0); `ring_r` = ball_r + gap + wall (19.3); `rim` = height - flange; `lug_top` = rim - ledge; `floor` = lug_top - lug_z; `pin_deep` = pin_l / 2 + pin_end; `moon_scale`, `flame_scale` = size x 2 ball_r / the art's width; `stand_off` = ring_r / 6, from ring to moon and to flame; `moon_y`, `flame_y`: where `cradle` and `foot` stand that far off |
+| **derived** | `wall` = collar + lug + fit + hoop_wall (4.0); `ring_r` = ball_r + gap + wall (19.3); `rim` = height - flange; `lug_top` = rim - ledge; `floor` = lug_top - lug_z; `pin_deep` = pin_l / 2 + pin_end; `moon_scale`, `flame_scale` = size x 2 ball_r / the art's width; `halo_r` = ring_r - 1.7 (17.6); `stand_off` = ring_r / 6, from ring to moon and to flame; `moon_y`, `flame_y`: where `cradle` and `foot` stand that far off |
+
+**Solved is not all that is computed.** Twelve more numbers, the derived ones, follow from the choices by
+plain sums. `height` alone is searched for, as it is the one number with both a direction (lower is
+better) and rules that stop it. The rest have no "better" a computer could know: they are taste,
+or are right as soon as their rules hold.
 
 Moon and flame are sized by the sun, the sunburst by the ring it sits on. `band_n` is how large the
 meander's relief is: fewer periods, larger cells (6 gives 1.28 mm, 4 gives 1.9). `pin_l` is a size that
