@@ -482,6 +482,43 @@ def test_a_value_that_cannot_be_built_is_one_that_fails():
     assert e.value.errors == ["cannot be built: no size"]
 
 
+def capped(build):
+    x, a = free(0, 10, step=1.0), choice(1.0)
+    return Design("c", {"x": x, "a": a}, maximize(x), build,
+                  [(a <= 9).named("cap"), Constraint("slice", "section", lambda e, b: [])])
+
+
+def test_an_algebra_rule_is_named_though_the_build_it_stopped_would_raise():
+    def build(d, e):
+        if e["a"] > 9:
+            raise ValueError("math domain error")
+        return e["x"]
+    d = capped(build)
+    assert d.refused(a=20.0) == d.refused(a=20.0, x=0.0) == ["cap: 20.00 > 9.00"]
+
+
+def test_solve_names_the_algebra_rule_where_the_build_it_stopped_raises():
+    x = free(0, 10, step=1.0)
+
+    def build(d, e):
+        if e["x"] > 4:
+            raise ValueError("no size")
+        return e["x"]
+    d = Design("c", {"x": x}, maximize(x), build,
+               [(x <= 4).named("cap"), Constraint("slice", "section", lambda e, b: [])])
+    assert d.solve().binding == ["cap"]
+    never = Design("n", {"x": (y := free(0, 10, step=1.0))}, maximize(y), build,
+                   [(y <= -1).named("cap"), Constraint("slice", "section", lambda e, b: [])])
+    with pytest.raises(Infeasible, match="cap: 0.00 > -1.00") as e:
+        never.solve()
+    assert e.value.errors == ["cap: 0.00 > -1.00"]
+
+
+def test_a_failing_algebra_rule_is_the_same_answer_found_or_given():
+    d = capped(lambda d, e: e["x"])
+    assert d.refused(a=20.0) == d.refused(a=20.0, x=0.0) == ["cap: 20.00 > 9.00"]
+
+
 def test_a_lock_bears_another_machines_rounding_of_what_is_derived_only(tmp_path):
     f = tmp_path / "solved.lock"
     refusing(lock_file=f).solve().write_lock()

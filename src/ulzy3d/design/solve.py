@@ -147,13 +147,15 @@ class Design:
         Where the searched variable has no value, its own or in `override`, it is solved first,
         up to the sections' rules, with what is in `override` standing; the rules up to `upto`
         are then asked at that value, which is what `solve` would lock. Where none will do, what
-        stands against the last value tried."""
+        stands against the last value tried, asked as if it were given."""
         v = self._searched()
         if v is not None and v.value is None and v.name not in override:
             try:
                 x, _ = self._walk(v, min(upto, "section", key=TIERS.index), override)
-            except Infeasible as e:
-                return e.errors
+            except Infeasible:
+                # the last value tried, the range's far end, answered as if it were given
+                last = v.lo if self.objective[0] == "maximize" else v.hi
+                return self._refused(upto, {**override, v.name: last}, [])
             override = {**override, v.name: x}
         return self._refused(upto, override, [])
 
@@ -232,7 +234,12 @@ class Design:
                 errs = self._errors(env, min(upto, "section", key=TIERS.index), piece)
                 return errs if errs or upto != "mesh" else self._errors(env, upto, piece)
             except (ValueError, ArithmeticError) as e:
-                return [("cannot be built", str(e))]
+                # numbers an algebra rule refuses are what is named, not the build they broke
+                try:
+                    errs = self._errors(self._env(**{**override, v.name: x}), "algebra")
+                except (ValueError, ArithmeticError):
+                    errs = []
+                return errs or [("cannot be built", str(e))]
 
         def binds(good: float, bad: float, errs: list[tuple[str, str]]) -> list[str]:
             """What fails just past the edge between `good`, which passes, and `bad`, which
