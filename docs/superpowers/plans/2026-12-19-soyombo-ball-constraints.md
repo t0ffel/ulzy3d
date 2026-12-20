@@ -326,22 +326,26 @@ def test_pieces_are_made_only_when_asked_for():
 
 **Files:**
 - Create: `figures/soyombo_ball/design.py`, `figures/soyombo_ball/solved.lock` (by `make solve`)
-- Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
+- Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`,
+  `src/ulzy3d/limits.py`, `src/ulzy3d/design/`, `tests/test_design.py`,
+  `figures/naslakh_ball_twist/solved.lock` (solved again, for the new limits)
 
 **Interfaces:**
 - Consumes: Task 1's `play`, Task 4's `art`, `parts`, `connectors`, `figure`.
 - Produces, in `ulzy3d.design`: `calc(fn: Callable[..., float], *args: Expr | float) -> Expr`, for roots and
-  rounding; `Design(..., sections:
+  rounding, with a `__str__` naming `fn` and its arguments, as a lock writes rules down; `Design(..., sections:
   Mapping[str, tuple[str, ...]] = {})`: every variable in exactly one section when given, else
   ValueError; `explain` then prints the variables by section, in order, each with its source in
-  brackets as now, and the rules by basis after; `explain(all=False)` leaves out sections whose name starts
-  with `Worked out` and says how many variables it left out. Without sections, as today. Tests in `tests/test_design.py`.
+  brackets as now, and the rules by basis after; `explain(room=False, all=False)`, `room` as it is: without `all`, sections whose name
+  starts with `Worked out` are left out, with a line saying how many variables, and so are numbers
+  outside a `Yours` section from the room's. Without sections, as today. Tests in `tests/test_design.py`.
 - Produces: `design(**art: Art) -> Design`, `DESIGN`; lock variant `"base"`. `art` swaps drawings by
   keyword (`flame`, `moon`, `meander`, `rays`); `drawn` holds each one's `digest()`.
 
 Variables, rules, tiers and bases: exactly the spec's tables, rule names as below, the
 variables in the spec's sections: `Yours: size and looks`, `Yours: feel`, `Solved`, `Worked out: sun`, and so
-on. The five new limits go into `PrintLimits`.
+on. `Design(..., limits=LIMITS)`, and `LIMITS` handed to every check that takes limits, as the naslakh
+design does. The five new limits go into `PrintLimits`.
 `ring_height_mm = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
 `minimize(ring_height_mm)`. For this task every shape stays as
 it is, so where the spec's formula gives another value than today's, the variable is a choice holding today's:
@@ -393,15 +397,18 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   "stale lock".
 
 - [ ] **Step 2: Run them** — FAIL, no module `design`.
-- [ ] **Step 3: Write `design.py`.** Run `make solve FIG=soyombo_ball` (about 2 minutes: some 8
+- [ ] **Step 3: Add the five limits, then solve the naslakh ball again.** Every limit is in its lock, so it
+  is refused as stale until `make solve FIG=naslakh_ball_twist` (about 90 s). In the diff of its
+  `solved.lock` only the five new names under `limits` may appear; twist stays 76.
+- [ ] **Step 4: Write `design.py`.** Run `make solve FIG=soyombo_ball` (about 2 minutes: some 8
   tries at 12 s). Expected: `ring_height_mm = 11 [pinned]`, `ring_height_mm_min=10.8`, binding `socket works`: just
   under 10.8 the play is still within 1.0, but the mechanics' check already fails.
-- [ ] **Step 4: Cut `model.py`** to its docstring and `PIECE = DESIGN.lock().piece()`. Delete the
+- [ ] **Step 5: Cut `model.py`** to its docstring and `PIECE = DESIGN.lock().piece()`. Delete the
   tests a rule now covers: overlap, pin fit, hanging tilt and hole wall, bridges, ray clearance. Keep
   the cord passing through, rays' height, and all the others.
-- [ ] **Step 5: Run** `make test FIG=soyombo_ball` and `uv run pytest tests/test_figures.py` — PASS,
-  shapes unchanged.
-- [ ] **Step 6: Commit** "soyombo_ball: defined by its constraints, height pinned at 11, locked".
+- [ ] **Step 6: Run** `make test FIG="soyombo_ball naslakh_ball_twist"` and `uv run pytest tests/test_figures.py
+  tests/test_design.py` — PASS, shapes unchanged.
+- [ ] **Step 7: Commit** "soyombo_ball: defined by its constraints, height pinned at 11, locked".
 
 ### Task 6: The height solved, the rest worked out
 

@@ -235,7 +235,8 @@ the most there can be.
 ending is a plain number, and says of what: `meander_repeats`, `moon_width_in_suns`.
 
 Ten are yours. One is solved. All others are worked out, and nobody need look at them: `make solve`
-prints the first two groups, and the third only when asked (`explain(all=True)`).
+prints the first two groups, and the third only when asked (`explain(all=True)`). It also prints the room of your ten: how far each
+could go before a quick rule stops it (`Solution.room`).
 
 ### 1. Yours
 
@@ -297,7 +298,8 @@ prints the first two groups, and the third only when asked (`explain(all=True)`)
 | `moon_y_mm`, `flame_y_mm` | | `cradle`, `foot` at `ring_distance` | places |
 
 Limits (`PrintLimits`): `layer`, `min_gap`, `min_xy_wall`, `load_z_wall`, `max_slope_deg`,
-`elephant_foot`, as they are, and five new ones, so that no figure has to choose them again:
+`elephant_foot`, as they are, and five new ones, so that no figure has to choose them again. Every limit is written into every lock, so
+adding them means solving the naslakh ball again; its answer does not change:
 
 | New limit | Value | Meaning | Rests on |
 |---|---|---|---|
