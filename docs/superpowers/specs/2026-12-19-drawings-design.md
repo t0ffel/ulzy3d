@@ -95,7 +95,7 @@ only which it uses and how big, deep and where.
   would try to change it, and says where the drawing comes from (the moon's: two equal circles half a ring radius apart).
 - What a redrawing must keep stays in code, with the `Drawing` record. It names each mark it needs, so that a file without one is
   refused, and a redrawing cannot loosen what the figure asks of it. Names are checked against, not merely read.
-- The loader reads paths of lines, cubics and circular arcs. Inkscape's layers (groups) and its
+- The loader is our own and small, with no library: what it does not know, it must refuse. It reads paths of lines, cubics and circular arcs. Inkscape's layers (groups) and its
   notes in its own namespace are read through. Anything else that draws or moves (transforms, text,
   other shapes, images) is refused by name, not skipped: a drawing half read would print.
 - Contours are filled even-odd: editors do not keep their direction.
@@ -176,21 +176,13 @@ ring away, not a sixth. Both ridge, the body is one piece, the cap clears by 1.5
 None of those read state what a redrawing must keep; that is ours, as here a joint and a hanging hole
 depend on the drawing.
 
-## Approaches
-
-- **A. Leave the drawings in code, only gather them in one module.** Least work; a drawing still cannot be opened or redrawn
-  without Python.
-- **B. SVG files, read by a small loader of our own: chosen, 2026-12-20.** Costs the loader, and noisy diffs.
-- **C. SVG files, read by a library** (`svgpathtools`, `svgelements`). Reads more than is wanted, transforms and
-  text too, where refusing them by name is the point; and is one more dependency.
-
 ## Files
 
 | File | Holds |
 |---|---|
 | `src/ulzy3d/drawings/__init__.py` | `Drawing`: outline, marks, what it must keep, `place`, `on_ring`, `gap`, `check`; `svg_drawing` |
-| `src/ulzy3d/relief.py` | + `ridge`, `along`, `to_edge`, from the ball's `parts.py` |
-| `src/ulzy3d/emblem.py` | + `FLAME`, `MOON`, `RAYS`; `flame_section` and its splines go |
+| `src/ulzy3d/relief.py` | + `ridge`, `along`, `to_edge`, `within`, from the ball's `parts.py` |
+| `src/ulzy3d/emblem.py` | + `FLAME`, `MOON`, `RAYS`; `flame_section`, its splines and `SIDE_TIP` go |
 | `src/ulzy3d/drawings/` | beside it, the SVG files, all of them, and `README.md`, how to redraw one |
 | `figures/soyombo_ball/drawings.py` | `DRAWINGS` filled from the engine's drawings; today's circles, hulls and numbers go |
 | `figures/soyombo_ball/parts.py` | flame and moon by `ridge`, rays by `slab`; its own two ridges go |
@@ -205,6 +197,8 @@ Volume and area of every part, as the constraints work leaves them in `SHAPES`, 
 Two exceptions, each re-recorded in a commit of its own: the body when the moon goes over to `ridge`
 (about 0.5 mm^3), then body and cap when the drawings are read from SVG (arcs finer, the rays by `slab`: the cap by about 6 mm^3).
 
+The spinner's body, its flame read from the file, must hold its volume to 1e-5 as well: checked once.
+
 That the files hold today's shapes is checked once, when they are drawn, and not kept as a test: such a test would fail on
 every redrawing, and need the old splines kept to compare with. Tests that stay ask only what any drawing must keep.
 
@@ -218,12 +212,15 @@ drawn, without a size. That record is where this comes in:
   circles; and the rays' hash, now of a slice in mid bevel, would fall right on one of `slab`'s steps, where the last bits decide
   between 412 and 374 mm^2. The figure makes the rays solid, as it does flame and moon.
 - **The distances to the ring come from the drawings**: `Drawings.gaps(ring_r)`, read off `cradle` and `foot`. The variable
-  `ring_distance_mm`, a sixth of the ring's radius by formula, would contradict a moon drawn closer. It becomes `moon_distance_mm` and
+  `ring_distance_mm` is read off the moon's two circles and used for the flame as well, so a flame redrawn at another distance would be
+  bridged and judged by the moon's. It becomes `moon_distance_mm` and
   `flame_distance_mm`, as either may be redrawn alone; today both are 3.217. `APART` goes, and whatever used the one distance
   (bridges, their widths, the rule "moon stands clear") takes its part's own.
 - The other user of the moon's circles was its bridge. It now ends flat, 1.5 mm past the moon's edge, which is at ring plus
   distance whatever the moon's size. Checked: inside the moon either end is swallowed, and the body is the same.
 - `Drawings.hashes()` sees every drawing change, so the lock is refused as stale until solved again.
-- One rule more: "drawings keep what they must" (`Drawing.check`, each), broken in the tests by a flame with a hole.
+- One rule more: "drawings keep what they must" (`Drawing.check`, each), asked before anything is built, and broken in the tests by
+  a flame whose `foot` was left behind. A hole, or a mark left out, also stops whatever is worked out from the drawing, with an error that names the
+  drawing and what is wrong: `along` and `spot` raise it.
 
 All other variables, formulas and rules stay. If the test print changed a size, that is already in.
