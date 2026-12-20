@@ -43,8 +43,7 @@ shape (height held at 11); the last task puts the formulas in.
 - Test: `tests/test_joints.py` (after the BayonetSocket invariants), `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces:**
-- Produces, beside the class: `height_to_stop(ball_r, gap, foot, play) -> float` and
-  `height_to_hold(ball_r, gap, foot, hold) -> float`, the spec's `height_for_play` and `height_for_hold`, not rounded.
+- Produces, beside the class: `height_to_hold(ball_r, gap, foot, hold) -> float`, the spec's, not rounded.
 - Produces: `BayonetSocket.play -> float` (property): mm the ball can shift along the axis;
   `BayonetSocket.hold -> float`: mm the gap could grow before the ball falls out.
 
@@ -76,18 +75,15 @@ def test_bayonet_socket_hold_is_how_much_wider_the_gap_may_get():
 ```
 
 ```python
-def test_heights_are_the_play_and_the_hold_turned_round():
-    assert height_to_stop(15, 0.3, 0.3, 1.0) == pytest.approx(10.690, abs=1e-3)
+def test_height_to_hold_is_the_hold_turned_round():
     assert height_to_hold(15, 0.3, 0.3, 0.5) == pytest.approx(10.528, abs=1e-3)
-    for gap, want in ((0.2, 0.6), (0.3, 1.0), (0.4, 1.3)):
-        s = BayonetSocket(gap=gap, height=height_to_stop(15, gap, 0.3, want))
-        assert s.play == pytest.approx(want)
-        assert replace(s, height=height_to_hold(15, gap, 0.3, want)).hold == pytest.approx(want)
-    assert height_to_stop(15, 0.3, 0.3, 9.0) == height_to_stop(15, 0.3, 0.3, 4.0)     # past sqrt(K)
+    for gap, want in ((0.2, 0.0), (0.3, 0.5), (0.4, 1.3)):
+        s = BayonetSocket(gap=gap, height=height_to_hold(15, gap, 0.3, want))
+        assert s.hold == pytest.approx(want, abs=1e-9)
 ```
 
 - [ ] **Step 3: Run it.** `uv run pytest tests/test_joints.py -k "play or hold"` — FAIL, no such attributes.
-- [ ] **Step 4: Implement `play`, `hold` and the two heights** by the spec's formulas. Leave `check_invariants` as it is.
+- [ ] **Step 4: Implement `play`, `hold` and `height_to_hold`** by the spec's formulas. Leave `check_invariants` as it is.
 - [ ] **Step 5: Run** `uv run pytest tests/test_joints.py figures/soyombo_ball -k "bayonet or shapes"` — PASS.
 - [ ] **Step 6: Commit** "BayonetSocket: the ball's play as a number; soyombo_ball's shapes recorded".
 
@@ -404,7 +400,7 @@ above 0 and at most `push_fit`; turned 4 deg either way, it hits.
 
 ```python
 @pytest.mark.parametrize("name, value, rule", [
-    ("ring_height_mm", 10.6, "ball play"),     ("ring_height_mm", 10.4, "ball cannot fall out"),
+    ("ring_height_mm", 10.4, "ball cannot fall out"),
     ("moon_width_in_suns", 1.4, "moon stands clear"), ("sun_gap_mm", 0.2, "gap that rolls"),
     ("ring_wall_mm", 3.2, "socket invariants"), ("meander_repeats", 8, "meander cells"),
     ("meander_repeats", 7, "meander meets"),         ("pin_length_mm", 20.0, "dome over the pin"),
@@ -443,7 +439,7 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   is refused as stale until `make solve FIG=naslakh_ball_twist` (about 2 minutes). In the diff of its
   `solved.lock` only the five new names under `limits` may appear; twist stays 76 (tried: so it does).
 - [ ] **Step 4: Write `design.py`.** Run `make solve FIG=soyombo_ball` (one build). Expected:
-  `ring_height_mm = 11 [choice]`, beside `height_for_play_mm` 10.69 and `height_for_hold_mm` 10.53.
+  `ring_height_mm = 11 [choice]`, `sun_in_out_play_mm = 0.963 [derived]`.
 - [ ] **Step 5: Cut `model.py`** to its docstring and `PIECE = DESIGN.lock().piece()`. Delete the
   tests a rule now covers: overlap, pin fit, hanging tilt and hole wall, bridges, ray clearance. Keep
   the cord passing through, rays' height, and all the others.
@@ -456,32 +452,28 @@ def test_lock_is_stale_when_the_joints_defaults_change():
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
 
-- [ ] **Step 1: Change the test:** `DESIGN.lock().env["ring_height_mm"] == pytest.approx(10.8)`. Add:
+- [ ] **Step 1: Change the test:** `DESIGN.lock().env["ring_height_mm"] == pytest.approx(10.6)`. Add:
 
 ```python
 def test_the_lock_has_no_weak_layer():
     s = f.PIECE.socket
     ledge = s.rim - (s._cone - s.collar_r - s.fit)
-    assert (s.height - s.rim, ledge, s.floor) == pytest.approx((2.8, 2.75, 2.8))
+    assert (s.height - s.rim, ledge, s.floor) == pytest.approx((2.8, 2.55, 2.8))
     assert (s.collar, s.outer_r - s.channel_r) == pytest.approx((1.425, 1.425))
 ```
 
 And the figure follows its sun:
 
 ```python
-def test_only_eleven_are_for_the_user_to_choose():
-    assert sum(v.source in ("choice", "override") for v in DESIGN.vars.values()) == 11
+def test_only_ten_are_for_the_user_to_choose():
+    assert sum(v.source in ("choice", "override") for v in DESIGN.vars.values()) == 10
 
 @pytest.mark.slow
-@pytest.mark.parametrize("choices, height, larger", [
-    ({}, 10.8, "height_for_play_mm"),
-    ({"fall_out_margin_mm": 0.6}, 11.2, "height_for_hold_mm"),
-])
-def test_what_sets_the_height_is_shown(choices, height, larger): ...
-    # solved "mesh": `ring_height_mm` == height; `larger` is the larger of the two, and `explain()` prints both
+def test_more_margin_is_a_higher_ring_and_less_play(): ...
+    # `fall_out_margin_mm` 0.6, solved "mesh": 11.2, and sun_in_out_play_mm 0.94 (0.005)
 
 @pytest.mark.slow
-@pytest.mark.parametrize("gap, height", [(0.35, 12.4), (0.40, 13.8)])
+@pytest.mark.parametrize("gap, height", [(0.35, 11.0), (0.40, 11.2)])
 def test_a_wider_gap_is_one_change(gap, height): ...
     # the case this design is for: `sun_gap_mm` alone changed, solved "mesh": `ring_height_mm` == height,
     # ring_radius_mm == 19 + gap, and every other choice as it was
@@ -493,8 +485,8 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
 ```
 
   Run — FAIL: 11, and (2.8, 1.75, 4.0).
-- [ ] **Step 2: `ring_height_mm` becomes a `calc`:** the larger of the two heights, up to a whole layer, less 1e-6 of
-  one for rounding. Then `make solve FIG=soyombo_ball`. Expected: 10.8.
+- [ ] **Step 2: `ring_height_mm` becomes a `calc`:** `height_to_hold`, up to a whole layer, less 1e-6 of
+  one for rounding. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01.
   In the same step Task 5's nine stand-ins give way to the spec's formulas, and "bridges hold" asks
   for the stress too. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
@@ -502,6 +494,6 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
   and the pin's hole; the pin by its length (16 to 15).
 - [ ] **Step 4: Run** `make test FIG=soyombo_ball`, then `make test-slicer FIG=soyombo_ball` — PASS.
 - [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
-- [ ] **Step 6: Commit** "soyombo_ball: ring height worked out, 10.8, the least that holds the ball with room to spare; all but eleven numbers worked out".
+- [ ] **Step 6: Commit** "soyombo_ball: ring height worked out, 10.6, the least that holds the ball with room to spare; all but ten numbers worked out".
 - [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in (if it sticks, raise `sun_gap_mm` and solve again)? Does the cap turn, click and hold?
   Bend the flame's tip front to back, then a horn of the moon: do the bridges hold?
