@@ -385,7 +385,7 @@ def test_calc_is_a_number_by_any_function_and_says_which():
                [(calc(whole_layers, a, 0.5) <= 2).named("top")])
     assert d.solve().env["up"] == 1.5
     assert d.constraints[0].text() == "algebra whole_layers(a, 0.5) <= 2"
-    with pytest.raises(ValueError, match="up is derived from a"):
+    with pytest.raises(ValueError, match="up is derived from (a|layer)"):     # either: a set
         Design("c", {"up": up, "a": a, "layer": layer}, minimize(a), lambda d, e: None)
 
 
