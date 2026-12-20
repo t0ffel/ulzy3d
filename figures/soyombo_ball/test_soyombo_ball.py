@@ -6,15 +6,16 @@ import numpy as np
 import pytest
 from manifold3d import CrossSection, Manifold
 
+from balls import wave
 from figures.soyombo_ball import connectors, drawings, figure, parts
 from figures.soyombo_ball import model as f
 from figures.soyombo_ball.design import DESIGN, design
+from ulzy3d.band import band_ground_over
 from ulzy3d.drawings import Mark
 from ulzy3d.emblem import FLAME, MOON
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.limits import DEFAULT_LIMITS
-from ulzy3d.ornaments import MEANDER
-from ulzy3d.relief import disc_chain, ridge
+from ulzy3d.relief import ridge
 
 WALL = DEFAULT_LIMITS.min_xy_wall
 E = DESIGN.lock().env
@@ -83,21 +84,13 @@ def wide(a, by=1.08, up=0.0):
     return replace(a, outline=a.outline.scale((by, 1)).translate((0, up)), marks=marks)
 
 
-def wave(up):
-    """Another band: a curved line 1/12 of its length wide, its ground open at both ends."""
-    h = 5 / 12
-    x = np.linspace(-0.5, 1.5, 161)
-    line = disc_chain(np.c_[x, up * np.sin(2 * np.pi * x)], np.full(len(x), 0.5 / 12))
-    tile = CrossSection.square((1, h)).translate((0, -h / 2))
-    return replace(MEANDER, outline=line ^ tile, tile=(0, -h / 2, 1, h / 2))
-
-
 WAVE = wave(0.07)
 # the moon no longer made of circles, the flame 0.04 of the ring's radius further off, another band
 UNIT = FLAME.marks["ring"].r
 REDRAWN = drawings.drawings_of(flame=wide(FLAME, up=0.04 * UNIT), moon=wide(MOON), band=WAVE)
 
-GROUND = parts.band_ground(BALL_R, drawings.DRAWINGS.band, BAND_N, BAND_CUT, E["meander_wall_deg"])
+GROUND = band_ground_over(BALL_R, drawings.DRAWINGS.band, BAND_N, BAND_CUT, E["meander_wall_deg"],
+                          segments=parts.SEGMENTS)
 
 
 def test_meander_is_level_with_the_ball():
@@ -223,24 +216,6 @@ def test_a_hash_does_not_hang_on_the_last_bits():
     def shaken(r, s):
         return CrossSection([p + rng.normal(0, 1e-11, p.shape) for p in d.flame(r, s).to_polygons()])
     assert all(replace(d, flame=shaken).hashes() == d.hashes() for _ in range(5))
-
-
-def test_a_band_is_as_thin_as_its_thinnest_line():
-    """The meander's lines and grooves are a cell wide: 1.278 mm at the band's edge."""
-    band, wall = drawings.DRAWINGS.band, 1.278
-    assert not parts.band_thin(15.0, band, 6, wall - 0.01)
-    errs = parts.band_thin(15.0, band, 6, wall + 0.01)
-    assert {e.split(":")[0] for e in errs} == {"line", "groove"}
-    assert parts.band_thin(15.0, band, 8, WALL)
-    assert not parts.band_thin(15.0, WAVE.ground(), 6, WALL)
-    steep = parts.band_thin(15.0, wave(0.1).ground(), 6, WALL)
-    assert steep and all(e.startswith("groove") for e in steep)     # 1.03 mm at its crests
-
-
-def test_a_ground_that_runs_on_leaves_no_skin():
-    """Cut tile by tile, a wall of nothing would stand between two."""
-    ground = parts.band_ground(15.0, WAVE.ground(), 6, 0.7, 50.0)
-    assert len(ground.decompose()) == 2             # above the wave and below it
 
 
 def test_pieces_are_made_only_when_asked_for():

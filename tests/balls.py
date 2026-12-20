@@ -1,9 +1,15 @@
 """A toy ball composed from the steps of `ulzy3d.ball`, as a figure composes its own, and the toy
-signs drawn on it."""
+signs and the toy band drawn on it."""
+from dataclasses import replace
+
+import numpy as np
 from manifold3d import CrossSection
 
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
 from ulzy3d.ball.features import RING_END, band_cut, bevels, flat_band, flat_depth, ring_ends
+from ulzy3d.drawings import Drawing
+from ulzy3d.ornaments import MEANDER
+from ulzy3d.relief import disc_chain
 
 BAND_WALL = 50.0    # deg from flat, the band's walls
 
@@ -59,3 +65,12 @@ def toy_ball(sign: CrossSection, *, twist=60.0, foot_r=5.0, inset=0.92, rings=(1
             ink, ground = ink.cut(bev["ink"]), ground.cut(bev["ground"])
         return [ink, ground], made
     return BallFigure("toy", sphere, top, screw, seam, make)
+
+
+def wave(up: float) -> Drawing:
+    """Another band: a curved line 1/12 of its length wide, its ground open at both ends."""
+    h = 5 / 12
+    x = np.linspace(-0.5, 1.5, 161)
+    line = disc_chain(np.c_[x, up * np.sin(2 * np.pi * x)], np.full(len(x), 0.5 / 12))
+    tile = CrossSection.square((1, h)).translate((0, -h / 2))
+    return replace(MEANDER, outline=line ^ tile, tile=(0, -h / 2, 1, h / 2))

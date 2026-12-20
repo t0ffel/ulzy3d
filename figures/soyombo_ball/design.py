@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from ulzy3d import plate
+from ulzy3d.band import band_thin
 from ulzy3d.design import Constraint, Design, Measure, calc, choice, choose, derived, limit, minimize
 from ulzy3d.emblem import SEGMENTS, slab
 from ulzy3d.joints import BayonetSocket
@@ -319,7 +320,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         Constraint("socket invariants", "section",
                    lambda env, b: b.socket.check_invariants(LIMITS),
                    "the lock's walls, skins, clearances and click within the print limits"),
-        Constraint("meander lines", "section", lambda env, b: parts.band_thin(
+        Constraint("meander lines", "section", lambda env, b: band_thin(
             env["sun_radius_mm"], draw.band, env["meander_repeats"], LIMITS.min_xy_wall),
             "lines and grooves, where they are narrowest, nearest the poles; this is what stops the "
             "repeats"),

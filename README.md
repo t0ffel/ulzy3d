@@ -145,6 +145,7 @@ src/ulzy3d/             the engine
     features.py           ring ends, band, flat, bevels: cuts and additions
     figure.py             Part (body, additions, cuts) and BallFigure, the Piece
     measure.py            what a built ball measures, for constraints: ledge, notch, foot, brim
+  band.py               a drawn band cut into a ball, round it or over a dome; its thinnest lines
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over);
