@@ -5,7 +5,7 @@
 **Goal:** Flame, moon and rays as SVG drawings, made solid by two general engine steps; `soyombo_ball`'s `Drawings` are filled from them, and it looks the same.
 
 **Architecture:** `Art` records a flat drawing, the ring it is drawn against and its frame; `svg_art` and `grid_art`
-load it. `relief.ridge` and `relief.raised` give depth to any outline. The figure lists its art in `art.py`, and `drawings.py` hands it to the design.
+load it. `relief.ridge` and `relief.raised` give depth to any outline. All art is the engine's; the figure's `drawings.py` lists what it uses, sizes it and hands it to the design.
 
 **Tech Stack:** Python, manifold3d, numpy, scipy, `xml.etree`, pytest.
 
@@ -15,6 +15,7 @@ load it. `relief.ridge` and `relief.raised` give depth to any outline. The figur
 
 - Second: starts when the constraints plan is done and its figure printed. Before Task 1, bring this branch up to that work.
 - Figures import the engine, never each other; the engine imports no figure. No new dependency.
+- All art is in the engine, `src/ulzy3d/drawings/` and `ornaments.py`; no figure holds a drawing.
 - Art carries no millimetres; each SVG holds the `ring` it is drawn against, and nothing else says its unit; the steps that make it solid know no art by name.
 - Shapes hold to `rel=1e-5` (spec, Safety net), but for two re-recordings: the body in Task 1, body and cap in Task 3.
 
@@ -72,8 +73,8 @@ def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying
 
 **Files:**
 - Create: `src/ulzy3d/art.py`, `src/ulzy3d/drawings/flame.svg`, `src/ulzy3d/drawings/moon.svg`,
-  `tests/test_art.py`
-- Modify: `src/ulzy3d/emblem.py` (`FLAME`, `MOON`), `src/ulzy3d/ornaments.py` (`MEANDER`),
+  `src/ulzy3d/drawings/rays.svg`, `tests/test_art.py`
+- Modify: `src/ulzy3d/emblem.py` (`FLAME`, `MOON`, `RAYS`), `src/ulzy3d/ornaments.py` (`MEANDER`),
   `src/ulzy3d/relief.py` (`raised`), `tests/test_relief.py`
 
 **Interfaces:**
@@ -109,7 +110,10 @@ raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; each p
 
   `FLAME = svg_art(DRAWINGS / "flame.svg")`, `MOON` likewise. Each with its `ring`, r 112: the moon's at (0, 0), with
   `cradle` at (0, -112 * 7/6); the flame's at (0, -(62 + 112 * 7/6)), the bulb's centre being (0, 0). Six decimals.
-  Draw both files once from today's code: `spline`'s segments are cubics, so each is one `C`; the
+  `RAYS = svg_art(DRAWINGS / "rays.svg", pieces=None, convex=True)`: today's 24, every 15 deg, long first at the top. Each two arcs
+  and their two common tangents, about (0, R - 0.6) r 2.1 and (0, R + out - 0.6) r 0.6, for R = 19.3; out 5 and 2.8 by
+  turns. All times 112 / 19.3, with `ring` r 112 and `halo` r 17.6 * 112 / 19.3, both at (0, 0).
+  Draw the three files once from today's code: `spline`'s segments are cubics, so each is one `C`; the
   moon is two `A`. Check the built wheel holds the SVGs (`uv build`, then list it).
   `MEANDER = grid_art("meander", ORNAMENT1[1:-1], pieces=3)`. `raised` is, for each piece, the hull of the outline
   at 0 and at `height - bevel`, and of it offset inward by `bevel` (miter) at `height`.
@@ -117,8 +121,8 @@ raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; each p
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_shared_art_keeps_to_its_frame():
-    for a in (emblem.FLAME, emblem.MOON, ornaments.MEANDER):
+def test_art_keeps_to_its_frame():
+    for a in (emblem.FLAME, emblem.MOON, emblem.RAYS, ornaments.MEANDER):
         assert not a.check(), a.name
 
 @pytest.mark.parametrize("change, says", [
@@ -165,6 +169,11 @@ def test_svg_direction_and_relative_commands_do_not_matter(tmp_path): ...
     # SQUARE, the same backwards, and "m0,0 l4,0 l0,4 l-4,0 z": area 16 each, y from -4 to 0; with an inner
     # square 1 to 2 in the same path, either direction: area 15
 
+def test_rays_are_24_and_the_halo_is_drawn_with_them():
+    assert len(RAYS.outline.decompose()) == 24
+    scale, _ = RAYS.on_ring(19.3)
+    assert RAYS.radii["halo"] * scale == pytest.approx(17.6)
+
 def test_grid_rows_must_be_equally_long():
     with pytest.raises(ValueError, match="rows"): grid_art("bad", ("#..", "#."))
 
@@ -184,27 +193,21 @@ def test_raised_is_flat_on_top_with_a_bevelled_edge():
   spinner, gear, twist and the naslakh ball use them.
 - [ ] **Step 4: Run** the same — PASS; `uv run pytest tests/test_figures.py` — PASS (the engine
   imports no figure).
-- [ ] **Step 5: Commit** "Art: flat drawings with the ring they are drawn against, a frame and anchors; shared ones named".
+- [ ] **Step 5: Commit** "Art: flat drawings with the ring they are drawn against, a frame and anchors; flame, moon, rays and meander named".
 
 ### Task 3: The ball uses its drawings
 
 **Files:**
-- Create, in `figures/soyombo_ball/`: `art.py`, `drawings/rays.svg`
-- Modify, there: `drawings.py`, `parts.py`, `connectors.py`, `design.py`, `solved.lock`, `test_soyombo_ball.py`; the spec
+- Modify, in `figures/soyombo_ball/`: `drawings.py`, `parts.py`, `connectors.py`, `design.py`, `solved.lock`, `test_soyombo_ball.py`; the spec
 
 **Interfaces:**
 
 ```python
-# art.py: the list of all art on this figure
-from ulzy3d.emblem import FLAME, MOON
+# drawings.py: all art on this figure, listed
+from ulzy3d.emblem import FLAME, MOON, RAYS
 from ulzy3d.ornaments import MEANDER
-RAYS: Art                  # svg_art, pieces=None, convex. Today's 24, every 15 deg, long first at the top.
-                           # Each two arcs and their two common tangents, about (0, R - 0.6) r 2.1
-                           # and (0, R + out - 0.6) r 0.6, for R = 19.3; out 5 and 2.8 by turns.
-                           # All times 112 / 19.3, with `ring` r 112 and `halo` r 17.6 * 112 / 19.3, both at (0, 0)
 ART = (FLAME, MOON, MEANDER, RAYS)
-
-# drawings.py: the fields stay, but for
+# the fields of `Drawings` stay, but for
 moon: Callable[[float, float], CrossSection]       # an outline, as the flame's
 cradle: Callable[[float], float]                  # y of its edge under the ring, at any size
 art: tuple[Art, ...]                               # what the rule checks
@@ -216,20 +219,18 @@ Bridges.moon_inner -> Bridges.cradle_y: float      # the moon's bridge ends flat
 
 ```python
 def test_art_is_listed_and_in_its_frame():
-    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "rays"]
-    assert not [e for a in art.ART for e in a.check()]
+    assert [a.name for a in drawings.ART] == ["flame", "moon", "meander", "rays"]
+    assert drawings.DRAWINGS.art == drawings.ART and not [e for a in drawings.ART for e in a.check()]
 
 def test_halo_is_where_the_drawing_has_it():
-    scale, _ = art.RAYS.on_ring(19.3)
-    assert art.RAYS.radii["halo"] * scale == pytest.approx(17.6)
     assert drawings.DRAWINGS.halo_r(19.3) == pytest.approx(17.6)
 
 # and SPOILED gains (HOLED, "art fits its frame"): DRAWINGS with a hole in the flame, in `flame` and `art` alike
 ```
 
-- [ ] **Step 2: Run them** — FAIL, no module `art`.
-- [ ] **Step 3: Write `art.py`** and draw `rays.svg` once from today's code.
-- [ ] **Step 4: Fill `DRAWINGS` from `art.py`,** each by `on_ring(ring_r, size, about)`: flame about `foot`, moon about `cradle`, rays and
+- [ ] **Step 2: Run them** — FAIL, `drawings` has no `ART`.
+- [ ] **Step 3: List `ART`** in `drawings.py`.
+- [ ] **Step 4: Fill `DRAWINGS` from it,** each by `on_ring(ring_r, size, about)`: flame about `foot`, moon about `cradle`, rays and
   halo about `ring`; rays made by `raised`. Today's splines, circles and hulls leave `drawings.py`. The meander's ground is
   `MEANDER.ground()`. The moon's bridge takes `cradle_y`. Adapt the constraints' test of `moon`'s circles: its outline's
   distance to the ring is a sixth of the ring's radius.

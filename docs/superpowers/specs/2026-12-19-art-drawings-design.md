@@ -44,7 +44,7 @@ tile if it repeats, named **anchors** (places others rely on, such as the flame'
 | `FLAME` | `ring`, 112 units in radius | 1 outline, no holes; anchors `foot` (0, -62), `cord` (3.5, 60) | `flame.svg`, engine |
 | `MOON` | `ring`, the same | 1 outline, no holes; anchor `cradle`, its edge under the ring | `moon.svg`, engine |
 | `MEANDER` | 1 = a cell | tile 12 x 5, joins itself end to end | text grid, `ulzy3d.ornaments` |
-| `RAYS` | `ring`, the same | any number of outlines, each convex, no holes; circle `halo` | `rays.svg`, figure |
+| `RAYS` | `ring`, the same | any number of outlines, each convex, no holes; circle `halo` | `rays.svg`, engine |
 
 **The ring is drawn in each SVG**, as a circle `ring`. It is the only unit: scale is the figure's ring radius over that
 circle's radius, place is that circle's centre on the figure's. So no text says "112 = ring radius" for code to
@@ -61,9 +61,12 @@ As asset files: one SVG per drawing. Whether a shape was first made by eye or by
 came about, not what it is; once unitless, nothing in it is left to compute.
 
 ```
-src/ulzy3d/drawings/flame.svg, moon.svg          shared by figures
-figures/soyombo_ball/drawings/rays.svg                   this figure's own
+src/ulzy3d/drawings/flame.svg, moon.svg, rays.svg
 ```
+
+**All art is the engine's**, used by one figure or by many: one place to look, one loader's path, one test that every drawing keeps to its
+frame. The rays are the Soyombo's, as flame and moon are, and the next figure with a sun may want them. A figure holds no drawing,
+only which it uses and how big, deep and where.
 
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-115 -140 230 448">
@@ -159,10 +162,9 @@ depend on the drawing.
 |---|---|
 | `src/ulzy3d/art.py` | `Art`: drawing, frame, anchors, `place`, `on_ring`, `check`; `svg_art`, `grid_art` |
 | `src/ulzy3d/relief.py` | + `ridge`, `raised`, `edge_points`, `to_edge` |
-| `src/ulzy3d/emblem.py`, `ornaments.py` | + `FLAME`, `MOON`; `MEANDER` |
-| `src/ulzy3d/drawings/`, `figures/soyombo_ball/drawings/` | the SVG files |
-| `figures/soyombo_ball/art.py` | all the art this figure uses, listed |
-| `figures/soyombo_ball/drawings.py` | `DRAWINGS` filled from `art.py`; today's splines, circles and hulls go |
+| `src/ulzy3d/emblem.py`, `ornaments.py` | + `FLAME`, `MOON`, `RAYS`; `MEANDER` |
+| `src/ulzy3d/drawings/` | the SVG files, all of them |
+| `figures/soyombo_ball/drawings.py` | `ART`, the engine's drawings this figure uses, and `DRAWINGS` filled from them; today's splines, circles and hulls go |
 | `figures/soyombo_ball/parts.py` | flame and moon by `ridge`, rays by `raised`; its own two ridges go |
 | `figures/soyombo_ball/connectors.py` | the moon's bridge ends flat, 1.5 mm past the moon's `cradle` |
 | `figures/soyombo_ball/design.py`, `solved.lock` | one more rule; solved again |
