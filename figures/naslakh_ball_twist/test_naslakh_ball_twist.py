@@ -42,7 +42,7 @@ def mesh_hashes(piece) -> dict[str, str]:
 def test_meshes_are_todays():
     # re-recorded when the notch became a finger's catch, 1 mm into the ring (it was 1.08); before
     # that, at twist 76: c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
-    # recorded when the empty groove, grip and dimple cuts left the composition; before that,
+    # recorded when the empty cuts left the composition; before that,
     # at 62713cf: 67452386.../64ba598f...
     assert mesh_hashes(P) == {"ink": "84798de42777bf56", "ground": "d3e899b2fd6412de"}
 
@@ -60,10 +60,10 @@ def test_shapes_are_todays():
 
 
 def test_summary_is_todays():
-    # ScrewBall.summary() of this ball, as it was before the ball was composed from its steps,
-    # at today's solved twist
+    # as it was before the ball was composed from its steps, at today's solved twist
     assert P.summary() == ("naslakh_ball_twist: 45 mm ball of 2 parts, ornament and ground, "
                            "that screw together, 76 deg of twist; supports under the lower half")
+    assert source.summary(R, 0.0).endswith("sliding straight; supports under the lower half")
 
 
 def test_names_match_the_solids():
@@ -301,6 +301,11 @@ def test_the_question_turned_round_is_stopped_by_the_ground():
     assert s.env["R"] == pytest.approx(22.45) and s.binding == ["ground widths"]
     (_, errs), = scan(d, [22.25])
     assert errs and not any(m.startswith("hoop") for m in errs)
+
+
+@pytest.mark.slow
+def test_the_same_design_slides_straight_at_no_twist():
+    assert DESIGN.refused(twist=0.0) == []
 
 
 def test_every_number_and_rule_says_what_it_rests_on():

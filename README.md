@@ -60,8 +60,9 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   underneath, the black ring is levelled flat, a short cylinder with a notch round its side
   for a finger to catch and pull the black part out by while the other hand holds the white
   hoop; the top keeps the ball's curve. Both parts' edges are bevelled 0.3 mm at the foot,
-  so the first layer's squish does not catch. The sketch `naslakh_ball_straight`
-  is the same ball sliding straight, the sign exact from both ends.
+  so the first layer's squish does not catch. Its sketch,
+  `make sketch FIG=naslakh_ball_twist`, is the same design without twist, `naslakh_ball_straight`:
+  it slides straight, the sign exact from both ends.
 
 ## Adding a figure
 
@@ -105,9 +106,11 @@ figures/NAME/           sketch.py, model.py, design.py, solved.lock (the last tw
                         test_NAME.py
 src/ulzy3d/             the engine
   design/               variables, constraints, one-variable solve, lock
+    rules.py              rules every figure shares: prints without supports
   figures.py            finds the figures by folder, loads those named
   cli.py                `ulzy3d` command (list / plate / export / render)
-  piece.py              Piece: the interface every figure has, all the CLI and checks rely on
+  piece.py              Piece: the interface every figure has, all the CLI and checks rely on;
+                        SolidPiece and LoosePiece, bases for figures made of manifold3d solids
   grid.py               ornament grids ('#' solid, '.' cut): rects, framed, negative
   drawings/             flat drawings as SVG files, to be redrawn without touching code: see its README
   ornaments.py          ornament motifs as grids, and the meander as a drawing
@@ -139,11 +142,9 @@ src/ulzy3d/             the engine
     charts.py             Chart: Orthographic, Stereographic
     screw.py              Screw: a constant twist along z
     seam.py               carry(): the sign carried down the screw as a Seam (sections, lattice, parts)
-    features.py           ring ends, band, flat, bevels, groove, dimple, grip: cuts and additions
+    features.py           ring ends, band, flat, bevels: cuts and additions
     figure.py             Part (body, additions, cuts) and BallFigure, the Piece
     measure.py            what a built ball measures, for constraints: ledge, notch, foot, brim
-  screwball.py          ScrewBall: the steps of `ball/` composed into one class, for the
-                        straight sketch and the engine's tests
   relief.py             flat relief (strokes, slabs) wrapped onto a pattern surface as a mesh
   chain.py              Chain: links, hinges, wrist sizing from a section grid
   clasps.py             Clasp base + BoxClasp (snap box), ToggleClasp (T-bar), LatchClasp (fold-over);
