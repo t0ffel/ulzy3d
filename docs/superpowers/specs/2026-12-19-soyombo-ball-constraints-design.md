@@ -234,8 +234,8 @@ the most there can be.
 **A name says its unit.** Lengths end in `_mm`, angles in `_deg`, forces in `_n`. A name with no such
 ending is a plain number, and says of what: `meander_repeats`, `moon_width_in_suns`.
 
-Ten are yours. One is solved. All others are worked out, and nobody need look at them: `make solve`
-prints the first two groups, and the third only when asked (`explain(all=True)`). It also prints the room of your ten: how far each
+Eleven are yours. One is solved. All others are worked out, and nobody need look at them: `make solve`
+prints the first two groups, and the third only when asked (`explain(all=True)`). It also prints the room of your eleven: how far each
 could go before a quick rule stops it (`Solution.room`).
 
 ### 1. Yours
@@ -257,6 +257,7 @@ could go before a quick rule stops it (`Solution.room`).
 
 | Variable | Value | Meaning |
 |---|---|---|
+| `sun_gap_mm` | 0.3 | space all round the sun: raise it if a printed sun sticks. At least `min_gap + layer / 2` |
 | `sun_in_out_play_mm` | 1.0 | press the sun with a finger: how far it may shift in or out before the ring stops it. Less is firmer, and needs a higher ring |
 | `fall_out_margin_mm` | 0.5 | safety: the sun must still be held if the space round it comes out this much wider than drawn, by a poor print or by wear |
 
@@ -264,14 +265,13 @@ could go before a quick rule stops it (`Solution.room`).
 
 | Variable | Value | Meaning |
 |---|---|---|
-| `ring_height_mm` | 10.8 | front to back: the least that meets both rules of feel. Over 8-14, by one layer |
+| `ring_height_mm` | 10.8 | front to back: the least that meets both rules of feel. Over 8-16, by one layer |
 
 ### 3. Worked out
 
 | Variable | Value | From | Meaning |
 |---|---|---|---|
 | **Sun** | | | |
-| `sun_gap_mm` | 0.3 | `min_gap + layer / 2` | space all round the sun |
 | `meander_depth_mm` | 0.65 | half a cell: `pi * sun_radius / (12 * meander_repeats)` | a groove half as deep as it is wide |
 | `meander_wall_deg` | 50 | `90 - max_slope_deg + 5` | the grooves' sides lean, so that none overhangs too far to print |
 | **Ring and lock** | | | |
@@ -315,10 +315,23 @@ adding them means solving the naslakh ball again; its answer does not change:
 No general standard for a cord hole was found, so `cord_hole` is this project's own. Cord of 4 mm
 (paracord) does not fit the flame: its tongue has room for 3.6 mm at most.
 
-**The gap round the sun.** It was an *override*: set by hand where the shared limit, `min_gap` 0.2,
-would stand, as a sun printed at 0.2 stuck. It need not be anyone's choice. 0.2 is the least between
-smooth walls; a ball's are steps, off by up to half a layer. `min_gap + layer / 2` is 0.3, the gap that
-was found to roll. One print agrees; a print with another layer height would test it.
+**The gap round the sun** is yours, since a print may ask for another: stuck, raise it; loose, lower it.
+That is the case this design exists for, so it must be one number in this figure, not a shared limit
+or a formula to edit. The formula is its floor: `min_gap`, 0.2, is the least between smooth walls, and
+a ball's are steps, off by up to half a layer, hence 0.3. One print stuck at 0.2. Change the gap alone
+and the rest follows (whole figure built each time, every joint, print and fit check passing):
+
+| `sun_gap_mm` | `sun_in_out_play_mm` | ring height | front and floor | ledge | ring radius |
+|---|---|---|---|---|---|
+| **0.30** | 1.0 | **10.8** | 2.8 | 3.8 | 19.30 |
+| 0.35 | 1.0 | 12.4 | 3.4 | 4.2 | 19.35 |
+| 0.40 | 1.0 | 14.0 | 3.8 | 5.0 | 19.40 |
+| 0.45 | 1.0 | 15.6 | 4.4 | 5.4 | 19.45 |
+| 0.40 | 1.3 | 11.4 | 3.0 | 4.0 | 19.40 |
+
+The ring grows fast, 1.6 mm for each 0.05, as a wider gap must not let the sun shift further. Let it
+shift further, as in the last row, and the ring stays low. At 0.5 the height would be 17, past
+the range searched, and the solver says so.
 
 **The bridges** are the least that holds the parts on, whichever way they are pulled. `hand_force`
 may act on any point of the part's outline, in any direction, and at either end of a bridge (width w,
@@ -391,7 +404,7 @@ art's digest and the segments.
 | design | halo on the cap's front: halo radius + depth < ring radius - front bevel (18.1 < 18.9) | algebra |
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
-| evidence | `sun_gap_mm` > 0.2: a printed sun stuck there | algebra |
+| evidence | `sun_gap_mm` >= `min_gap + layer / 2` (to 1e-6): a printed sun stuck at 0.2 | algebra |
 | function | ball cannot fall out: `hold` >= `fall_out_margin_mm` | section |
 | design | ball play <= `sun_in_out_play_mm` | section |
 | function | moon and flame stand `ring_distance_mm` clear of the ring (a moon under about 1.5 suns wide closes round it) | mesh |

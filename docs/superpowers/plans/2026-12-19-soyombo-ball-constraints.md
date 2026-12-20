@@ -363,14 +363,16 @@ def test_pieces_are_made_only_when_asked_for():
   brackets as now, and the rules by basis after; `explain(room=False, all=False)`, `room` as it is: without `all`, sections whose name
   starts with `Worked out` or `Limits` are left out, with a line saying how many variables, and so are numbers
   outside a `Yours` section from the room's. Without sections, as today. Tests in `tests/test_design.py`.
-- Produces: `design(**art: Art) -> Design`, `DESIGN`; lock variant `"base"`. `art` swaps drawings by
+- Produces: `design(*, choices: Mapping[str, float] = {}, **art: Art) -> Design`, `DESIGN`; lock variant `"base"`.
+  `choices` puts other values in place of choices, by name (another name: ValueError), for tests and
+  trials. `art` swaps drawings by
   keyword (`flame`, `moon`, `meander`, `rays`); `drawn` holds each one's `digest()`.
 
 Variables, rules, tiers and bases: exactly the spec's tables, rule names as below, the
 variables in the spec's sections: `Yours: size and looks`, `Yours: feel`, `Solved`, `Worked out: sun`, and so
 on, and `Limits` last. `Design(..., limits=LIMITS)`, and `LIMITS` handed to every check that takes limits, as the naslakh
 design does. The five new limits go into `PrintLimits`.
-`ring_height_mm = pinned(11.0, 8.0, 14.0, step=LIMITS.layer, unit="mm", why=...)`, objective
+`ring_height_mm = pinned(11.0, 8.0, 16.0, step=LIMITS.layer, unit="mm", why=...)`, objective
 `minimize(ring_height_mm)`. For this task every shape stays as
 it is, so where the spec's formula gives another value than today's, the variable is a choice holding today's:
 `meander_depth_mm` 0.7, `pin_length_mm` 16, `moon_bridge_width_mm` 16, `flame_bridge_width_mm` 8, `bridge_thickness_mm` 3.0,
@@ -453,17 +455,23 @@ def test_the_lock_has_no_weak_layer():
 And the figure follows its sun:
 
 ```python
-def test_only_ten_are_for_the_user_to_choose():
-    assert sum(v.source in ("choice", "override") for v in DESIGN.vars.values()) == 10
+def test_only_eleven_are_for_the_user_to_choose():
+    assert sum(v.source in ("choice", "override") for v in DESIGN.vars.values()) == 11
+
+@pytest.mark.slow
+@pytest.mark.parametrize("gap, height", [(0.35, 12.4), (0.40, 14.0)])
+def test_a_wider_gap_is_one_change(gap, height): ...
+    # the case this design is for: `sun_gap_mm` alone changed, solved "mesh": `ring_height_mm` == height,
+    # ring_radius_mm == 19 + gap, and every other choice as it was
 
 @pytest.mark.slow
 @pytest.mark.parametrize("radius, repeats, fails", [(12.0, 4, ["wall round the cord"]), (18.0, 6, [])])
 def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
-    # the design with those two choices changed, solved "section"; then every rule but `fails` holds at "mesh"
+    # those two choices changed, solved "section"; then every rule but `fails` holds at "mesh"
 ```
 
   Run — FAIL: 11, and (2.8, 1.75, 4.0).
-- [ ] **Step 2: `pinned(11.0, 8.0, 14.0, ...)` → `free(8.0, 14.0, ...)`**, then
+- [ ] **Step 2: `pinned(11.0, 8.0, 16.0, ...)` → `free(8.0, 16.0, ...)`**, then
   `make solve FIG=soyombo_ball`. Expected: 10.8, binding `socket works`.
   In the same step Task 5's eight stand-ins give way to the spec's formulas, and "bridges hold" asks
   for the stress too. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
@@ -472,6 +480,6 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
   and the pin's hole; the pin by its length (16 to 15).
 - [ ] **Step 4: Run** `make test FIG=soyombo_ball`, then `make test-slicer FIG=soyombo_ball` — PASS.
 - [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
-- [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball with room to spare; all but ten numbers worked out".
-- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in? Does the cap turn, click and hold?
+- [ ] **Step 6: Commit** "soyombo_ball: ring height solved, 10.8, the least that holds the ball with room to spare; all but eleven numbers worked out".
+- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in (if it sticks, raise `sun_gap_mm` and solve again)? Does the cap turn, click and hold?
   Bend the flame's tip front to back, then a horn of the moon: do the bridges hold?
