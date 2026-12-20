@@ -19,7 +19,7 @@ what it is, and a solver reports how far the free ones could go. Then compare a 
 - New geometry kernel: the ball's steps reuse ScrewBall's code.
 - Other figures. Generalise after this one works.
 - A general optimiser. One searched variable, on its step grid.
-- Bisecting a free variable: feasibility is not monotone (the hole at 56), so a free variable is
+- Bisecting a free variable: nothing promises that feasibility is monotone, so a free variable is
   walked from the objective's end of its range instead (below).
 
 ## Phases
@@ -145,8 +145,8 @@ rule that it be so asked nothing.
 - **Room.** `make solve` ends with how far each number set by hand or by a limit goes alone, to
   the first failure, and what stops it, by the algebra and section rules. `gap` has next to none
   (0.2025) and `layer` little (0.213): the twist is solved with no margin, so a looser gap costs
-  twist. `wall` first fails at about 1.36 and `R` at about 25.9, holes like the twist's at 56:
-  beyond them it may hold again.
+  twist: 0.21 leaves 74°, 0.22 71°. The built piece's rules are not asked, and the report says
+  so, naming the numbers only they may stop.
 - **Ring behind the notch.** The ring is 1.98 mm wide: 1.0 for the finger leaves 0.98, under the
   1.2 limit, hence `ring_end`'s override.
 - **The hoop.** One print is known to have peeled, 2.5 mm thick and 1.36 behind the meander, its
@@ -161,7 +161,7 @@ search walks down from `hi` (up from `lo`) to the first value that passes; that 
 solution and `<name>_max` (`_min`), and what fails just past the edge binds (the last step is
 halved 6 times to find it: a whole step on, rules that gave way later fail too). A hole further
 along (below the most) does not matter, and walking needs no monotone feasibility, which
-bisection from the low end did: the twist's hole at 56 could mislead it. Walking down from 120
+bisection from the low end did. Walking down from 120
 to 76 costs 45 section checks, and 6 more for what binds (about 9 s; with the mesh
 rules asked of every value that passes its sections, `make solve`, the room too, takes about 150 s).
 
@@ -186,10 +186,12 @@ fail the search goes on. `solve("section")` skips them, and such an answer canno
 Most twists fail on their sections (0.25 s a check), so only one that passes there is built and
 held to the mesh tier (about 40 s). `solved.lock` is written only from such a solve.
 
-**Measured** (section tier): `narrow` passes 0–76° except 56; ground fails from 77°, ink from 79°.
-A step-1 scan found twist 56 alone infeasible (a ground free end under 1.6 mm), 0–55 and 57–76
-feasible, 77+ infeasible. So the twist is searched from the top down, and the hole below the
-solution does not touch it; slow tests keep both the 75–120 scan and the 56 hole.
+**Measured** (section tier): `narrow` passes 0–76° and fails from 77°, the ground first; slow
+tests scan both sides. It once failed at lone values too, twist 25, 39, 43 and 56, `wall` 1.37
+and 1.53, `R` 23.25, 25.1 and more. Those holes were not in the ball: a corner's cusp can carry a
+hair 1 µm long on its outline, which Clipper's `offset` turns inside out, into area outside the
+cusp, and `_thickest` took that for thickness. Drawn in, a shape is now held within itself, and a
+test holds `narrow` to its logic: wide enough for a wall is wide enough for every thinner one.
 
 ## Lock
 

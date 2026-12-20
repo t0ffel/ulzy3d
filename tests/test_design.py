@@ -356,4 +356,5 @@ def test_explain_shows_room_only_when_asked():
     s = roomy().solve()
     assert "ROOM" not in s.explain()
     out = s.explain(room=True).split("ROOM")[1]
-    assert "a = 1 mm" in out and "top" in out and "not bounded by these rules: loose" in out
+    assert "a = 1 mm" in out and "top" in out and "only the built piece's rules may stop them: loose" in out
+    assert "NOT asked" in out

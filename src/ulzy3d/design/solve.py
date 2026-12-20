@@ -308,10 +308,10 @@ class Solution:
                 loose.append(k)
                 continue
             unit = f" {self.design.vars[k].unit}" if self.design.vars[k].unit else ""
-            lo = "0" if r.lo is None else f"{r.lo:.4g} ({', '.join(r.below)})"
-            hi = "twice or more" if r.hi is None else f"{r.hi:.4g} ({', '.join(r.above)})"
+            lo = "0, as far as these rules see," if r.lo is None else f"{r.lo:.4g} ({', '.join(r.below)})"
+            hi = "twice or more, as far as these rules see" if r.hi is None else f"{r.hi:.4g} ({', '.join(r.above)})"
             lines.append(f"  {k} = {self.env[k]:g}{unit}  from {lo} to {hi}")
-        return lines + ([f"  not bounded by these rules: {', '.join(loose)}"] if loose else [])
+        return lines + ([f"  not known, only the built piece's rules may stop them: {', '.join(loose)}"] if loose else [])
 
     def explain(self, room: bool = False) -> str:
         """Every number and rule, with what it rests on. `room`: how far each number can go too,
@@ -325,7 +325,8 @@ class Solution:
                 lines += ["", title, *found]
         if room:
             lines += ["", "ROOM: how far each goes alone to the first failure, the rest as they "
-                      "are, by the numbers' and sections' rules (the built piece's are not asked)",
+                      "are, by the numbers' and sections' rules. The built piece's are NOT asked: "
+                      "one may stop a number sooner",
                       *self._room_lines()]
         return "\n".join(lines)
 

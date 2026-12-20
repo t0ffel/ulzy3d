@@ -69,11 +69,13 @@ def narrow(cs: CrossSection, wall: float, corner: float = 40.0) -> list[str]:
 
 
 def _thickest(cs: CrossSection, most: float) -> float:
-    """mm across the widest disc in cs, up to 2 * most."""
+    """mm across the widest disc in cs, up to 2 * most. Drawn in, cs stays within itself: what
+    lies outside is a hair on its outline (a cusp's tip may have one, 1 um long) that offset
+    turned inside out, not thickness."""
     lo, hi = 0.0, most
     for _ in range(12):
         m = (lo + hi) / 2
-        lo, hi = (m, hi) if not cs.offset(-m, JoinType.Round).is_empty() else (lo, m)
+        lo, hi = (m, hi) if (cs.offset(-m, JoinType.Round) ^ cs).area() > 1e-6 else (lo, m)
     return 2 * lo
 
 
