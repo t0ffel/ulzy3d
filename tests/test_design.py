@@ -447,6 +447,41 @@ def test_what_cannot_be_built_is_one_refusal_not_an_error():
     assert refusing().refused(a=-1.0)[0].startswith("cannot be built: ")     # in the env already
 
 
+def searching(build=lambda d, e: e["x"], top=6.0, mesh_top=99.0):
+    x, a = free(0, 10, step=1.0), choice(1.0)
+    return Design("q", {"x": x, "a": a}, maximize(x), build,
+                  [Constraint("narrow", "section", lambda e, b: ["thin"] if b * e["a"] > top else []),
+                   Constraint("whole", "mesh", lambda e, b: ["in two"] if b > mesh_top else [])])
+
+
+def test_refused_solves_what_is_searched_first():
+    assert searching().refused() == []                              # 10 fails, 6 holds
+    assert searching().refused(a=2.0) == []                         # 3 does
+    assert searching(top=-1.0).refused() == ["narrow: thin"]        # none does
+    assert searching(mesh_top=5.0).refused() == ["whole: in two"]   # at the 6 the sections give
+    assert searching(mesh_top=5.0).refused("section") == []
+
+
+def test_refused_takes_a_given_value_as_it_is():
+    assert searching().refused(x=7.0) == ["narrow: thin"]
+
+
+def test_a_value_that_cannot_be_built_is_one_that_fails():
+    def build(d, e):
+        if e["x"] > 4:
+            raise ValueError("no size")
+        return e["x"]
+    s = searching(build).solve()
+    assert s.env["x"] == 4 and s.binding == ["cannot be built"]
+
+    def never(d, e):
+        raise ZeroDivisionError("no size")
+    assert searching(never).refused() == ["cannot be built: no size"]
+    with pytest.raises(Infeasible, match="cannot be built: no size") as e:
+        searching(never).solve()
+    assert e.value.errors == ["cannot be built: no size"]
+
+
 def test_a_lock_bears_another_machines_rounding_of_what_is_derived_only(tmp_path):
     f = tmp_path / "solved.lock"
     refusing(lock_file=f).solve().write_lock()
