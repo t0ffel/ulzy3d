@@ -126,8 +126,8 @@ wide fail at today's 76 deg but hold at 56. It means the second, what `make solv
 
 **The black ring's two radii are measured on the outline**, not marked beside it, so that nothing can disagree: `rings(sign)` gives the radii, as shares of `ring`, of the
 circles about its centre that the outline follows for at least half a turn. There must be two. Tried: today's sign follows 0.85 for 0.67 of a turn and 0.95 for 0.87, and nothing else for half; its ring closed, its outline drawn
-0.005 heavier or a tenth smaller, the two are found where they then are; made oval, there is none, and the sign is refused. Straight strokes end on those circles too: what counts is an edge whose ends and
-middle are all as far out.
+0.005 heavier or a tenth smaller, the two are found where they then are; made oval, there is none, and the sign is refused. An edge counts when it runs round the centre and spans at most 1/48 of a turn: straight
+strokes from ring to ring end on those circles too. One circle is what lies within a thousandth of the disc's radius, 0.02 mm on this ball; a ring more oval than that is refused.
 
 `ring_out` stops being a variable: how wide the ring is drawn is part of the drawing. `naslakh()` and its constants go, as the flame's splines
 did. Tried: the same area to 0.001 of a disc of radius 1, twist 76 stopped by "ground widths" as today, and every rule met on the built ball.
