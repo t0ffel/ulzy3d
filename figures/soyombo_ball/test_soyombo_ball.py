@@ -16,6 +16,23 @@ def test_names_match_the_solids():
     assert f.PIECE.part_names() == list(f.PIECE.solids()) == list(f.PIECE.assembled())
 
 
+# part: volume, surface area. What the closed figure is today, recorded at e3da103.
+SHAPES = {
+    "body": (7443.282974, 5962.053571),
+    "cap": (2635.828989, 3208.453634),
+    "sun1": (6727.283125, 2432.992118),
+    "sun2": (6727.283125, 2432.992118),
+    "pin": (355.036467, 315.896825),
+}
+
+
+def test_shapes_are_todays():
+    got = {n: (m.volume(), m.surface_area()) for n, m in f.PIECE.assembled().items()}
+    assert got.keys() == SHAPES.keys()
+    for part, want in SHAPES.items():
+        assert got[part] == pytest.approx(want, rel=1e-5), part
+
+
 # ------------------------------------------------------------------ on the plate
 
 def test_loose_parts_lie_apart_on_the_bed():

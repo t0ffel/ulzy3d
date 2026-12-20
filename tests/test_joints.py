@@ -26,6 +26,7 @@ from ulzy3d.joints import (
     squeezes,
     verify_all,
 )
+from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.joints.solids import moved
 from ulzy3d.ornaments import ORNAMENT1_SECTION
 
@@ -670,6 +671,43 @@ def test_bayonet_socket_invariants_catch_bad_parameters():
 
 
 @pytest.mark.slow
+def test_bayonet_socket_play_is_how_far_the_ball_shifts():
+    s = BayonetSocket(gap=0.3, height=11.0, rim=8.2, lug_top=5.4, floor=4.0)
+    assert s.play == pytest.approx(0.963, abs=1e-3)
+    ball, ring = Manifold.sphere(s.ball_r, 512), s.hoop() + s.cap()
+
+    def hits(d):
+        return (ball.translate((0, 0, s.height / 2 + d)) ^ ring).volume() > 1e-3
+    assert hits(s.play + 0.05) and not hits(s.play - 0.05)
+    assert replace(s, height=6.0).play == np.inf
+
+
+@pytest.mark.parametrize("ball_r, gap, margin", [
+    (15, 0.3, 0.5), (15, 0.4, 0.5), (12, 0.3, 0.5), (18, 0.3, 0.5), (15, 0.3, 1.0), (15, 0.3, 0.1)])
+def test_height_to_hold_is_where_a_solid_ball_stops_falling_out(ball_r, gap, margin):
+    h = height_to_hold(ball_r, gap, 0.3, margin)
+    front = round((h - 2.4) / 0.6) * 0.2
+    s = BayonetSocket(ball_r=ball_r, gap=gap, height=h, rim=h - front, lug_top=front + 1.4,
+                      floor=front, lug=0.95, collar=1.45, segments=256)
+    assert s.hold == pytest.approx(margin)
+    ball = Manifold.sphere(ball_r, 256)
+
+    def stays(gap):     # pushed out, front and back
+        wide = replace(s, gap=gap)
+        ring = wide.hoop() + wide.cap()
+        return all(any((ball.translate((0, 0, h / 2 + way * d)) ^ ring).volume() > 1e-3
+                       for d in np.arange(0.2, ball_r, 0.1)) for way in (1, -1))
+    assert stays(gap + margin - 0.01) and not stays(gap + margin + 0.01)
+    assert replace(s, height=6.0, gap=0.3 + margin).hold < margin
+
+
+def test_height_to_hold_is_the_hold_turned_round():
+    assert height_to_hold(15, 0.3, 0.3, 0.5) == pytest.approx(10.528, abs=1e-3)
+    for gap, want in ((0.2, 0.0), (0.3, 0.5), (0.4, 1.3)):
+        s = BayonetSocket(gap=gap, height=height_to_hold(15, gap, 0.3, want))
+        assert s.hold == pytest.approx(want, abs=1e-9)
+
+
 def test_bayonet_socket_mechanics_catch_what_does_not_close_or_hold():
     base = BayonetSocket()
     ball, hoop, cap = Manifold.sphere(base.ball_r, 96), base.hoop(), base.cap()
