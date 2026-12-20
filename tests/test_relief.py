@@ -1,5 +1,5 @@
 """Flat relief wrapped onto pattern surfaces (ulzy3d.relief): strokes to sections, the raise
-along the normal, and the whole route from a symmetry group to a closed mesh."""
+along the normal, and the whole route from a symmetry group to a closed mesh. Outlines ridged."""
 import numpy as np
 import pytest
 from manifold3d import CrossSection, Error, Manifold, OpType
@@ -15,7 +15,7 @@ from ulzy3d.pattern import (
     Stroke,
     StrokePath,
 )
-from ulzy3d.relief import normal_raise, stroke_section, wrap_relief
+from ulzy3d.relief import along, normal_raise, ridge, stroke_section, wrap_relief
 from printing import LAYER, MIN_XY_WALL
 
 
@@ -104,3 +104,21 @@ def test_frieze_group_tiling_becomes_a_closed_relief_on_a_ring():
     ring = blank + relief
     assert len(ring.decompose()) == 1 and ring.genus() == 1       # fused to its ring, no voids
     assert ring.volume() - blank.volume() > 0.5 * relief.volume()
+
+
+def test_ridge_rises_from_the_edge_to_the_middle():
+    disc = ridge(along(CrossSection.circle(10, 160)), edge=3.0, slope=0.5)      # a low cone on a drum
+    assert disc.bounding_box()[5] == pytest.approx(3 + 0.5 * 10, abs=0.02)
+    assert disc.slice(2.9).area() == pytest.approx(np.pi * 100, rel=2e-3)
+    bar = ridge(along(CrossSection.square((20, 6))), edge=2.0, slope=1.0)
+    assert bar.bounding_box()[5] == pytest.approx(5.0, abs=0.02)
+
+
+HOLED = CrossSection.circle(10) - CrossSection.circle(5)
+TWO = CrossSection.circle(1) + CrossSection.circle(1).translate((5, 0))
+
+
+@pytest.mark.parametrize("section", [HOLED, TWO, CrossSection()])
+def test_along_takes_one_outline_without_holes(section):
+    with pytest.raises(ValueError, match="one outline"):
+        along(section)

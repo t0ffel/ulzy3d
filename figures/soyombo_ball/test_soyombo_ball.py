@@ -11,6 +11,7 @@ from figures.soyombo_ball import model as f
 from figures.soyombo_ball.design import DESIGN, design
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.limits import DEFAULT_LIMITS
+from ulzy3d.relief import ridge
 
 WALL = DEFAULT_LIMITS.min_xy_wall
 E = DESIGN.lock().env
@@ -99,7 +100,7 @@ def test_rays_point_up():
 # ------------------------------------------------------------------ flame and moon
 
 def test_flame_and_moon_rise_to_a_ridge():
-    flame, moon = parts.ridged_flame(f.PIECE.flame_outline, EDGE, SLOPE), f.PIECE.built.moon
+    flame, moon = ridge(f.PIECE.flame_outline, EDGE, SLOPE), f.PIECE.built.moon
     for m in (flame, moon):
         assert m.slice(EDGE - 0.1).area() == pytest.approx(m.slice(0.1).area(), rel=1e-2)
         assert m.bounding_box()[5] > EDGE + 1.5

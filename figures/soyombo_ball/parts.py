@@ -4,14 +4,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from manifold3d import CrossSection, Error, JoinType, Manifold, Mesh, OpType
-from scipy.spatial import Voronoi
+from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from ulzy3d.emblem import SEGMENTS, disc
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.lathe import lathe
-
-OUTLINE_STEP = 0.2          # mm, between points on the flame's outline
+from ulzy3d.relief import to_edge
 
 
 # ------------------------------------------------------------------ the sun
@@ -111,63 +109,6 @@ def rounded(section: CrossSection, r) -> CrossSection:
     """Sharp points rounded for the fingers."""
     core = section.offset(-r, JoinType.Round, 2, 48)
     return core.offset(r, JoinType.Round, 2, 48).simplify(0.005)
-
-
-def along(section: CrossSection, step: float = OUTLINE_STEP) -> np.ndarray:
-    """Points evenly along the one outline of a section, counterclockwise."""
-    p, = section.to_polygons()
-    p = np.vstack([p, p[:1]])
-    s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
-    at = np.linspace(0, s[-1], int(s[-1] / step), endpoint=False)
-    return np.c_[np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])]
-
-
-def to_edge(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
-    """Distance of each point p from the closed line through edge."""
-    d = np.roll(edge, -1, 0) - edge
-    w = p[:, None] - edge
-    t = np.clip((w * d).sum(2) / (d * d).sum(1), 0, 1)
-    return np.linalg.norm(w - t[..., None] * d, axis=2).min(1)
-
-
-def within(p: np.ndarray, edge: np.ndarray) -> np.ndarray:
-    """Which of the points p lie inside the closed line through edge."""
-    x, y = p[:, :1], p[:, 1:]
-    after = np.roll(edge, -1, 0)
-    passes = (edge[:, 1] > y) != (after[:, 1] > y)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        cross = edge[:, 0] + (y - edge[:, 1]) * (after - edge)[:, 0] / (after - edge)[:, 1]
-    return (passes & (x < cross)).sum(1) % 2 == 1
-
-
-def ridged_flame(outline: np.ndarray, edge, slope) -> Manifold:
-    """The flame, its faces rising from `edge` at its outline, by `slope`, until they meet.
-
-    They meet where two parts of the outline are equally near: on the Voronoi diagram of points
-    along it. Each point's cell, cut into triangles from that point, is its piece of the face."""
-    n, vor = len(outline), Voronoi(outline)
-    v, inside = vor.vertices, within(vor.vertices, outline)
-    tris = []
-    for (p, q), (a, b) in zip(vor.ridge_points, vor.ridge_vertices):
-        if (p - q) % n in (1, n - 1):       # neighbours: the line between them comes in from outside
-            p, q = (p, q) if (q - p) % n == 1 else (q, p)
-            tris.append((p, q, n + (a if a >= 0 and inside[a] else b)))
-        elif a >= 0 and b >= 0 and inside[a] and inside[b]:
-            (px, py), (ax, ay) = outline[q] - outline[p], v[b] - v[a]
-            a, b = (a, b) if px * ay - py * ax > 0 else (b, a)
-            tris += [(p, n + a, n + b), (q, n + b, n + a)]
-    plan = np.vstack([outline, v])
-    used, tris = np.unique(np.array(tris), return_inverse=True)
-    tris, plan = tris.reshape(-1, 3), plan[used]    # the outline's points are all used, so still first
-    m, i = len(plan), np.arange(n)
-    j = (i + 1) % n
-    top = np.c_[plan, edge + slope * to_edge(plan, outline)]
-    faces = np.vstack([tris, tris[:, ::-1] + m, np.c_[i, i + m, j + m], np.c_[i, j + m, j]])
-    solid = Manifold(Mesh(np.vstack([top, np.c_[plan, np.zeros(m)]]).astype(np.float32),
-                          faces.astype(np.uint32)))
-    if solid.status() != Error.NoError:
-        raise ValueError(f"the flame's faces do not close: {solid.status()}")
-    return solid
 
 
 def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold:

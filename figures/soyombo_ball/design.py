@@ -16,6 +16,7 @@ from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.printcheck import check_piece
+from ulzy3d.relief import along, ridge, to_edge, within
 
 from . import parts
 from .connectors import Bridges
@@ -73,8 +74,8 @@ def _builder(draw: Drawings):
         socket, ring_r = _socket(env), env["ring_radius_mm"]
         edge, slope, bevel = env["relief_edge_height_mm"], env["relief_slope"], env["edge_bevel_mm"]
         moon = draw.moon(ring_r, env["moon_size"])
-        outline = parts.along(parts.rounded(draw.flame(ring_r, env["flame_size"]),
-                                            env["tip_rounding_mm"]))
+        outline = along(parts.rounded(draw.flame(ring_r, env["flame_size"]),
+                                      env["tip_rounding_mm"]))
         hang_at = draw.cord(ring_r, env["flame_size"])
         bridges = Bridges(ring_r, env["ring_distance_mm"], env["bridge_thickness_mm"],
                           env["moon_bridge_width_mm"] / 2, env["flame_bridge_width_mm"] / 2, moon[1])
@@ -90,7 +91,7 @@ def _builder(draw: Drawings):
                               env["meander_wall_deg"]),
                 ring=parts.ring(socket, rays, env["halo_radius_mm"], env["halo_depth_mm"]),
                 moon=parts.ridged_moon(moon, env["tip_rounding_mm"], edge, slope),
-                flame=parts.ridged_flame(outline, edge, slope) - hole,
+                flame=ridge(outline, edge, slope) - hole,
                 bridges=bridges)
         return BallSoyombo(socket, make, pin_l=env["pin_length_mm"], moon_d=2 * moon[0][1],
                            flame_outline=outline, hang_at=hang_at, bridges=bridges)
@@ -102,8 +103,8 @@ def _builder(draw: Drawings):
 def _cord_wall(env, b) -> float:
     """From the hole's bevel to the flame's edge; below 0 where it breaks out."""
     at = np.array([b.hang_at])
-    inside = 1 if parts.within(at, b.flame_outline)[0] else -1
-    return inside * float(parts.to_edge(at, b.flame_outline)[0]) - env["cord_hole"] / 2 - env["edge_bevel_mm"]
+    inside = 1 if within(at, b.flame_outline)[0] else -1
+    return inside * float(to_edge(at, b.flame_outline)[0]) - env["cord_hole"] / 2 - env["edge_bevel_mm"]
 
 
 def _tilt(env, b) -> float:
