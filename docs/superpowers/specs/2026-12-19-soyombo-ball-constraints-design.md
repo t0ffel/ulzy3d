@@ -66,7 +66,7 @@ An art component is a **flat drawing without a size, that can be redrawn without
 mechanism**. All three must hold:
 
 1. *Flat*: an outline in the plane. It could be printed on paper.
-2. *No millimetres*: it says what its unit is (`1 = ring radius`), never how big, deep, steep or
+2. *No millimetres*: the ring it is drawn against is in the drawing, and gives its scale; it never says how big, deep, steep or
    how many. Those are the design's choices.
 3. *Replaceable*: another drawing in its place moves no part and changes no joint. At worst a rule
    fails, and says which.
@@ -74,15 +74,20 @@ mechanism**. All three must hold:
 With the drawing goes its **frame**, what any redrawing must keep: how many outlines and holes, the
 tile if it repeats, named **anchors** (places others rely on, such as the flame's cord hole, which a string or key ring goes through).
 
-| Art | Unit | Frame | Stored as |
+| Art | Drawn against | Frame | Stored as |
 |---|---|---|---|
-| `FLAME` | 112 = ring radius | 1 outline, no holes; anchors `foot` (0, -62), `cord` (3.5, 60) | `flame.svg`, engine |
-| `MOON` | 1 = ring radius today | 1 outline, no holes; anchor `cradle` (0, -7/6), where the ring hangs over it | `moon.svg`, engine |
+| `FLAME` | `ring`, 112 units in radius | 1 outline, no holes; anchors `foot` (0, -62), `cord` (3.5, 60) | `flame.svg`, engine |
+| `MOON` | `ring`, the same | 1 outline, no holes; anchor `cradle`, its edge under the ring | `moon.svg`, engine |
 | `MEANDER` | 1 = a cell | tile 12 x 5, joins itself end to end | text grid, `ulzy3d.ornaments` |
-| `RAYS` | 1 = ring radius | any number of outlines, each convex, no holes | `rays.svg`, figure |
+| `RAYS` | `ring`, the same | any number of outlines, each convex, no holes; circle `halo` | `rays.svg`, figure |
 
-The halo fails the test: it is a circle and two numbers, with nothing drawn. It is a trim of the
-cap. The rays are one drawing, the whole sunburst: how many, how long and how
+**The ring is drawn in each file**, as a circle `ring`. It is the only unit: scale is `ring_radius_mm` over that
+circle's radius, place is that circle's centre on the figure's. So no text says "112 = ring radius" for code to
+contradict, and what were numbers in code are simply how things are drawn: moon 4/3 of the ring, a sixth
+of it away, as the flame is. Checked: placed so, flame, moon and cord hole are today's exactly.
+
+The halo is a trim of the cap, not art, but where it runs is part of the sunburst: its circle is drawn with the rays, and
+only its depth is the design's. The rays are one drawing, the whole sunburst: how many, how long and how
 wide is all in it, and the design has no number for them.
 
 ### How it is stored
@@ -96,15 +101,16 @@ figures/soyombo_ball/drawings/rays.svg                   this figure's own
 ```
 
 ```xml
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -145 150 215">
-  <desc>112 = ring radius. As in the Mongolian state emblem.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-115 -140 230 448">
+  <desc>As in the Mongolian state emblem.</desc>
+  <circle id="ring" cx="0" cy="192.6667" r="112"/>
   <path id="outline" d="M-62,0 C..."/>
   <circle id="cord" cx="3.5" cy="-60" r="1"/>
 </svg>
 ```
 
-- `id="outline"` is the drawing; every other `id` is a circle, an anchor at its centre. `desc`
-  holds the unit and where the drawing comes from (the moon's: two equal circles half a ring
+- `id="outline"` is the drawing; every other `id` is a circle: an anchor at its centre, and a radius
+  where one is asked for (`ring`, `halo`). `desc` holds where the drawing comes from (the moon's: two equal circles half a ring
   radius apart).
 - The frame stays in code, with the `Art` record: it is what the figure asks of the drawing, so a
   redrawing must not be able to loosen it.
@@ -112,7 +118,7 @@ figures/soyombo_ball/drawings/rays.svg                   this figure's own
   notes in its own namespace are read through. Anything else that draws or moves (transforms, text,
   other shapes, images) is refused by name, not skipped: a drawing half read would print.
 - Contours are filled even-odd: editors do not keep their direction.
-- `Art.digest()` hashes the outline into `solved.lock`. Redraw anything and the lock is refused
+- `Art.digest()` hashes the outline and circles into `solved.lock`. Redraw anything and the lock is refused
   until solved again. The naslakh spec names this gap: its lock cannot see the sign redrawn.
 
 **The meander stays a text grid.** It is an asset already: data, no logic, and readable in a diff.
@@ -165,7 +171,7 @@ ground, as its tile less its ink, is exactly today's.
 - **BOSL2** (OpenSCAD) textures: a tile in the unit square, height 0 to 1; size, count, depth and
   inset given where it is used. The same cut as here between drawing and use.
 - **UFO fonts**: one file per glyph, outline and anchors, with the scale kept once for the font.
-  Hence `anchors` and `unit`.
+  Hence `anchors`, and the one `ring`.
 - **cq_warehouse** (CadQuery): `projectToShape` and `embossToShape` are two operations, the second
   "maintaining original face dimensions where possible": project and wrap, above.
 - **PrusaSlicer**: SVG kept as the source, still editable after placing; size and depth are set on
@@ -222,7 +228,7 @@ the most there can be.
 | `src/ulzy3d/design/` | + `calc(fn, *exprs)`, for what is no plain sum; `Design(sections=...)`, which `explain` prints by |
 | `src/ulzy3d/relief.py` | + `ridge`, `raised`, `edge_points`, `to_edge` |
 | `figures/soyombo_ball/art.py` | all the art this figure uses, listed |
-| `src/ulzy3d/art.py` | `Art`: drawing, unit, frame, anchors, `place`, `check`, `digest` |
+| `src/ulzy3d/art.py` | `Art`: drawing, frame, anchors, `place`, `check`, `digest` |
 | `src/ulzy3d/emblem.py`, `ornaments.py` | + `FLAME`, `MOON`; `MEANDER` |
 | `src/ulzy3d/drawings/`, `figures/soyombo_ball/drawings/` | the SVG files |
 | `figures/soyombo_ball/parts.py` | `Sun`, `Ring`, moon, flame; no tuned numbers of its own |
@@ -234,11 +240,11 @@ the most there can be.
 
 ## Variables
 
-**A name says its unit.** Lengths end in `_mm`, angles in `_deg`, forces in `_n`. A name with no such
-ending is a plain number, and says of what: `meander_repeats`, `moon_width_in_suns`.
+**A name says its unit.** Lengths end in `_mm`, angles in `_deg`, forces in `_n`, stress in `_mpa`. A name with no such
+ending is a plain number, and says of what: `meander_repeats`, `moon_size`.
 
-Ten are yours. The ring's height is worked out, and shown with the play it leaves the sun. So are all others, and nobody need look at them: `make solve`
-checks every rule, writes the lock and prints the first two groups, and the third only when asked (`explain(all=True)`). It also prints the room of your ten: how far each
+Ten are yours. Five are settled: picked, not worked out, and any of a range would do. Two are assumed. The rest follow. `make solve`
+checks every rule, writes the lock and prints the first four groups, so nothing picked or assumed is out of sight; the fifth only when asked (`explain(all=True)`). It also prints the room of your ten: how far each
 could go before a quick rule stops it (`Solution.room`).
 
 ### 1. Yours
@@ -248,12 +254,12 @@ could go before a quick rule stops it (`Solution.room`).
 | Variable | Value | Meaning |
 |---|---|---|
 | `sun_radius_mm` | 15 | the ball; everything else is sized from it |
-| `moon_width_in_suns` | 1.7156 | moon's width over the sun's |
-| `flame_width_in_suns` | 0.7123 | flame's width over the sun's |
+| `moon_size` | 1 | times as drawn against the ring; from 7/8 up, as a smaller one closes round it |
+| `flame_size` | 1 | times as drawn against the ring |
 | `ring_wall_mm` | 4.0 | how thick the ring looks from the front, sun to outside |
 | `meander_repeats` | 6 | times the meander runs round the sun: fewer, larger relief; even |
 | `relief_edge_height_mm` | 3.8 | height of moon and flame at their outline |
-| `relief_slope_deg` | 36.87 | how steeply they rise from there to the ridge; 0 is flat |
+| `relief_slope` | 0.75 | mm they rise for each mm in from there, to the ridge; 0 is flat |
 | `halo_depth_mm` | 0.5 | the round groove on the ring's front |
 
 **Feel**
@@ -270,31 +276,61 @@ could go before a quick rule stops it (`Solution.room`).
 | `ring_height_mm` | 10.6 | 10.53, by the formula below, up to a whole layer | front to back: the least at which the sun cannot fall out, `fall_out_margin_mm` and all |
 | `sun_in_out_play_mm` | 1.01 | `play`, above | shown, not set: press the sun, and it shifts this far in or out |
 
-### 3. Worked out
+### 3. Settled
+
+Picked, and said so. No rule gives these: a range works, and they sit inside it. A formula would only dress
+them up. Nobody need touch them.
+
+| Variable | Value | Tried | Meaning |
+|---|---|---|---|
+| `meander_depth_in_cells` | 0.5 | | groove's depth over its width |
+| `meander_wall_deg` | 50 | 45 fails by 0.11 deg, 46 to 50 pass | the grooves' sides, from flat: steep enough to print |
+| `pin_radius_in_suns` | 0.2 | 0.1 turns in its hole; 0.2 to 0.35 pass | six-sided, to its corners |
+| `pin_length_in_suns` | 1 | 0.6 to 1.3 pass | half in either dome |
+| `edge_bevel_mm` | 0.4 | | the ring's front outer edge, and the cord hole's |
+
+### 4. Assumed
+
+| Variable | Value | Meaning |
+|---|---|---|
+| `hand_force_n` | 25 | a careless pull on the tip of moon or flame |
+| `safe_stress_mpa` | 25 | what PLA is trusted with, about half of what breaks it |
+
+Only the bridges' widths rest on these, and only on the one over the other: twice the force is half the
+stress. 25 N is not far from as much as makes sense: bent front to back, the moon itself meets 25 MPa
+at 34 N, the flame's tongue at 45. Bridges for other pulls, 3.8 thick:
+
+| Pull | moon's width | flame's width |
+|---|---|---|
+| 10 N | 6.2 | 6.7 |
+| 15 N | 8.6 | 9.5 |
+| **25 N** | 13.3 | 15.2 |
+
+To replace both by one measured number: pull a printed flame's tip with a luggage scale till the bridge gives.
+
+### 5. Worked out
 
 | Variable | Value | From | Meaning |
 |---|---|---|---|
 | **Sun** | | | |
-| `meander_depth_mm` | 0.65 | half a cell: `pi * sun_radius / (12 * meander_repeats)` | a groove half as deep as it is wide |
-| `meander_wall_deg` | 50 | `90 - max_slope_deg + 5` | the grooves' sides lean, so that none overhangs too far to print |
+| `meander_depth_mm` | 0.65 | `meander_depth_in_cells * 2 * pi * sun_radius / (meander_repeats * the drawing's columns)` | |
 | **Ring and lock** | | | |
 | `ring_radius_mm` | 19.3 | `sun_radius + sun_gap + ring_wall` | outside |
-| `tooth_reach_mm` | 1.0 | `ring_wall / 4` | how far the lock's teeth stand out |
-| `lock_walls_mm` | 1.425 | half of `ring_wall - tooth_reach - turn_fit` | the cap's sleeve, and the hoop behind the teeth |
+| `tooth_reach_mm` | 0.95 | `turn_fit + 2 * bead` | how far the lock's teeth stand out: two beads of them under the ledge, as one alone holds to nothing beside it |
+| `lock_walls_mm` | 1.45 | half of `ring_wall - tooth_reach - turn_fit` | the cap's sleeve, and the hoop behind the teeth |
 | `tooth_height_mm` | 1.4 | `2 * load_z_wall + lift` | a tooth at its edge |
 | `front_and_floor_mm` | 2.8 | balance, below | cap's front, hoop's floor |
-| `ledge_height_mm` | 3.8 | what is left of `ring_height` | over the teeth |
-| `ring_front_bevel_mm` | 0.4 | `2 * layer` | the front's outer edge |
-| `halo_radius_mm` | 17.6 | `ring_radius - 1.7` | the groove's |
+| `ledge_height_mm` | 3.6 | what is left of `ring_height` | over the teeth |
+| `halo_radius_mm` | 17.6 | `halo`, as drawn with the rays | the groove's |
 | **Pin** | | | |
-| `pin_hole_radius_mm` | 3.0 | `sun_radius / 5` | six-sided, to its corners |
-| `pin_length_mm` | 15 | `sun_radius` | half in either dome |
+| `pin_hole_radius_mm` | 3.0 | `pin_radius_in_suns * sun_radius` | |
+| `pin_length_mm` | 15 | `pin_length_in_suns * sun_radius` | |
 | `pin_end_space_mm` | 0.3 | `min_gap + layer / 2` | spare depth at either end |
 | **Moon and flame** | | | |
-| `ring_distance_mm` | 3.217 | `ring_radius / 6` | ring to moon, ring to flame |
+| `ring_distance_mm` | 3.217 | as drawn, a sixth of the ring's radius | ring to moon, ring to flame; the same at any `moon_size`, `flame_size` |
 | `tip_rounding_mm` | 0.6 | `min_xy_wall / 2` | their sharp points end in a curve of this radius: as thin as prints well, and not prickly |
-| `moon_scale`, `flame_scale` | | widths above | mm per unit of the drawing |
-| `moon_y_mm`, `flame_y_mm` | | `cradle`, `foot` at `ring_distance` | places |
+| `moon_scale`, `flame_scale` | | `ring_radius`, the drawn `ring`, sizes above | mm per unit of the drawing |
+| `moon_y_mm`, `flame_y_mm` | | `cradle`, `foot` stay where they are drawn | places |
 | **Bridges** | | | |
 | `bridge_thickness_mm` | 3.8 | `relief_edge_height` | flush with the edges it joins |
 | `moon_bridge_width_mm` | 13.3 | least that holds, below | |
@@ -303,17 +339,15 @@ could go before a quick rule stops it (`Solution.room`).
 Formulas here leave the endings out. A variable is listed after those it is worked
 out from, as the engine demands; the limits come before them all.
 
-Limits (`PrintLimits`): `layer`, `min_gap`, `min_xy_wall`, `load_z_wall`, `max_slope_deg`,
-`elephant_foot`, as they are, and five new ones, so that no figure has to choose them again. Every limit is written into every lock, so
+Limits (`PrintLimits`): `layer`, `bead`, `min_gap`, `min_xy_wall`, `load_z_wall`, `max_slope_deg`,
+`elephant_foot`, as they are, and three new ones, so that no figure has to choose them again. Every limit is written into every lock, so
 adding them means solving the naslakh ball again; its answer does not change:
 
 | New limit | Value | Meaning | Rests on |
 |---|---|---|---|
-| `cord_hole` | 3.0 mm across | hole to hang a figure by, for a cord up to 2 mm or a small split ring; its edges bevelled by `2 * layer` | today's ball; the spinner has 2.5 |
+| `cord_hole` | 3.0 mm across | hole to hang a figure by, for a cord up to 2 mm or a small split ring; its edges bevelled | today's ball; the spinner has 2.5 |
 | `push_fit` | 0.06 mm | pin to hole, pressed in by hand | today's pin |
 | `turn_fit` | 0.15 mm | between parts turned by hand | today's lock |
-| `hand_force` | 25 N | a careless pull on the tip of something thin | assumed |
-| `safe_stress` | 25 MPa | PLA along its layers, about half of what breaks it | assumed |
 
 No general standard for a cord hole was found, so `cord_hole` is this project's own. Cord of 4 mm
 (paracord) does not fit the flame: its tongue has room for 3.6 mm at most.
@@ -334,7 +368,7 @@ and the rest follows (whole figure built each time, every joint, print and fit c
 About 0.3 mm of height for each 0.05 of gap. At 0.5 (11.8 high) the print rule refuses the cap by a
 hair, a slope of 45.01 deg.
 
-**The bridges** are the least that holds the parts on, whichever way they are pulled. `hand_force`
+**The bridges** are the least that holds the parts on, whichever way they are pulled. `hand_force_n`
 may act on any point of the part's outline, in any direction, and at either end of a bridge (width w,
 thickness t) it gives three stresses. With x across the bridge and y along it, from that end to the point:
 
@@ -345,7 +379,7 @@ thickness t) it gives three stresses. With x across the bridge and y along it, f
 | front to back, off the middle line | twists it, as on a horn of the moon | `Fz * x / (k * w * t^2)`, k = 1 / (3 + 1.8 t / w) |
 
 (For w >= t; otherwise the two change places in the last.) Together, `sqrt(bending^2 + 3 * twist^2)`,
-the bendings added, must stay within `safe_stress` at the worst point and direction. An earlier draft asked
+the bendings added, must stay within `safe_stress_mpa` at the worst point and direction. An earlier draft asked
 only the second, which is the strong way: its 7.2 and 8.2 mm would have met 78 MPa, and held 8 N, not 25.
 
 Thickness counts twice, width once, so the bridge is as thick as it can be without standing out: flush
@@ -361,9 +395,9 @@ This is beam theory on a short, thick bridge, and takes PLA as alike in all dire
 at the bond between layers, which is weaker. Force and stress are assumed. The test print is to be
 bent by hand, the flame's tip first.
 
-Checked at other sizes, all of section 3 following by itself: suns of 12 mm (4 repeats), 15 (4 and 6)
+Checked at other sizes, all of section 5 following by itself: suns of 12 mm (4 repeats), 15 (4 and 6)
 and 18 (6) pass every joint, print and fit check. At 12 the flame has only 0.97 mm round the
-cord hole, and the rule says so: a smaller figure needs a wider flame.
+cord hole, and the rule says so: a smaller figure needs a larger `flame_size`.
 
 ### How the lock is worked out
 
@@ -379,12 +413,11 @@ floor. With `loss = lift + tooth_reach - turn_fit`, what the teeth's slant takes
 | | front | ledge over the teeth | floor | sleeve | hoop behind |
 |---|---|---|---|---|---|
 | today's sizes, at 10.8 | 2.8 | **1.75** | 3.8 | 1.5 | 1.35 |
-| balanced, at 10.6 | 2.8 | 2.55 | 2.8 | 1.425 | 1.425 |
+| balanced, at 10.6 | 2.8 | 2.6 | 2.8 | 1.45 | 1.45 |
 
 Measured: balanced, the figure passes every joint and print check at 10.6, 10.8, 11.0, 11.2 and 12.4, ring
 radius unchanged. It evens out thickness; it does not predict at what pull the lock breaks, for
-which there is no print to go by. `tooth_reach_mm`, a quarter of the wall, is
-in the same way a proportion that works, not a calculated strength.
+which there is no print to go by. With teeth of two beads, suns of 12, 15 and 18 mm pass the same checks.
 
 The lift, the teeth's number and angles, the turn and the click stay `BayonetSocket`'s defaults,
 held by its invariants. They are recorded in the lock through `repr(BayonetSocket())`, with each
@@ -399,14 +432,14 @@ art's digest and the segments.
 | physical | meander cells, narrowest, >= `min_xy_wall` | section |
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
-| physical | bridges hold: worst stress of `hand_force` at any point, any direction <= `safe_stress` (to 1e-6, as the widths are set to meet it), and >= 5 x `min_xy_wall` wide | section |
+| physical | bridges hold: worst stress of `hand_force_n` at any point, any direction <= `safe_stress_mpa` (to 1e-6, as the widths are set to meet it) | section |
 | function | art fits its frame (`Art.check`, each) | section |
-| design | halo on the cap's front: halo radius + depth < ring radius - front bevel (18.1 < 18.9) | algebra |
+| design | halo on the cap's front: halo radius + depth < ring radius - `edge_bevel_mm` (18.1 < 18.9) | algebra |
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
 | evidence | `sun_gap_mm` >= `min_gap + layer / 2` (to 1e-6): a printed sun stuck at 0.2 | algebra |
 | function | ball cannot fall out (checks the formula, from the height back): `hold` >= `fall_out_margin_mm` | section |
-| function | moon and flame stand `ring_distance_mm` clear of the ring (a moon under about 1.5 suns wide closes round it) | mesh |
+| function | moon and flame stand `ring_distance_mm` clear of the ring (a `moon_size` under 7/8 closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |
 | function | rays clear flame and moon, all the way the cap turns, by >= the joint's lift | mesh |
