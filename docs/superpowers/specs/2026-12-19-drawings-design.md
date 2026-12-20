@@ -1,7 +1,7 @@
 # Drawings: design
 
-Status: proposed, revised 2026-12-20 after review, not yet approved. **Second**, after `2026-12-19-soyombo-ball-constraints-design.md` is built and its figure
-printed. This branch, `worktree-art-drawings`, stands on that one's.
+Status: built, on the branch `drawings`, on top of `2026-12-19-soyombo-ball-constraints-design.md` as far as that is built: its
+ring height and lock, not yet its bridges nor its meander's depth. Started before that figure was printed.
 
 ## Intent
 
@@ -103,7 +103,7 @@ only which it uses and how big, deep and where.
   too. The other marks' radii mean nothing: the figure sizes the cord's hole, 1.5 mm. `desc` says so, as the file is where one
   would try to change it, and says where the drawing comes from (the moon's: two equal circles half a ring radius apart).
 - What a redrawing must keep stays in code, with the `Drawing` record. It names each mark it needs, so that a file without one is
-  refused, and a redrawing cannot loosen what the figure asks of it. Names are checked against, not merely read.
+  refused, and a redrawing cannot loosen what the figure asks of it. A circle that nothing asks for is refused too: it may be a name misspelt. Names are checked against, not merely read.
 - The loader is our own and small, with no library: what it does not know, it must refuse. It reads paths of lines, cubics and circular arcs. Inkscape's layers (groups) and its
   notes in its own namespace are read through. Anything else that draws or moves (transforms, text,
   other shapes, images) is refused by name, not skipped: a drawing half read would print.
@@ -210,7 +210,7 @@ depend on the drawing.
 Volume and area of every part, as the constraints work leaves them in `SHAPES`, must hold to 1e-5.
 
 Two exceptions, each re-recorded in a commit of its own: the body when the moon goes over to `ridge`
-(about 0.5 mm^3), then body and cap when the drawings are read from SVG (arcs finer, the rays by `slab`: the cap by about 6 mm^3).
+(about 0.5 mm^3), then body and cap when the drawings are read from SVG (arcs finer, the rays by `slab`: the body by 0.5, the cap by 5 mm^3).
 The domes hold: the meander has only straight lines.
 
 The spinner's body, its flame read from the file, must hold its volume to 1e-4, as its arc is finer: checked once, 0.18 mm^3 less of 10556.
@@ -228,7 +228,7 @@ drawn, without a size. That record is where this comes in:
   are wrapped, so that a ground that runs across from one tile to the next, as a curved one does, leaves no skin between them.
 - The rule "meander cells" reckons with the cell's side, and an outline has no cells. It becomes "meander lines": lines and grooves, three repeats long, at the scale
   they have at the band's edge, where it is least, go through `narrow`, which the naslakh ball has. The limit stays `min_xy_wall`.
-- `meander_depth_in_cells`, 0.5, becomes `meander_depth_in_bands`, 0.1 of the band's height. The depth is the same to the last digit, 0.6545.
+- Not yet built, as the constraints' own last step is not: `meander_depth_in_cells`, 0.5, becomes `meander_depth_in_bands`, 0.1 of the band's height. The depth is the same to the last digit, 0.6545.
 - `Drawings.moon` and `Drawings.rays` give outlines, as the flame's does, not two circles and a solid. A redrawn moon need not be made of
   circles; and the rays' hash, now of a slice in mid bevel, would fall right on one of `slab`'s steps, where the last bits decide
   between 412 and 374 mm^2. The figure makes the rays solid, as it does flame and moon.
@@ -244,4 +244,6 @@ drawn, without a size. That record is where this comes in:
   a flame whose `foot` was left behind. A hole, or a mark left out, also stops whatever is worked out from the drawing, with an error that names the
   drawing and what is wrong: `along` and `spot` raise it.
 
-All other variables, formulas and rules stay. If the test print changed a size, that is already in.
+- The steepest the grooves' walls may be is 45 deg from flat, where it was 46: the outline's mesh is as steep as drawn, the cells' was 0.11 deg off.
+
+All other variables, formulas and rules stay.

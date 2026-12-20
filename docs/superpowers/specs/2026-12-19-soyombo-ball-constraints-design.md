@@ -25,8 +25,8 @@ constraints that is one change (`sun_gap_mm`), and the rest follows.
 - New drawings: flame, moon, rays and meander keep their shapes. **The look does change in one place, the bridges**: thicker, flush
   with the edges they join, and the flame's up to twice as wide. How much is decided before they are built (Assumed).
 - Moving the dome's meander or the piece into the engine. No second figure needs them.
-- How the art is stored and drawn. **This spec comes first.** Art as SVG files is a second one, on a branch of its own
-  (`worktree-art-drawings`), begun once this one is built and printed. Here the drawings stay the code they are, behind one record.
+- How the drawings are stored: as SVG files, in a spec of its own, `2026-12-19-drawings-design.md`. It was built on top of this one's
+  ring height and lock, before the print; where it changed a name or a rule, the tables below have it as it is now.
 - The other figures.
 
 ## Model: parts, connectors, drawings
@@ -65,10 +65,11 @@ test or for good:
 |---|---|---|
 | `flame(ring_r, size)` | outline, mm, where it stands | `emblem.flame_section`, 112 of its units = ring radius |
 | `cord(ring_r, size)` | where the cord hole is | (3.5, 60) in the flame's units |
-| `moon(ring_r, size)` | its two circles, (centre y, radius) each | `emblem.moon_circles` |
-| `rays(ring_r, z, height, bevel)` | solid | the hulls in `rays()`, drawn for a ring of 19.3 |
+| `moon(ring_r, size)` | its outline | `drawings/moon.svg` |
+| `gaps(ring_r)` | ring to moon, ring to flame | as drawn in both, a sixth of the ring |
+| `rays(ring_r)` | their outlines | `drawings/rays.svg` |
 | `halo_r(ring_r)` | radius of the groove | 17.6 for a ring of 19.3 |
-| `band` | the meander's rows | `ORNAMENT1[1:-1]` |
+| `band` | the meander's ground and height, for a repeat 1 long | `drawings/meander.svg` |
 
 So the proportions that belong to the drawing (moon 4/3 of the ring and a sixth of it away, the halo's place, the rays'
 lengths) stay there and are no variables. `size` scales flame and moon about their point nearest the
@@ -173,8 +174,8 @@ them up. Nobody need touch them.
 
 | Variable | Value | Tried | Meaning |
 |---|---|---|---|
-| `meander_depth_in_cells` | 0.5 | | groove's depth over its width |
-| `meander_wall_deg` | 50 | 45 fails by 0.11 deg, 46 to 50 pass | the grooves' sides, from flat: steep enough to print |
+| `meander_depth_in_bands` | 0.1 | | groove's depth over the band's height: half a groove's width |
+| `meander_wall_deg` | 50 | 44 fails, 45 to 50 pass | the grooves' sides, from flat: steep enough to print |
 | `pin_radius_in_suns` | 0.2 | 0.1 turns in its hole; 0.2 to 0.35 pass | six-sided, to its corners |
 | `pin_length_in_suns` | 1 | 0.6 to 1.3 pass | half in either dome |
 | `edge_bevel_mm` | 0.4 | | the ring's front outer edge, and the cord hole's |
@@ -216,7 +217,7 @@ sense is lower than the moon's own 34 N: the hoop meets 25 MPa at about 17 N hel
 | Variable | Value | From | Meaning |
 |---|---|---|---|
 | **Sun** | | | |
-| `meander_depth_mm` | 0.65 | `meander_depth_in_cells * 2 * pi * sun_radius / (meander_repeats * the meander's columns)` | |
+| `meander_depth_mm` | 0.65 | `meander_depth_in_bands * the band's height * 2 * pi * sun_radius / meander_repeats`, the height for a repeat 1 long | |
 | **Ring and lock** | | | |
 | `ring_radius_mm` | 19.3 | `sun_radius + sun_gap + ring_wall` | outside |
 | `tooth_reach_mm` | 0.95 | `turn_fit + 2 * bead` | how far the lock's teeth stand out: two beads of them under the ledge, as one alone holds to nothing beside it |
@@ -230,7 +231,8 @@ sense is lower than the moon's own 34 N: the hoop meets 25 MPa at about 17 N hel
 | `pin_length_mm` | 15 | `pin_length_in_suns * sun_radius` | |
 | `pin_end_space_mm` | 0.3 | `min_gap + layer / 2` | spare depth at either end |
 | **Moon and flame** | | | |
-| `ring_distance_mm` | 3.217 | as drawn, a sixth of the ring's radius | ring to moon, ring to flame; the same at any `moon_size`, `flame_size` |
+| `moon_distance_mm` | 3.217 | as drawn, a sixth of the ring's radius | ring to moon; the same at any `moon_size` |
+| `flame_distance_mm` | 3.217 | as drawn, the same | ring to flame; the same at any `flame_size` |
 | `tip_rounding_mm` | 0.6 | `min_xy_wall / 2` | their sharp points end in a curve of this radius: as thin as prints well, and not prickly |
 | **Bridges** | | | |
 | `bridge_thickness_mm` | 3.8 | `relief_edge_height` | flush with the edges it joins |
@@ -374,7 +376,8 @@ add little. No rule on the hoop for now: a section does not give its stress, and
 |---|---|---|
 | design | hangs upright: tilt < 1.5 deg | mesh |
 | physical | socket invariants | section |
-| physical | meander cells, narrowest, >= `min_xy_wall` | section |
+| physical | meander lines: lines and grooves, where narrowest, >= `min_xy_wall` | section |
+| function | drawings keep what they must (`Drawing.check`) | algebra |
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
 | design | bridges narrower than their parts (flame 21.4 mm, moon 51.5) | section |
@@ -383,7 +386,7 @@ add little. No rule on the hoop for now: a section does not give its stress, and
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
 | evidence | `sun_gap_mm` > 0.2: a printed sun stuck there | algebra |
-| function | moon and flame stand `ring_distance_mm` clear of the ring (a `moon_size` under 7/8 closes round it) | mesh |
+| function | moon and flame stand `moon_distance_mm` and `flame_distance_mm` clear of the ring (a `moon_size` under 7/8 closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |
 | function | rays clear flame and moon, all the way the cap turns, by >= the joint's lift | mesh |
@@ -453,6 +456,5 @@ body and cap; bridges, body; meander and pin, sun and pin.
 
 ## What comes after
 
-The art spec, second: flame, moon and rays as SVG files. It changes what stands behind `Drawings` and how an outline is
-made solid, and adds one rule. Variables, formulas and all other rules stay. The test print comes between the two, so that
-what it shows is owed to the sizes set here and not to new drawings.
+Flame, moon, rays and meander are SVG files already (`2026-12-19-drawings-design.md`). Their shapes are the same to 0.2 % of any part's volume,
+so what the test print shows is still owed to the sizes set here.
