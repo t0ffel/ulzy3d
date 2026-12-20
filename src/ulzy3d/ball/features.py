@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from .seam import Seam
@@ -34,40 +33,6 @@ def ring_ends(sphere: Sphere, seam: Seam, ends: Sequence[tuple[float, float]]) -
                 - CrossSection.circle(inner - 0.01, sphere.segments)).extrude(R)
         out += ring.translate((0, 0, z)) + ring.translate((0, 0, -z - R))
     return out
-
-
-def band_cut(sphere: Sphere, grid: Sequence[str] | None, n: int, depth: float,
-             wall_deg: float) -> Manifold:
-    """What to cut from the ground to leave the `grid` ('.' = ground) raised round the ball's
-    middle, `n` periods round, its ground `depth` mm deep. Laid out in square cells, Mercator
-    fashion, so that it keeps its right angles (as soyombo_ball's meander).
-
-    Cut square to the ball, walls would overhang below the middle; cut at a slant (`wall_deg`
-    from flat at least), the lips below them would be thin as a knife. What both cuts have in
-    common has neither fault."""
-    if not grid:
-        return Manifold()
-    rows, cols, R = len(grid), len(grid[0]), sphere.radius
-    cell = 2 * math.pi / (n * cols)
-    cells = [CrossSection.square((1, 1)).translate((c, rows - 1 - r))
-             for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == "."]
-    plan = CrossSection.batch_boolean(cells, OpType.Add)
-
-    def wrapped(section, steepest):
-        def wrap(q):
-            a = q[:, 0] * cell
-            lat = np.arctan(np.sinh((q[:, 1] - rows / 2) * cell))
-            nv = np.c_[np.cos(lat) * np.cos(a), np.cos(lat) * np.sin(a), np.sin(lat)]
-            up = np.maximum(np.arcsin(np.clip(nv[:, 2], -1, 1)), steepest)
-            flat = nv[:, :2] / np.maximum(np.hypot(nv[:, 0], nv[:, 1]), 1e-9)[:, None]
-            way = np.c_[flat * np.cos(up)[:, None], np.sin(up)]
-            return R * nv + (-1.2 + 1.8 * q[:, 2:]) * way
-        return section.extrude(1).refine_to_length(0.25).warp_batch(wrap)
-    wide = plan.offset(0.02, JoinType.Miter)
-    one = wrapped(wide, -math.pi / 2) ^ wrapped(plan, math.radians(wall_deg))
-    whole = Manifold.batch_boolean([one.rotate((0, 0, 360 * k / n))
-                                    for k in range(n)], OpType.Add)
-    return whole - Manifold.sphere(R - depth, sphere.segments)
 
 
 def flat_depth(sphere: Sphere, seam: Seam, r_in: float, ring_end: float = RING_END) -> float:

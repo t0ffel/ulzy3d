@@ -12,12 +12,11 @@ from manifold3d import CrossSection, JoinType
 
 from figures.naslakh_ball_twist import design as source
 from figures.naslakh_ball_twist import model as f
-from figures.naslakh_ball_twist.design import BAND, DESIGN, design
+from figures.naslakh_ball_twist.design import DESIGN, design
 from ulzy3d.ball import Stereographic
 from ulzy3d.design import choice, scan
 from ulzy3d.joints.lattice import _thickest, narrow
 from ulzy3d.naslakh import RING_IN, naslakh
-from ulzy3d.ornaments import ORNAMENT1
 
 P = f.PIECE
 R = P.sphere.radius
@@ -40,20 +39,22 @@ def mesh_hashes(piece) -> dict[str, str]:
 @pytest.mark.skipif(bool(os.environ.get("CI")),
                     reason="byte hashes hold only on the machine that recorded them")
 def test_meshes_are_todays():
-    # re-recorded when the notch became a finger's catch, 1 mm into the ring (it was 1.08); before
-    # that, at twist 76: c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
+    # ground re-recorded when the meander's ground became as deep low down as in the middle; before
+    # that: d3e899b2fd6412de. Both re-recorded when the notch became a finger's catch, 1 mm into
+    # the ring (it was 1.08); before that, at twist 76: c4752764d7e279c4/edeacc61aa145d0d; at 75: 48cef9b80ae9a444/581d9781f1b2c89d,
     # recorded when the empty cuts left the composition; before that,
     # at 62713cf: 67452386.../64ba598f...
-    assert mesh_hashes(P) == {"ink": "84798de42777bf56", "ground": "d3e899b2fd6412de"}
+    assert mesh_hashes(P) == {"ink": "84798de42777bf56", "ground": "b46ff5299633b33d"}
 
 
 def test_shapes_are_todays():
     """Volume and surface area of each part: what the hashes above check, on any machine.
-    Re-recorded when the notch became 1 mm into the ring; before that, at twist 76: ink
-    (17793.79626, 19949.763293), ground (23807.142802, 22815.963764); at 75 (recorded at 45e8f56 before the
+    Ground re-recorded when the meander's ground became 0.7 deep all over, 0.60 low down until then;
+    before that: (23808.150641, 22815.876333). Both when the notch became 1 mm into the
+    ring; before that, at twist 76: ink (17793.79626, 19949.763293), ground (23807.142802, 22815.963764); at 75 (recorded at 45e8f56 before the
     split): ink (17794.022842, 19928.897024), ground (23828.237194, 22797.276217)."""
     got = {n: (m.volume(), m.surface_area()) for n, m in P.assembled().items()}
-    want = {"ink": (17802.349629, 19940.268249), "ground": (23808.150641, 22815.876333)}
+    want = {"ink": (17802.349629, 19940.268249), "ground": (23794.831244, 22835.837302)}
     assert got.keys() == want.keys()
     for part, (vol, area) in want.items():
         assert got[part] == (pytest.approx(vol, rel=1e-5), pytest.approx(area, rel=1e-5)), part
@@ -144,12 +145,21 @@ def test_the_black_ring_is_as_wide_as_the_strokes_across():
 
 def test_soyombo_meander_round_the_middle_leaves_the_hoop_a_wall():
     a, cut = P.assembled(), P.features["band"]
-    assert BAND == tuple(ORNAMENT1[1:-1]) and len(cut.decompose()) == 6
+    assert len(cut.decompose()) == 6
     assert (cut ^ a["ink"]).volume() < 1e-6                     # on the white part only
     behind = cut.min_gap(a["ink"], 3.0) - P.seam.lattice.xy_gap  # hoop left behind the cut
-    assert behind >= 2.3                                        # today's ball, not a limit
+    # today's ball, not a limit. 2.3 asserted and 2.35 measured until the meander's ground became
+    # 0.7 deep low on the band too, where it was 0.60; 2.235 since
+    assert behind >= 2.2
     _, _, z0, _, _, z1 = cut.bounding_box()
     assert -5.5 < z0 < -4.5 and 4.5 < z1 < 5.5                  # ~10 mm, on the middle
+
+
+def test_the_meanders_ground_is_as_deep_low_down_as_in_the_middle():
+    """It was 0.60 at the bottom of the band, for 0.70 asked."""
+    for z in (-4.4, -3.5, 0.0, 3.5):
+        p = np.vstack(P.features["band"].slice(z).to_polygons())
+        assert R - np.sqrt((p ** 2).sum(1) + z * z).min() == pytest.approx(0.7, abs=0.015), z
 
 
 def test_flat_ring_underneath_notched_to_pull_and_bevelled_feet():

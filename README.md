@@ -142,7 +142,7 @@ src/ulzy3d/             the engine
     charts.py             Chart: Orthographic, Stereographic
     screw.py              Screw: a constant twist along z
     seam.py               carry(): the sign carried down the screw as a Seam (sections, lattice, parts)
-    features.py           ring ends, band, flat, bevels: cuts and additions
+    features.py           ring ends, flat, bevels: cuts and additions
     figure.py             Part (body, additions, cuts) and BallFigure, the Piece
     measure.py            what a built ball measures, for constraints: ledge, notch, foot, brim
   band.py               a drawn band cut into a ball, round it or over a dome; its thinnest lines

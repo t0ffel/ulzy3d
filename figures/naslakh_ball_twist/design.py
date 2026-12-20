@@ -7,16 +7,18 @@ that holds.
 from pathlib import Path
 
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
-from ulzy3d.ball.features import band_cut, bevels, flat_band, flat_depth, ring_ends
+from ulzy3d.ball.features import bevels, flat_band, flat_depth, ring_ends
 from ulzy3d.ball.measure import brim, ledge_width, notched_ring, stands_back
+from ulzy3d.band import band_ground
 from ulzy3d.brim import LEAST
 from ulzy3d.design import (Constraint, Design, Measure, choice, derived, free, limit, maximize,
                            minimize, override)
 from ulzy3d.design.rules import prints
+from ulzy3d.drawings import fingerprint
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.naslakh import RING_IN, naslakh
-from ulzy3d.ornaments import ORNAMENT1
+from ulzy3d.ornaments import MEANDER
 
 NAME = "naslakh_ball_twist"
 
@@ -26,7 +28,9 @@ TOL = 0.02                      # mm, tessellation allowed on what is measured o
 
 # What is drawn, no number to solve or check:
 RING_OUT = 0.95                 # of the sign's disc; a choice, see `ring_out` below
-BAND = tuple(ORNAMENT1[1:-1])   # soyombo_ball's square meander, on the white hoop
+# The white hoop's band is soyombo_ball's meander, drawn from the middle of a bar; turned by half a
+# bar, its bars stand where they always have against the sign:
+BAND_TURN = 1 / 24              # of a repeat
 # How finely it is made, and how the view from above is undone near the rim:
 CHART, DIVISIONS, SEGMENTS = Orthographic(steep=1.0), 120, 192
 
@@ -51,7 +55,9 @@ def _build(d, env) -> BallFigure:
         ends = ring_ends(sphere, seam, [
             (top.seam_r(c), env["hoop_end"] if c == max(rings) else env["ring_end"])
             for c in rings])
-        band = band_cut(sphere, BAND, int(env["band_n"]), env["band_depth"], env["band_wall"])
+        n = int(env["band_n"])
+        band = band_ground(R, MEANDER.ground(), n, env["band_depth"], env["band_wall"],
+                           segments=SEGMENTS).rotate((0, 0, BAND_TURN * 360 / n))
         bev = bevels(sphere, seam, env["bevel"])
         h = flat_depth(sphere, seam, top.seam_r(rings[0]), env["ring_end"])
         # cut from half the gap outside the ring: that much deeper, to be `notch` into the ring
@@ -208,7 +214,8 @@ def design(search: str = "twist") -> Design:
         ("function", works)) for c in rules]
     return Design(NAME, v, objective, _build, cons, lock_file=lock,
                   variant="base" if search == "twist" else "R",
-                  drawn={"chart": CHART, "band": BAND, "ring_in": RING_IN,
+                  drawn={"chart": CHART, "band": fingerprint(*MEANDER.ground()),
+                         "band_turn": BAND_TURN, "ring_in": RING_IN,
                          "divisions": DIVISIONS, "segments": SEGMENTS}, limits=LIMITS)
 
 

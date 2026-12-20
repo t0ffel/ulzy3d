@@ -6,7 +6,7 @@ import os
 import numpy as np
 import pytest
 
-from balls import cross, ringed, ringed_cut, toy_ball
+from balls import cross, ringed, ringed_cut, squares, toy_ball
 
 
 def mesh_hashes(piece) -> dict[str, str]:
@@ -25,7 +25,7 @@ TOYS = {
     "swept": toy_ball(ringed_cut(), inset=0.8, rings=(0.6, 1.0), sweep=0.3),
     "bevelled": toy_ball(ringed(), foot_r=6.0, inset=0.8, rings=(0.65, 1.0), bevel=0.3),
     "wide": toy_ball(cross(), inset=0.8),
-    "banded": toy_ball(cross(), inset=0.8, band=("....", ".##.", "...."), band_depth=0.4),
+    "banded": toy_ball(cross(), inset=0.8, band=squares(), band_depth=0.4),
 }
 
 
@@ -50,18 +50,23 @@ GOLDEN = {   # recorded at 62713cf, but for the four that say otherwise
     "swept": {"ink": "9c29ee2b7e09af0e", "ground": "993e44d9a6cbcd55"},
     "bevelled": {"ink": "5ba5abb9242c798c", "ground": "edde875b348fd4db"},   # new then
     "wide": {"ink": "3ad41059f311ce8a", "ground": "2f4df48da3df28f4"},
-    "banded": {"ink": "3ad41059f311ce8a", "ground": "4acbded8066e24e9"},
+    # ground recorded again when its band came to be cut by ulzy3d.band; before: 4acbded8066e24e9
+    "banded": {"ink": "3ad41059f311ce8a", "ground": "295c1c0de9809530"},
 }
 
 
-SHAPES = {   # recorded at 45e8f56, before the ball was split into steps; never regenerated
+SHAPES = {   # recorded at 45e8f56, before the ball was split into steps; never regenerated,
+             # but for the one that says otherwise
     "toy": {"ink": (2220.526070, 1684.149323), "ground": (4639.522009, 2976.968166)},
     "flat": {"ink": (2935.137105, 2647.421547), "ground": (3584.043825, 3689.960136)},
     "swept": {"ink": (3157.564686, 2139.278540), "ground": (3535.356192, 2718.717732)},
     # new: the bevel's own toy, once part of "handy"
     "bevelled": {"ink": (2910.977051, 2569.954251), "ground": (3592.001793, 3703.920309)},
     "wide": {"ink": (1731.376744, 1482.151030), "ground": (5054.349675, 3006.553872)},
-    "banded": {"ink": (1731.376744, 1482.151030), "ground": (4844.289329, 3056.708168)},
+    # ground recorded again when its band came to be cut by ulzy3d.band, whose square cut is wider
+    # than the slanting one by 1/600 of a repeat, not 1/200: it takes less off the squares' edges.
+    # Before: (4844.289329, 3056.708168)
+    "banded": {"ink": (1731.376744, 1482.151030), "ground": (4846.001610, 3050.900915)},
 }
 
 
