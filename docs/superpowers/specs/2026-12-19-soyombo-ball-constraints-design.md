@@ -25,7 +25,7 @@ constraints that is one change (`gap`), and the solver finds the rest.
 - Moving the dome's meander or the piece into the engine. No second figure needs them.
 - Projecting the flame. A projection (`ball.project`) is for art on a curved face, as the naslakh
   sign on its ball. Here flame and moon lie flat: they are placed and ridged, not projected.
-- The other Soyombo figures.
+- The other figures. The naslakh sign as an SVG is a follow-up (Art, How it is stored).
 
 ## Model: parts, connectors, art
 
@@ -74,35 +74,61 @@ mechanism**. All three must hold:
 With the drawing goes its **frame**, what any redrawing must keep: how many outlines and holes, the
 tile if it repeats, named **anchors** (places others rely on, such as the flame's cord hole).
 
-| Art | Unit | Frame | Drawn in |
+| Art | Unit | Frame | Stored as |
 |---|---|---|---|
-| `FLAME` | 112 = ring radius | 1 outline, no holes; anchors `bulb` (0, 0), `cord` (3.5, 60) | `ulzy3d.emblem` |
-| `MOON` | 1 = ring radius | 1 outline, no holes | `ulzy3d.emblem` |
-| `MEANDER` | 1 = a cell | tile 12 x 5, joins itself end to end | `ulzy3d.ornaments` |
-| `RAY`, `RAY_SHORT` | 1 = ring radius | 1 outline, no holes, convex | the figure's `art.py` |
+| `FLAME` | 112 = ring radius | 1 outline, no holes; anchors `bulb` (0, 0), `cord` (3.5, 60) | `flame.svg`, engine |
+| `MOON` | 1 = ring radius | 1 outline, no holes | `moon.svg`, engine |
+| `MEANDER` | 1 = a cell | tile 12 x 5, joins itself end to end | text grid, `ulzy3d.ornaments` |
+| `RAY`, `RAY_SHORT` | 1 = ring radius | 1 outline, no holes, convex | `ray.svg`, `ray_short.svg`, figure |
 
 The halo fails the test: it is a circle and two numbers, with nothing drawn. It is a trim of the
 cap. So the rays' widths and lengths are now drawing, not design variables; their count stays one.
 
 ### How it is stored
 
-As code in git, one `Art` record each: a name, a function that draws the outline, and the frame.
+As asset files: one SVG per drawing. Whether a shape was first made by eye or by a rule is how it
+came about, not what it is; once unitless, nothing in it is left to compute.
 
-```python
-FLAME = Art("flame", draw=lambda: flame_section(1.0, 0.0), unit="112 = ring radius",
-            anchors={"bulb": (0, 0), "cord": (3.5, 60)})
+```
+src/ulzy3d/drawings/flame.svg, moon.svg          shared by figures
+figures/soyombo_ball/drawings/ray.svg, ray_short.svg     this figure's own
 ```
 
-- Curves are points through a spline, bands are text grids, as now: both can be read in a diff.
-- Art that two figures use lives in the engine, since figures may not import each other. Art of
-  one figure lives in its own `art.py`, which also names the shared art it uses: one list to read.
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -145 150 215">
+  <desc>112 = ring radius. As in the Mongolian state emblem.</desc>
+  <path id="outline" d="M-62,0 C..."/>
+  <circle id="cord" cx="3.5" cy="-60" r="1"/>
+</svg>
+```
+
+- `id="outline"` is the drawing; every other `id` is a circle, an anchor at its centre. `desc`
+  holds the unit and where the drawing comes from (the moon's: two equal circles half a ring
+  radius apart).
+- The frame stays in code, with the `Art` record: it is what the figure asks of the drawing, so a
+  redrawing must not be able to loosen it.
+- The loader reads paths of lines, cubics and circular arcs. Inkscape's layers (groups) and its
+  notes in its own namespace are read through. Anything else that draws or moves (transforms, text,
+  other shapes, images) is refused by name, not skipped: a drawing half read would print.
+- Contours are filled even-odd: editors do not keep their direction.
 - `Art.digest()` hashes the outline into `solved.lock`. Redraw anything and the lock is refused
   until solved again. The naslakh spec names this gap: its lock cannot see the sign redrawn.
 
-Other ways, not taken: **SVG files** are easier to draw by hand, but harder to review, and the
-anchors and tile need a convention on top. `draw` may be any function, so `draw=from_svg("flame.svg")`
-can be added the day someone wants to draw in Inkscape. **Meshes or height maps** are not flat
-drawings: a slope or depth would be baked in.
+**The meander stays a text grid.** It is an asset already: data, no logic, and readable in a diff.
+The bracelets read the same grid cell by cell, which an SVG would not give them.
+
+**What SVG costs**: noisy diffs from editors; a drawing's symmetry no longer holds by construction
+(nothing here needs it to); the loader.
+
+Measured through a file and back: the flame's outline differs by 0.002 mm^2, all of it. Arcs come
+out finer than today's (160 sides to a circle; the rays' had 32), so the rays gain 3 mm^3 in
+903, and the flame 0.6 in 1855.
+
+**The naslakh sign** is art too, by the same test, and belongs in an SVG. Its one parameter in use,
+`ring_out`, is a share of the drawing, fixed by choice, and solved for by nothing. Tried: its
+outline read back from an SVG gives the same twist, 76, bound by the same rule. It is a follow-up of
+its own, since it changes another figure's design, lock and recorded shapes: `ring_out` leaves the
+variables, and the ring's two radii become anchors.
 
 ### How it is applied
 
@@ -129,7 +155,7 @@ Checks: `art.check()` holds each drawing to its frame; the design's rules hold w
 art on, so art that blocks a mechanism fails there.
 
 Measured: the flame ridged is as today. The moon ridged, for today's two cones, differs by
-0.49 mm^3 of 2564. The rays through `raised`, for today's hulls of drops, by 0.07 of 903; through
+0.49 mm^3 of 2564. The rays through `raised`, for today's hulls of the same drops, by 0.07 of 903; through
 the existing `slab`, stepped and of any outline, by 6.3, so `raised` is worth having. The meander's
 ground, as its tile less its ink, is exactly today's.
 
@@ -190,9 +216,10 @@ the most there can be.
 |---|---|
 | `src/ulzy3d/joints/bayonet.py` | + property `play`, the formula above |
 | `src/ulzy3d/relief.py` | + `ridge`, `raised`, `edge_points`, `to_edge` |
-| `figures/soyombo_ball/art.py` | all the art this figure uses, listed; draws the rays |
+| `figures/soyombo_ball/art.py` | all the art this figure uses, listed |
 | `src/ulzy3d/art.py` | `Art`: drawing, unit, frame, anchors, `place`, `check`, `digest` |
 | `src/ulzy3d/emblem.py`, `ornaments.py` | + `FLAME`, `MOON`; `MEANDER` |
+| `src/ulzy3d/drawings/`, `figures/soyombo_ball/drawings/` | the SVG files |
 | `figures/soyombo_ball/parts.py` | `Sun`, `Ring`, moon, flame; no tuned numbers of its own |
 | `figures/soyombo_ball/connectors.py` | `Webs` |
 | `figures/soyombo_ball/figure.py` | `BallSoyombo`: parts and connectors into printed pieces |
@@ -262,4 +289,5 @@ refactor:
 | pin | 355.036467 | 315.896825 |
 
 Two exceptions, each re-recorded in a commit of its own: the body when the moon goes over to
-`ridge` (about 0.4 mm^3, 5e-5), and the cap when the rays go over to `raised` (under 0.1 mm^3).
+`ridge` (about 0.4 mm^3), then both body and cap when the art is read from SVG, its arcs finer
+(the cap by about 3 mm^3).

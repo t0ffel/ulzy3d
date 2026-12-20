@@ -21,7 +21,7 @@ shape (height pinned at 11); the last task frees the height.
 - Move the reasons now in `model.py`'s comments into `why=`; do not lose any.
 - One searched variable: `height`. No change to `ulzy3d.design`.
 - Shapes hold to `rel=1e-5` (spec, Safety net) through Task 5, but for two
-  re-recordings: the body in Task 2, the cap in Task 4.
+  re-recordings: the body in Task 2, body and cap in Task 4.
 - Art carries no millimetres; the steps that make it solid know no art by name.
 
 ## Review Focus
@@ -106,7 +106,8 @@ def test_ridge_takes_one_outline_without_holes(bad): ...    # ValueError, saying
 ### Task 3: The Art record
 
 **Files:**
-- Create: `src/ulzy3d/art.py`, `tests/test_art.py`
+- Create: `src/ulzy3d/art.py`, `src/ulzy3d/drawings/flame.svg`, `src/ulzy3d/drawings/moon.svg`,
+  `tests/test_art.py`
 - Modify: `src/ulzy3d/emblem.py` (`FLAME`, `MOON`), `src/ulzy3d/ornaments.py` (`MEANDER`),
   `src/ulzy3d/relief.py` (`raised`), `tests/test_relief.py`
 
@@ -130,10 +131,18 @@ class Art:
     def ground(self) -> CrossSection            # tile less outline; ValueError without a tile
     def digest(self) -> str                     # 12 hex of sha256: sorted contours to 1e-4, frame, anchors
 
+def svg_art(path: Path, unit, **frame) -> Art
+    # name = the file's stem; outline from id="outline", anchors from circles' ids; y turned up
+    # path commands M L C A Z, absolute and relative; cubics in 16 steps, arcs 160 sides to a circle
+    # (A with rx != ry refused). Even-odd by hand, CrossSection only fills positive: each contour
+    # turned counterclockwise, then out = (out - c) + (c - out)
 def grid_art(name, rows: Sequence[str], unit="1 = a cell", **frame) -> Art      # '#' drawn; first row on top
 raised(section: CrossSection, height, bevel) -> Manifold     # relief.py; convex only, else ValueError
 ```
 
+  `FLAME = svg_art(DRAWINGS / "flame.svg", "112 = ring radius")`, `MOON` likewise, 1 = ring radius.
+  Draw both files once from today's code: `spline`'s segments are cubics, so each is one `C`; the
+  moon is two `A`. Check the built wheel holds the SVGs (`uv build`, then list it).
   `MEANDER = grid_art("meander", ORNAMENT1[1:-1], pieces=3)`. `raised` is the hull of the outline
   at 0 and at `height - bevel`, and of it offset inward by `bevel` (miter) at `height`.
 
@@ -153,6 +162,33 @@ def test_shared_art_keeps_to_its_frame():
 def test_art_out_of_its_frame_is_named(change, says):
     errs = replace(FLAME, **change).check()
     assert errs and errs[0].startswith("flame") and says in errs[0]
+
+def test_drawings_are_todays_shapes():
+    def off(a, b): return (a - b).area() + (b - a).area()
+    (yo, ro), (yi, ri) = moon_circles(1.0)
+    assert off(FLAME.outline, flame_section(1.0, 0.0)) < 1e-3 * FLAME.outline.area()
+    assert off(MOON.outline, disc(yo, ro) - disc(yi, ri)) < 1e-3 * MOON.outline.area()
+    assert FLAME.anchors == {"bulb": (0, 0), "cord": (3.5, 60)}
+
+SQUARE = '<path id="outline" d="M0,0 L4,0 L4,4 L0,4 Z"/>'
+
+@pytest.mark.parametrize("body, says", [
+    ('<g transform="scale(2)">' + SQUARE + "</g>", "transform"),
+    (SQUARE.replace("<path", '<path transform="scale(2)"'), "transform"),
+    ('<path id="outline" d="M0,0 Q1,1 2,0 Z"/>', "Q"),
+    ('<path id="outline" d="M0,0 A2,1 0 0 1 4,0 Z"/>', "ellipse"),
+    ('<path id="outline" d="M0,0 L4,0 L4,4"/>', "not closed"),
+    ('<circle id="cord" cx="0" cy="0" r="1"/>', "no outline"),
+    (SQUARE + "<text>x</text>", "<text>"),
+])
+def test_svg_that_would_be_half_read_is_refused(tmp_path, body, says): ...   # ValueError with file and `says`
+
+def test_inkscapes_layers_and_notes_are_read_through(tmp_path): ...
+    # SQUARE inside <g inkscape:label="Layer 1">, beside <sodipodi:namedview/> and empty <defs/>: area 16
+
+def test_svg_direction_and_relative_commands_do_not_matter(tmp_path): ...
+    # SQUARE, the same backwards, and "m0,0 l4,0 l0,4 l-4,0 z": area 16 each, y from -4 to 0; with an inner
+    # square 1 to 2 in the same path, either direction: area 15
 
 def test_grid_rows_must_be_equally_long():
     with pytest.raises(ValueError, match="rows"): grid_art("bad", ("#..", "#."))
@@ -175,7 +211,7 @@ def test_raised_is_flat_on_top_with_a_bevelled_edge():
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_art.py tests/test_relief.py` — FAIL, no `ulzy3d.art`.
-- [ ] **Step 3: Implement.** Leave `flame_section`, `moon_circles` and `ORNAMENT1` as they are:
+- [ ] **Step 3: Implement**, with the standard library's `xml.etree`, no new dependency. Leave `flame_section`, `moon_circles` and `ORNAMENT1` as they are:
   spinner, gear, twist and the naslakh ball use them.
 - [ ] **Step 4: Run** the same — PASS; `uv run pytest tests/test_figures.py` — PASS (the engine
   imports no figure).
@@ -184,7 +220,8 @@ def test_raised_is_flat_on_top_with_a_bevelled_edge():
 ### Task 4: Art, parts, connectors
 
 **Files:**
-- Create, in `figures/soyombo_ball/`: `art.py`, `parts.py`, `connectors.py`, `figure.py`
+- Create, in `figures/soyombo_ball/`: `art.py`, `parts.py`, `connectors.py`, `figure.py`,
+  `drawings/ray.svg`, `drawings/ray_short.svg`
 - Modify: `figures/soyombo_ball/model.py`, `figures/soyombo_ball/test_soyombo_ball.py`
 
 **Interfaces** (lengths mm; bodies are today's, with globals made arguments):
@@ -193,8 +230,8 @@ def test_raised_is_flat_on_top_with_a_bevelled_edge():
 # art.py: the list of all art on this figure
 from ulzy3d.emblem import FLAME, MOON
 from ulzy3d.ornaments import MEANDER
-RAY, RAY_SHORT: Art        # hull of two 32-sided discs on the y axis, 1 = ring radius, convex:
-                           # (R - 0.6, 2.1) and (R + out - 0.6, 0.6), over R = 19.3; out 5.0, 2.8
+RAY, RAY_SHORT: Art        # svg_art, convex. Each two arcs and their two common tangents, about
+                           # (0, R - 0.6) r 2.1 and (0, R + out - 0.6) r 0.6, over R = 19.3; out 5, 2.8
 ART = (FLAME, MOON, MEANDER, RAY, RAY_SHORT)
 
 # parts.py
@@ -245,7 +282,7 @@ def test_only_the_webs_join_the_body():
         assert (web ^ other).volume() == 0
 
 def test_art_is_listed_and_in_its_frame():
-    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "ray", "short ray"]
+    assert [a.name for a in art.ART] == ["flame", "moon", "meander", "ray", "ray_short"]
     assert not [e for a in art.ART for e in a.check()]
 
 def test_band_cells():
@@ -265,8 +302,9 @@ def test_pieces_are_made_only_when_asked_for():
   each asserts.
 - [ ] **Step 4: Look for leftovers.** `grep -nE "\b(15|19\.3|112)\b" figures/soyombo_ball/{parts,connectors,figure}.py`
   finds no size that should have been an argument.
-- [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS but for the cap's shape. Check that old and
-  new cap differ by under 0.1 mm^3 in all, then re-record `SHAPES["cap"]`. Others unchanged.
+- [ ] **Step 5: Run** `make test FIG=soyombo_ball` — PASS but for body and cap, whose arcs are
+  finer. Check that old and new differ by under 4 mm^3 in all for the cap and 3 for the body, then
+  re-record both. Domes and pin unchanged.
 - [ ] **Step 6: Commit** "soyombo_ball: art, parts and connectors apart".
 
 ### Task 5: The design, height pinned at 11
