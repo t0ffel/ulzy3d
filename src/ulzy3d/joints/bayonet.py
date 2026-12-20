@@ -15,6 +15,12 @@ REST = 0.01     # mm, the cap is lifted this much off the rim it lies on, to tur
 REACH = 30.0    # mm, ball and cap come down from this far above
 
 
+def height_to_hold(ball_r: float, gap: float, foot: float, hold: float) -> float:
+    """The least height at which the ring still holds the ball with the gap `hold` wider than
+    drawn: `BayonetSocket.hold` turned round."""
+    return float(2 * (np.sqrt((ball_r + gap + hold) ** 2 - ball_r ** 2) + foot))
+
+
 @dataclass(frozen=True)
 class BayonetSocket(Joint):
     """A short ring, axis along z, hollowed to a ball's own curve: narrower at both rims than
@@ -69,6 +75,25 @@ class BayonetSocket(Joint):
     def mouth_r(self) -> float:
         """Radius of the ring's openings, front and back."""
         return float(self.hollow(0.0))
+
+    @property
+    def _mouth_z(self) -> float:
+        """The mouth's edge above the ring's middle, front and back alike."""
+        return self.height / 2 - self.foot
+
+    @property
+    def play(self) -> float:
+        """How far the ball can shift along the axis, either way, till it meets the mouth's
+        edge; infinite where it falls out."""
+        z = self._mouth_z
+        under = z ** 2 - (self.hollow_r ** 2 - self.ball_r ** 2)
+        return float(z - np.sqrt(under)) if z > 0 and under >= 0 else float("inf")
+
+    @property
+    def hold(self) -> float:
+        """How much wider the gap could get before the ball falls out; below 0 it does as
+        drawn."""
+        return float(np.hypot(self.ball_r, self._mouth_z) - self.ball_r - self.gap)
 
     @property
     def _cone(self) -> float:

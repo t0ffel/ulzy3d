@@ -25,6 +25,10 @@ class PrintLimits:
     # on the bed:
     elephant_foot: float = 0.3     # the first layer squashes out: edges there stand back this far
     max_speed: float = 300.0       # mm/s, the profile's fastest extrusion (its inner walls)
+    # put together by hand, printed apart:
+    push_fit: float = 0.06         # pin to hole, pressed in: printed holes come out small
+    turn_fit: float = 0.15         # between parts turned by hand
+    cord_hole: float = 3.0         # across, to hang a figure by: a cord up to 2 mm, or a small split ring
     # in the hand:
     finger_catch: float = 1.0      # least step a fingertip pulls on
 
