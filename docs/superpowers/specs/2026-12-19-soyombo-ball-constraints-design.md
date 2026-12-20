@@ -397,7 +397,7 @@ bent by hand, the flame's tip first.
 
 Checked at other sizes, all of section 5 following by itself: suns of 12 mm (4 repeats), 15 (4 and 6)
 and 18 (6) pass every joint, print and fit check. At 12 the flame has only 0.97 mm round the
-cord hole, and the rule says so: a smaller figure needs a larger `flame_size`.
+cord hole, and 29.6 MPa there, and two rules say so: a smaller figure needs a larger `flame_size`.
 
 ### How the lock is worked out
 
@@ -425,6 +425,26 @@ art's digest and the segments.
 
 ## Rules
 
+A rule is there only if a setting (Yours, Settled, Assumed) or a redrawing can break it, and the tests break each one that
+way. What holds because a formula made it so is no rule. Two such were: the stress in a bridge as wide as that stress
+asks, and a sun held by a ring as high as holding it asks. Each is now an `assert` in `_build`, against slips, and
+its formula is tested against solids, where it lives:
+
+- `height_to_hold`: a ball pushed out of the solid ring, at six mixes of ball, gap and margin, is held with the gap 0.01 mm short
+  of the margin and falls out 0.01 mm past it.
+- `least_width`: the rule "moon and flame hold" measures what was built, not what was meant. It cuts the finished body
+  every 0.4 mm from the ring out, the flame to its tip, the moon to the middle of its crescent, and takes area, stiffness
+  and centre from each section.
+
+Measured so, the worst place at today's settings is the flame's bridge at the ring, 25.0 MPa, and the moon's bridge, 24.5:
+as the formula meant. Elsewhere it sees what the formula cannot:
+
+| Setting | Worst | Where |
+|---|---|---|
+| `relief_edge_height_mm` 3.0 | 29.3 MPa | flame, at the cord hole, 25 mm out |
+| `relief_edge_height_mm` 2.5 | 39.5 | the same; its bridge, 34 mm, is wider than the flame too |
+| `sun_radius_mm` 12 | 29.6 | the same |
+
 | Basis | Rule | Tier |
 |---|---|---|
 | design | hangs upright: tilt < 1.5 deg | mesh |
@@ -432,13 +452,12 @@ art's digest and the segments.
 | physical | meander cells, narrowest, >= `min_xy_wall` | section |
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
-| physical | bridges hold: worst stress of `hand_force_n` at any point, any direction <= `safe_stress_mpa` (to 1e-6, as the widths are set to meet it) | section |
+| physical | moon and flame hold: worst stress of `hand_force_n`, any point, any direction, cut by cut through the finished body, <= 1.02 x `safe_stress_mpa` | mesh |
 | function | art fits its frame (`Art.check`, each) | section |
 | design | halo on the cap's front: halo radius + depth < ring radius - `edge_bevel_mm` (18.1 < 18.9) | algebra |
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
-| evidence | `sun_gap_mm` >= `min_gap + layer / 2` (to 1e-6): a printed sun stuck at 0.2 | algebra |
-| function | ball cannot fall out (checks the formula, from the height back): `hold` >= `fall_out_margin_mm` | section |
+| evidence | `sun_gap_mm` >= `min_gap + layer / 2` (to 1e-6), yours against the printer's: a printed sun stuck at 0.2 | algebra |
 | function | moon and flame stand `ring_distance_mm` clear of the ring (a `moon_size` under 7/8 closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |

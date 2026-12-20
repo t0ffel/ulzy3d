@@ -31,7 +31,7 @@ shape (height held at 11); the last task puts the formulas in.
 ## Review Focus
 
 - Heights where the mouth does not hold the ball at all: `play` is infinite, not a NaN or an error (Task 1).
-- `_build` at a hopeless height: checking section rules must not build the parts or raise (Task 5).
+- Extreme settings (no margin, a 6 mm sun, a 2 mm ring wall): a named rule fails, nothing raises (Task 6).
 - The joint's defaults changed later: the lock is refused as stale (Task 5).
 - A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 4).
 - `meander_repeats` arrives as a float from the env: used as an int where it counts (Task 4).
@@ -64,19 +64,22 @@ def test_bayonet_socket_play_is_how_far_the_ball_shifts():
     assert hits(s.play + 0.05) and not hits(s.play - 0.05)
     assert replace(s, height=6.0).play == np.inf
 
-def test_bayonet_socket_hold_is_how_much_wider_the_gap_may_get():
-    s = BayonetSocket(gap=0.3, height=10.8, rim=8.0, lug_top=5.2, floor=3.8, segments=256)
-    assert s.hold == pytest.approx(0.543, abs=1e-3)
-    ball = Manifold.sphere(s.ball_r, 256)
-    def stays(gap):     # pushed out of the back, 14 mm
+@pytest.mark.parametrize("ball_r, gap, margin", [
+    (15, 0.3, 0.5), (15, 0.4, 0.5), (12, 0.3, 0.5), (18, 0.3, 0.5), (15, 0.3, 1.0), (15, 0.3, 0.1)])
+def test_height_to_hold_is_where_a_solid_ball_stops_falling_out(ball_r, gap, margin):
+    h = height_to_hold(ball_r, gap, 0.3, margin)
+    front = round((h - 2.4) / 0.6) * 0.2
+    s = BayonetSocket(ball_r=ball_r, gap=gap, height=h, rim=h - front, lug_top=front + 1.4, floor=front,
+                      lug=0.95, collar=1.45, segments=256)
+    assert s.hold == pytest.approx(margin)
+    ball = Manifold.sphere(ball_r, 256)
+    def stays(gap):     # pushed out, front and back
         ring = (w := replace(s, gap=gap)).hoop() + w.cap()
-        return any((ball.translate((0, 0, s.height / 2 - d)) ^ ring).volume() > 1e-2
-                   for d in np.arange(0.2, 14, 0.2))
-    assert stays(0.80) and not stays(0.88)
-    assert replace(s, height=6.0).hold < 0
-```
+        return all(any((ball.translate((0, 0, h / 2 + way * d)) ^ ring).volume() > 1e-3
+                       for d in np.arange(0.2, ball_r, 0.1)) for way in (1, -1))
+    assert stays(gap + margin - 0.01) and not stays(gap + margin + 0.01)
+    assert replace(s, height=6.0, gap=0.3 + margin).hold < margin
 
-```python
 def test_height_to_hold_is_the_hold_turned_round():
     assert height_to_hold(15, 0.3, 0.3, 0.5) == pytest.approx(10.528, abs=1e-3)
     for gap, want in ((0.2, 0.0), (0.3, 0.5), (0.4, 1.3)):
@@ -84,9 +87,9 @@ def test_height_to_hold_is_the_hold_turned_round():
         assert s.hold == pytest.approx(want, abs=1e-9)
 ```
 
-- [ ] **Step 3: Run it.** `uv run pytest tests/test_joints.py -k "play or hold"` — FAIL, no such attributes.
+- [ ] **Step 3: Run it.** `uv run pytest tests/test_joints.py -k "play or height_to_hold"` — FAIL, no such attributes.
 - [ ] **Step 4: Implement `play`, `hold` and `height_to_hold`** by the spec's formulas. Leave `check_invariants` as it is.
-- [ ] **Step 5: Run** `uv run pytest tests/test_joints.py figures/soyombo_ball -k "bayonet or shapes"` — PASS.
+- [ ] **Step 5: Run** `uv run pytest tests/test_joints.py figures/soyombo_ball -k "bayonet or height_to_hold or shapes"` — PASS.
 - [ ] **Step 6: Commit** "BayonetSocket: the ball's play as a number; soyombo_ball's shapes recorded".
 
 ### Task 2: One ridge for flame and moon
@@ -294,7 +297,12 @@ def bridge_stress(width, thickness, points: np.ndarray, force) -> float
     # MPa, by the spec's three stresses. points: (n, 2) mm, x across, y along, from the bridge's end;
     # the worst over them and over directions, 24 round by 9 from the plane to square to it
 def least_width(thickness, outline: np.ndarray, ends: tuple[float, float], force, allowed) -> float
-    # bisected; ends: y of the bridge's two ends, each asked. Cached: several rules ask
+    # bisected; ends: y of the bridge's two ends, each asked. Cached
+def worst_stress(body: Manifold, outline: np.ndarray, start, stop, force) -> tuple[float, float]
+    # (MPa, y): the same pulls, on the finished body cut square to y every 0.4 mm from start to stop, its section's
+    # area A, centre, second moments and reach integrated from the contour. Twist: T * (3 + 1.8 * b^2 / A) / (A * b),
+    # b the lesser of its width and height. Flame: all pieces of the cut (two beside the cord hole), points beyond
+    # it only; moon: the piece through x = 0, all its points
 
 # figure.py
 @dataclass(frozen=True)
@@ -403,7 +411,7 @@ it is, so where the spec's formula gives another value than today's, the variabl
 `tooth_reach_mm` 1.0,
 `ledge_height_mm` 2.8, and, in place of `lock_walls_mm` and `front_and_floor_mm`, `sleeve_wall_mm` 1.5 and
 `front_mm` 2.8 (the hoop's wall, 1.35, and the floor, 4.0, are what is left). Task 6 puts in the formulas. The rule
-"bridges hold" waits for Task 6: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
+"moon and flame hold" waits for Task 6: today's bridges do not pass it (the moon's meets 32 MPa, the flame's 79, for 25). `_build` passes
 `max_play=env["sun_in_out_play_mm"] + 0.05`, a named constant with the spec's reason beside it, `foot`, `bevel=env["edge_bevel_mm"]` and the
 derived heights to `BayonetSocket`. A push fit means: closed, no overlap above 1e-3 mm^3; gap
 above 0 and at most `push_fit`; turned 4 deg either way, it hits.
@@ -413,18 +421,32 @@ above 0 and at most `push_fit`; turned 4 deg either way, it hits.
   fresh `solve("section")`'s. And:
 
 ```python
-@pytest.mark.parametrize("name, value, rule", [
-    ("ring_height_mm", 10.4, "ball cannot fall out"),
-    ("moon_size", 0.8, "moon stands clear"), ("sun_gap_mm", 0.2, "gap that rolls"),
-    ("ring_wall_mm", 3.2, "socket invariants"), ("meander_repeats", 8, "meander cells"),
-    ("meander_repeats", 7, "meander meets"),         ("pin_length_mm", 20.0, "dome over the pin"),
-    ("cord_hole", 4.6, "wall round the cord"),
-    ("meander_wall_deg", 40.0, "prints without supports"),
-    ("push_fit", 0.25, "pin push fit"),     ("push_fit", -0.05, "parts apart"),
-    ("halo_radius_mm", 18.5, "halo on the cap's front"),
-])
-def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule): ...
-    # env = DESIGN._env(**{"ring_height_mm": DESIGN.lock().env["ring_height_mm"], name: value}): derived ones follow
+SPOILED = [     # only what a user can do: set a choice, or redraw
+    ({"moon_size": 0.8}, "moon stands clear"),
+    ({"sun_gap_mm": 0.2}, "gap that rolls"),
+    ({"ring_wall_mm": 3.2}, "socket invariants"),
+    ({"meander_repeats": 8}, "meander cells"),
+    ({"meander_repeats": 7}, "meander meets"),
+    ({"meander_wall_deg": 45.0}, "prints without supports"),
+    ({"pin_radius_in_suns": 0.4}, "dome over the pin"),
+    ({"pin_radius_in_suns": 0.1}, "pin push fit"),
+    ({"flame_size": 0.8}, "wall round the cord"),
+    ({"halo_depth_mm": 1.4}, "halo on the cap's front"),
+    ({"relief_edge_height_mm": 7.0}, "parts apart"),
+    ({"rays": LONG_RAYS}, "rays clear"),            # scaled by 1.25: tips 30 mm out, not 24
+    ({"rays": LONG_RAYS}, "socket works"),          # the cap jams
+    ({"flame": LEANING}, "hangs upright"),          # `cord` at (10, 60): 2.27 deg
+    ({"flame": HOLED}, "art fits its frame"),
+    ({"flame": FAR_OFF}, "bridges join"),           # its outline 60 units further from the ring
+]
+
+@pytest.mark.slow
+@pytest.mark.parametrize("change, rule", SPOILED)
+def test_a_setting_or_a_redrawing_breaks_the_rule_behind_it(change, rule): ...
+    # design(choices=..., **art) with the change; its env at "mesh": `rule` is among those that fail
+
+def test_no_rule_is_there_that_nothing_can_break():
+    assert {rule for _, rule in SPOILED} == {c.name for c in DESIGN.constraints}
 
 def test_names_say_their_units():
     ends = {"mm": "_mm", "deg": "_deg", "N": "_n", "MPa": "_mpa"}
@@ -432,21 +454,13 @@ def test_names_say_their_units():
         if v.source != "limit":
             assert k.endswith(ends.get(v.unit, "")) and (v.unit or not k.endswith(tuple(ends.values()))), k
 
-def test_a_hopeless_height_is_refused_not_an_error():
-    assert DESIGN.feasible(DESIGN._env(ring_height_mm=8.0), "section")
-
 def test_lock_is_stale_when_the_joints_defaults_change():
     d = replace(design(), drawn={**DESIGN.drawn, "joint": "another"})
     with pytest.raises(ValueError, match="stale lock"):
         d.lock()
 ```
 
-  "bridges join" has its control in Task 4: without bridges the body is three pieces.
-
-  And redrawings, through `design(...)`, each with the rule it breaks: the rays scaled by 1.25
-  (tips 30 mm out, not 24) breaks "rays clear"; a flame with its `cord` at (10, 60) breaks "hangs upright"
-  (2.27 deg); a flame with a hole breaks "art fits its frame"; any of them makes `lock()` raise
-  "stale lock".
+  Any of the redrawings makes `lock()` raise "stale lock".
 
 - [ ] **Step 2: Run them** — FAIL, no module `design`.
 - [ ] **Step 3: Add the three limits, then solve the naslakh ball again.** Every limit is in its lock, so it
@@ -485,9 +499,11 @@ def test_only_ten_are_for_the_user_to_choose():
     other = set(DESIGN.sections["Settled"]) | set(DESIGN.sections["Assumed"])
     assert len(yours) == 10 and len(other) == 7 and picked == yours | other      # none hidden
 
-def test_bridges_too_narrow_are_named():
-    env = DESIGN._env(flame_bridge_width_mm=8.0)
-    assert any(e.startswith("bridges hold") for e in DESIGN.feasible(env, "section"))
+# and SPOILED gains ({"relief_edge_height_mm": 2.5}, "moon and flame hold"): 39.5 MPa (2), 25 mm out, at the cord hole
+
+@pytest.mark.parametrize("choices", [{"fall_out_margin_mm": 0.0}, {"sun_radius_mm": 6.0}, {"ring_wall_mm": 2.0}])
+def test_extreme_settings_are_refused_or_fine_but_never_an_error(choices): ...
+    # design(choices=choices): feasible(env, "mesh") returns a list, each entry beginning with a rule's name
 
 @pytest.mark.slow
 def test_more_margin_is_a_higher_ring_and_less_play(): ...
@@ -500,7 +516,7 @@ def test_a_wider_gap_is_one_change(gap, height): ...
     # ring_radius_mm == 19 + gap, and every other choice as it was
 
 @pytest.mark.slow
-@pytest.mark.parametrize("radius, repeats, fails", [(12.0, 4, ["wall round the cord"]), (18.0, 6, [])])
+@pytest.mark.parametrize("radius, repeats, fails", [(12.0, 4, ["wall round the cord", "moon and flame hold"]), (18.0, 6, [])])
 def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
     # those two choices changed, solved "section"; then every rule but `fails` holds at "mesh"
 ```
@@ -509,7 +525,8 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
 - [ ] **Step 2: `ring_height_mm` becomes a `calc`:** `height_to_hold`, up to a whole layer, less 1e-6 of
   one for rounding. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01.
   In the same step Task 5's ten stand-ins give way to the spec's formulas, and the rule
-  "bridges hold" goes in. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
+  "moon and flame hold" goes in, with the spec's two asserts in `_build`: `socket.hold >= margin` and each
+  `bridge_stress <= safe_stress`, both to 1e-6. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
   change: body and cap by height, lock and bridges; the domes by the meander's depth (0.7 to 0.65)
   and the pin's hole; the pin by its length (16 to 15).
