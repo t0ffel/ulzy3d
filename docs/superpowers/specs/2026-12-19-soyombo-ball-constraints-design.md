@@ -223,7 +223,7 @@ sense is lower than the moon's own 34 N: the hoop meets 25 MPa at about 17 N hel
 | `tooth_reach_mm` | 0.95 | `turn_fit + 2 * bead` | how far the lock's teeth stand out: two beads of them under the ledge, as one alone holds to nothing beside it |
 | `lock_walls_mm` | 1.45 | half of `ring_wall - tooth_reach - turn_fit` | the cap's sleeve, and the hoop behind the teeth |
 | `tooth_height_mm` | 1.4 | `2 * load_z_wall + lift` | a tooth at its edge |
-| `front_and_floor_mm` | 2.8 | balance, below | cap's front, hoop's floor |
+| `front_and_floor_mm` | 2.8 | equal shares, below | cap's front, hoop's floor |
 | `ledge_height_mm` | 3.6 | what is left of `ring_height` | over the teeth |
 | `halo_radius_mm` | 17.6 | `halo_r`, as drawn | the groove's |
 | **Pin** | | | |
