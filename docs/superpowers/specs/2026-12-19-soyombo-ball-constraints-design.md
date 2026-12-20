@@ -21,7 +21,8 @@ constraints that is one change (`sun_gap_mm`), and the rest follows.
 ## Non-goals
 
 - Searching. Every size here has a formula (below).
-- New looks: flame, moon, rays and meander keep their shapes.
+- New drawings: flame, moon, rays and meander keep their shapes. **The look does change in one place, the bridges**: thicker, flush
+  with the edges they join, and the flame's up to twice as wide. How much is decided before they are built (Assumed).
 - Moving the dome's meander or the piece into the engine. No second figure needs them.
 - How the art is stored and drawn. **This spec comes first.** Art as SVG files is a second one, on a branch of its own
   (`worktree-art-drawings`), begun once this one is built and printed. Here the drawings stay the code they are, behind one record.
@@ -154,7 +155,7 @@ could go before a quick rule stops it (`Solution.room`).
 
 | Variable | Value | Meaning |
 |---|---|---|
-| `sun_gap_mm` | 0.3 | space all round the sun: raise it if a printed sun sticks. At least `min_gap + layer / 2` |
+| `sun_gap_mm` | 0.3 | space all round the sun: raise it if a printed sun sticks, lower it if loose. More than 0.2, where one stuck |
 | `fall_out_margin_mm` | 0.5 | safety: the sun must still be held if the space round it comes out this much wider than drawn, by a poor print or by wear. More also lets it shift less in and out, and needs a higher ring |
 
 ### 2. The ring's height
@@ -185,16 +186,30 @@ them up. Nobody need touch them.
 | `safe_stress_mpa` | 25 | what PLA is trusted with, about half of what breaks it |
 
 Only the bridges' widths rest on these, and only on the one over the other: twice the force is half the
-stress. 25 N is not far from as much as makes sense: bent front to back, the moon itself meets 25 MPa
-at 34 N, the flame's tongue at 45. Bridges for other pulls, 3.8 thick:
+stress. Neither is measured, and they decide how the figure looks:
 
-| Pull | moon's width | flame's width |
-|---|---|---|
-| 10 N | 6.2 | 6.7 |
-| 15 N | 8.6 | 9.5 |
-| **25 N** | 13.3 | 15.2 |
+![Today's bridges, those for 25 N and those for 10 N, front and back](2026-12-19-soyombo-ball-bridges.png)
 
-To replace both by one measured number: pull a printed flame's tip with a luggage scale till the bridge gives.
+| Pull | moon's width, 3.8 thick | flame's | moon's, 3.0 thick as today | flame's |
+|---|---|---|---|---|
+| 10 N | 6.2 | 6.7 | 8.8 | 9.8 |
+| 15 N | 8.6 | 9.5 | 12.6 | 14.5 |
+| **25 N** | 13.3 | 15.2 | 20.1 | 23.8, wider than the flame |
+
+At 25 N the flame stands on a neck nearly three quarters of its own width, and at the back it merges with the ring. At 10 N
+it looks much as today, and is no weaker than today.
+
+**So pull first, then decide**, before the new sizes are built (the plan's step before Task 4). On a printed body of today's, its flame
+bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bridge gives:
+
+| Hook at | Stress in the bridge | 25 MPa, trusted | 50 MPa, breaks, if the model is right |
+|---|---|---|---|
+| the tip, 37 mm from the ring | 3.1 MPa per N | 8 N | **16 N** |
+| the cord hole, 24 mm | 2.0 MPa per N | 12 N | **25 N** |
+
+Half of the stress it broke at becomes `safe_stress_mpa`. That is the one the scale can measure. `hand_force_n` is
+a decision, how much a careless hand may pull, to be made with the picture and that result at hand. The upper end of
+sense is about 34 N: there the moon itself, bent front to back, meets 25 MPa.
 
 ### 5. Worked out
 
@@ -240,12 +255,14 @@ No general standard for a cord hole was found, so `cord_hole` is this project's 
 
 **The gap round the sun** is yours, since a print may ask for another: stuck, raise it; loose, lower it.
 That is the case this design exists for, so it must be one number in this figure, not a shared limit
-or a formula to edit. The formula is its floor: `min_gap`, 0.2, is the least between smooth walls, and
-a ball's are steps, off by up to half a layer, hence 0.3. One print stuck at 0.2. Change the gap alone
+or a formula to edit. 0.3 is the value to start from: it rolled, and it is `min_gap`, 0.2, the least between smooth walls, and half a
+layer, as a ball's walls are steps. It is no floor. All that prints have shown is that 0.2 stuck, so the rule is
+more than 0.2; whether 0.25 rolls, nobody has tried. Change the gap alone
 and the rest follows (whole figure built each time, every joint, print and fit check passing):
 
 | `sun_gap_mm` | ring height | play left | front and floor | ledge | ring radius |
 |---|---|---|---|---|---|
+| 0.25 | 10.4 | 0.84 | 2.6 | 3.8 | 19.25 |
 | **0.30** | **10.6** | 1.01 | 2.8 | 3.6 | 19.30 |
 | 0.35 | 11.0 | 1.15 | 2.8 | 4.0 | 19.35 |
 | 0.40 | 11.2 | 1.31 | 3.0 | 3.8 | 19.40 |
@@ -278,8 +295,7 @@ with the edges it joins.
 | **least for 25 N, 3.8 thick** | **13.3** | 25 N | **15.2** | 25 N |
 
 This is beam theory on a short, thick bridge, and takes PLA as alike in all directions; twist also pulls
-at the bond between layers, which is weaker. Force and stress are assumed. The test print is to be
-bent by hand, the flame's tip first.
+at the bond between layers, which is weaker. Force and stress are assumed until the pull (Assumed).
 
 Checked at other sizes, all of section 5 following by itself: suns of 12 mm (4 repeats), 15 (4 and 6)
 and 18 (6) pass every joint, print and fit check. At 12 the flame has only 0.97 mm round the
@@ -313,8 +329,9 @@ drawing's outline and the segments: redraw anything, and the lock is refused unt
 
 A rule is there only if a setting (Yours, Settled, Assumed) or a redrawing can break it, and the tests break each one that
 way. What holds because a formula made it so is no rule. Two such were: the stress in a bridge as wide as that stress
-asks, and a sun held by a ring as high as holding it asks. Each is now an `assert` in `_build`, against slips, and
-its formula is tested against solids, where it lives:
+asks, and a sun held by a ring as high as holding it asks. Neither is an `assert` in
+`_build` either: `make solve` tries every number down to 0 to show its room, and there an error would end it. Their
+formulas are tested against solids instead, where they live:
 
 - `height_to_hold`: a ball pushed out of the solid ring, at six mixes of ball, gap and margin, is held with the gap 0.01 mm short
   of the margin and falls out 0.01 mm past it.
@@ -338,11 +355,12 @@ as the formula meant. Elsewhere it sees what the formula cannot:
 | physical | meander cells, narrowest, >= `min_xy_wall` | section |
 | physical | dome over the pin >= `min_xy_wall` | section |
 | physical | wall round the cord hole >= `min_xy_wall` | section |
+| design | bridges narrower than their parts (flame 21.4 mm, moon 51.5) | section |
 | physical | moon and flame hold: worst stress of `hand_force_n`, any point, any direction, cut by cut through the finished body, <= 1.02 x `safe_stress_mpa` | mesh |
 | design | halo on the cap's front: halo radius + depth < ring radius - `edge_bevel_mm` (18.1 < 18.9) | algebra |
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
-| evidence | `sun_gap_mm` >= `min_gap + layer / 2` (to 1e-6), yours against the printer's: a printed sun stuck at 0.2 | algebra |
+| evidence | `sun_gap_mm` > 0.2: a printed sun stuck there | algebra |
 | function | moon and flame stand `ring_distance_mm` clear of the ring (a `moon_size` under 7/8 closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |
@@ -352,6 +370,14 @@ as the formula meant. Elsewhere it sees what the formula cannot:
 
 "Section" here means quick: it needs the socket or an outline, not the built parts. The height is a formula, so the
 slow ones run once (about 12 s), not once for every height tried.
+
+**A bad setting gets a named refusal, never an error.** Tried on the engine as it is: an error while building, of any kind, escapes
+`feasible`, and any but `ValueError` and `ArithmeticError` ends `room`, so `make solve`, too. So:
+
+- formulas have an answer everywhere: `least_width` is infinite where no width will do, as at thickness 0, and then the quick rule
+  "bridges narrower than their parts" names the trouble. It also gives `relief_edge_height_mm` its lower end in the room;
+- rules are asked tier by tier, and a tier that fails ends it: nothing is built from numbers already refused;
+- what still cannot be built is reported as `cannot be built: ...`, as `room` does already.
 
 ## The ring's height, and its safety
 

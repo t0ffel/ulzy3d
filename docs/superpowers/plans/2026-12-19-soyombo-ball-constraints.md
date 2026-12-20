@@ -29,7 +29,7 @@ builds from `solved.lock`. The refactor keeps every shape (height held at 11); t
 ## Review Focus
 
 - Heights where the mouth does not hold the ball at all: `play` is infinite, not a NaN or an error (Task 1).
-- Extreme settings (no margin, a 6 mm sun, a 2 mm ring wall): a named rule fails, nothing raises (Task 4).
+- Extreme settings (no margin, a 6 mm sun, relief edge 0): refused by name, nothing raises; `room()` runs to its end (Tasks 3, 4).
 - The joint's defaults changed later: the lock is refused as stale (Task 3).
 - A smaller or larger `ball_r`: ring, moon and flame follow it, with no leftover 15 or 19.3 (Task 2).
 - `meander_repeats` arrives as a float from the env: used as an int where it counts (Task 2).
@@ -140,7 +140,8 @@ def bridge_stress(width, thickness, points: np.ndarray, force) -> float
     # MPa, by the spec's three stresses. points: (n, 2) mm, x across, y along, from the bridge's end;
     # the worst over them and over directions, 24 round by 9 from the plane to square to it
 def least_width(thickness, outline: np.ndarray, ends: tuple[float, float], force, allowed) -> float
-    # bisected; ends: y of the bridge's two ends, each asked. Cached
+    # bisected, from 0 to 1000 mm; `inf` where that will not do, or thickness or allowed is not above 0. ends: y of the
+    # bridge's two ends, each asked. Cached
 def worst_stress(body: Manifold, outline: np.ndarray, start, stop, force) -> tuple[float, float]
     # (MPa, y): the same pulls, on the finished body cut square to y every 0.4 mm from start to stop, its section's
     # area A, centre, second moments and reach integrated from the contour. Twist: T * (3 + 1.8 * b^2 / A) / (A * b),
@@ -188,6 +189,11 @@ def test_a_bridge_is_judged_by_twist():
     horn = np.array([[25.0, 0.0]])                        # level with the bridge's end, off to the side
     twist = 25 * 25 * (3 + 1.8 * 3 / 15) / (15 * 3**2)
     assert connectors.bridge_stress(15, 3, horn, 25) >= np.sqrt(3) * twist * 0.999
+
+def test_least_width_is_infinite_where_none_will_do():
+    tip = np.array([[0.0, 37.2]])
+    assert connectors.least_width(0.0, tip, (0.0, 3.2), 25, 25) == np.inf
+    assert connectors.least_width(3.8, tip, (0.0, 3.2), 25, 0) == np.inf
 
 def test_least_width_just_holds():
     tip = np.array([[0.0, 37.2]])
@@ -245,6 +251,10 @@ def test_pieces_are_made_only_when_asked_for():
   brackets as now, and the rules by basis after; `explain(room=False, all=False)`, `room` as it is: without `all`, sections whose name
   starts with `Worked out` or `Limits` are left out, with a line saying how many variables, and so are numbers
   outside a `Yours` section from the room's. Without sections, as today. Tests in `tests/test_design.py`.
+- Produces, there too: `Design.refused(upto: Tier = "mesh", **override) -> list[str]`: env worked out, then rules asked tier by tier, the first
+  tier that fails ends it; `ValueError` and `ArithmeticError`, in the env or a build, become `cannot be built: ...`. With nothing
+  searched, `solve` uses it. `feasible` stays as it is. Its tests: a build that raises is one entry, not an error; a mesh rule is not
+  asked, nor its piece built, when a section rule fails; `solve` then raises `Infeasible` with that rule's name.
 - Produces: `design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> Design`, `DESIGN`; lock variant `"base"`.
   `choices` puts other values in place of choices, by name (another name: ValueError), for tests and
   trials; `draw` swaps drawings. `drawn` holds `draw.hashes()`.
@@ -292,7 +302,7 @@ SPOILED = [     # only what a user can do: set a choice, or redraw
 @pytest.mark.slow
 @pytest.mark.parametrize("change, rule", SPOILED)
 def test_a_setting_or_a_redrawing_breaks_the_rule_behind_it(change, rule): ...
-    # design(choices=change), or design(draw=change); its env at "mesh": `rule` is among those that fail
+    # design(choices=change), or design(draw=change), and `feasible` at every tier; its env at "mesh": `rule` is among those that fail
 
 def test_no_rule_is_there_that_nothing_can_break():
     assert {rule for _, rule in SPOILED} == {c.name for c in DESIGN.constraints}
@@ -324,7 +334,24 @@ def test_lock_is_stale_when_the_joints_defaults_change():
   tests/test_design.py` — PASS, shapes unchanged.
 - [ ] **Step 7: Commit** "soyombo_ball: defined by its constraints, height held at 11, locked".
 
+### Before Task 4: the pull
+
+Not for an agent: it takes hands, a printed body of today's (bridges 8 x 3.0 and 16 x 3.0) and a luggage scale. Tasks 1-3 keep every shape, so
+they need not wait.
+
+- [ ] **Pull the flame,** square to its face, until it gives. Hook through the cord hole: near 25 N supports the model; at the
+  tip: near 16 N. Note the N, the hook's place, and where it broke.
+- [ ] **Broke at the bridge:** `safe_stress_mpa` = half of 2.0 x N (hole) or 3.1 x N (tip). Broke elsewhere: the bridge is stronger than
+  that; use the number as a lower bound.
+- [ ] **Choose `hand_force_n`** by the spec's picture and table. Write both, and the result, into the spec; they leave `Assumed` as
+  one measured, one chosen.
+
+**Task 4 does not start without this.** No printed body to spare: print one of today's.
+
 ### Task 4: The height and the rest worked out
+
+Widths and stresses below are for 25 N and 25 MPa; with other numbers, work them out again first: the two widths, the two
+`relief_edge_height_mm` controls, the room's lower end and what fails at a sun of 12.
 
 **Files:**
 - Modify: `design.py`, `solved.lock`, `test_soyombo_ball.py` in `figures/soyombo_ball/`; the spec
@@ -342,24 +369,33 @@ def test_the_lock_has_no_weak_layer():
 And the figure follows its sun:
 
 ```python
+YOURS = {k for title, names in DESIGN.sections.items() if title.startswith("Yours") for k in names}
+
 def test_only_ten_are_for_the_user_to_choose():
     picked = {k for k, v in DESIGN.vars.items() if v.source in ("choice", "override")}
-    yours = {k for title, names in DESIGN.sections.items() if title.startswith("Yours") for k in names}
     other = set(DESIGN.sections["Settled"]) | set(DESIGN.sections["Assumed"])
-    assert len(yours) == 10 and len(other) == 7 and picked == yours | other      # none hidden
+    assert len(YOURS) == 10 and len(other) == 7 and picked == YOURS | other      # none hidden
 
-# and SPOILED gains ({"relief_edge_height_mm": 2.5}, "moon and flame hold"): 39.5 MPa (2), 25 mm out, at the cord hole
+# and SPOILED gains ({"relief_edge_height_mm": 3.0}, "bridges narrower than their parts"): 23.8 of 21.4 mm; and
+# ({"relief_edge_height_mm": 2.5}, "moon and flame hold"): 39.5 MPa (2), 25 mm out, at the cord hole
 
-@pytest.mark.parametrize("choices", [{"fall_out_margin_mm": 0.0}, {"sun_radius_mm": 6.0}, {"ring_wall_mm": 2.0}])
+@pytest.mark.parametrize("choices", [{"fall_out_margin_mm": 0.0}, {"sun_radius_mm": 6.0}, {"ring_wall_mm": 2.0},
+                                     {"relief_edge_height_mm": 0.0}])
 def test_extreme_settings_are_refused_or_fine_but_never_an_error(choices): ...
-    # design(choices=choices): feasible(env, "mesh") returns a list, each entry beginning with a rule's name
+    # design(choices=choices).refused(): a list, each entry beginning with a rule's name or "cannot be built"
+
+def test_room_runs_to_its_end():        # `make solve` prints it: every one of yours is tried down to 0 and up to double
+    room = DESIGN.lock().room()
+    assert set(room) >= YOURS
+    low = room["relief_edge_height_mm"]
+    assert low.below == ["bridges narrower than their parts"] and 3.0 < low.lo < 3.8
 
 @pytest.mark.slow
 def test_more_margin_is_a_higher_ring_and_less_play(): ...
     # `fall_out_margin_mm` 0.6, solved "mesh": 11.2, and sun_in_out_play_mm 0.94 (0.005)
 
 @pytest.mark.slow
-@pytest.mark.parametrize("gap, height", [(0.35, 11.0), (0.40, 11.2)])
+@pytest.mark.parametrize("gap, height", [(0.25, 10.4), (0.35, 11.0), (0.40, 11.2)])
 def test_a_wider_gap_is_one_change(gap, height): ...
     # the case this design is for: `sun_gap_mm` alone changed, solved "mesh": `ring_height_mm` == height,
     # ring_radius_mm == 19 + gap, and every other choice as it was
@@ -374,13 +410,12 @@ def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
 - [ ] **Step 2: `ring_height_mm` becomes a `calc`:** `height_to_hold`, up to a whole layer, less 1e-6 of
   one for rounding. Then `make solve FIG=soyombo_ball`. Expected: 10.6, play 1.01.
   In the same step Task 3's ten stand-ins give way to the spec's formulas, and the rule
-  "moon and flame hold" goes in, with the spec's two asserts in `_build`: `socket.hold >= margin` and each
-  `bridge_stress <= safe_stress`, both to 1e-6. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
+  "moon and flame hold" goes in, and the quick one, "bridges narrower than their parts". No `assert` in `_build`. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Re-record `SHAPES`** once, with a comment saying why. All parts
   change: body and cap by height, lock and bridges; the domes by the meander's depth (0.7 to 0.65)
   and the pin's hole; the pin by its length (16 to 15).
 - [ ] **Step 4: Run** `make test FIG=soyombo_ball`, then `make test-slicer FIG=soyombo_ball` — PASS.
 - [ ] **Step 5: Set the spec's status** to done, with the numbers as solved.
 - [ ] **Step 6: Commit** "soyombo_ball: ring height worked out, 10.6, the least that holds the ball with room to spare; all but ten numbers worked out".
-- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in (if it sticks, raise `sun_gap_mm` and solve again)? Does the cap turn, click and hold?
-  Bend the flame's tip front to back, then a horn of the moon: do the bridges hold?
+- [ ] **Step 7: `make figure FIG=soyombo_ball`**, for a test print: does the sun roll, and stay in (stuck, raise `sun_gap_mm`, loose, lower it, and solve again)? Does the cap turn, click and hold?
+  Pull the flame and a horn of the moon to `hand_force_n` on the scale: do the bridges hold?
