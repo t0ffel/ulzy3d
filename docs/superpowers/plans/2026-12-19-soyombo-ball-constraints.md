@@ -109,7 +109,9 @@ class Drawings:
     halo_r: Callable[[float], float]
     band: tuple[str, ...]
     def hashes(self) -> dict[str, str]     # for the lock: 12 hex of sha256 of each, outlines (the rays' by
-                                           # `project()`) as sorted contours to 1e-4, for a ring of 112, size 1
+                                           # `project()` and a slice in mid bevel) as sorted contours to 1e-4, for a
+                                           # ring of 112 at size 1 and one of 23 at 1.2. `np.round(p, 4) + 0.0`: without
+                                           # the sum -0.0 and 0.0 hash apart, and points at x = 0 are either by chance
 DRAWINGS = Drawings(...)
 # size s scales about the point nearest the ring, (0, 7/6 ring_r) for the flame, (0, -7/6 ring_r) for the moon,
 # read off `moon_circles`: the inner circle's lowest point. Rays and halo: today's for 19.3, scaled by ring_r / 19.3,
@@ -213,6 +215,14 @@ def test_a_hash_tells_a_redrawing():
     d = drawings.DRAWINGS
     moved = replace(d, cord=lambda r, s: d.cord(r, s) + (0.1, 0))
     assert {k for k, v in moved.hashes().items() if v != d.hashes()[k]} == {"cord"}
+    crooked = replace(d, flame=lambda r, s: d.flame(r, s if s == 1 else 1.0))     # drawn the same, scaled wrongly
+    assert {k for k, v in crooked.hashes().items() if v != d.hashes()[k]} == {"flame"}
+
+def test_a_hash_does_not_hang_on_the_last_bits():
+    d, rng = drawings.DRAWINGS, np.random.default_rng(1)
+    def shaken(r, s):
+        return CrossSection([p + rng.normal(0, 1e-11, p.shape) for p in d.flame(r, s).to_polygons()])
+    assert all(replace(d, flame=shaken).hashes() == d.hashes() for _ in range(5))
 
 def test_band_cells():
     assert parts.band_cell(15.0, drawings.DRAWINGS.band, 6) == pytest.approx(1.278, abs=1e-3)
@@ -255,9 +265,16 @@ def test_pieces_are_made_only_when_asked_for():
   tier that fails ends it; `ValueError` and `ArithmeticError`, in the env or a build, become `cannot be built: ...`. With nothing
   searched, `solve` uses it. `feasible` stays as it is. Its tests: a build that raises is one entry, not an error; a mesh rule is not
   asked, nor its piece built, when a section rule fails; `solve` then raises `Infeasible` with that rule's name.
+- Produces, there too, both tried on the engine as it is:
+  - a lock's *derived* values are compared to `DRIFT = 1e-5` of themselves, not bit for bit: the bridges' widths come out of sines and
+    cut outlines, whose last bits differ between machines, and `model.py` reads the lock on import. All else stays exact. Tests: a
+    derived value 1e-9 off is accepted, 1e-3 off refused; a choice 1e-9 off refused.
+  - `choice(..., step=None)`: with a step, `room` walks it in whole steps, down to 0 and up to double. `meander_repeats` has 2, else
+    its room ends at the first try, 6.06, which is not even. Test: 6 by steps of 2 under a rule that asks for even numbers has room.
 - Produces: `design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> Design`, `DESIGN`; lock variant `"base"`.
   `choices` puts other values in place of choices, by name (another name: ValueError), for tests and
-  trials; `draw` swaps drawings. `drawn` holds `draw.hashes()`.
+  trials; `draw` swaps drawings. `drawn` is
+  `{**draw.hashes(), "joint": repr(BayonetSocket()), "segments": SEGMENTS}`.
 
 Variables, rules, tiers and bases: exactly the spec's tables, rule names as below, the
 variables in the spec's sections: `Yours: size and looks`, `Yours: feel`, `Ring height`, `Settled`, `Assumed`, `Worked out: sun`, and so
@@ -314,6 +331,7 @@ def test_names_say_their_units():
             assert k.endswith(ends.get(v.unit, "")) and (v.unit or not k.endswith(tuple(ends.values()))), k
 
 def test_lock_is_stale_when_the_joints_defaults_change():
+    assert DESIGN.drawn["joint"] == repr(BayonetSocket())      # recorded at all: a key only added here would be stale too
     d = replace(design(), drawn={**DESIGN.drawn, "joint": "another"})
     with pytest.raises(ValueError, match="stale lock"):
         d.lock()
@@ -328,8 +346,9 @@ def test_lock_is_stale_when_the_joints_defaults_change():
 - [ ] **Step 4: Write `design.py`.** Run `make solve FIG=soyombo_ball` (one build). Expected:
   `ring_height_mm = 11 [choice]`, `sun_in_out_play_mm = 0.963 [derived]`.
 - [ ] **Step 5: Cut `model.py`** to its docstring and `PIECE = DESIGN.lock().piece()`. Delete the
-  tests a rule now covers: overlap, pin fit, hanging tilt and hole wall, bridges, ray clearance. Keep
-  the cord passing through, rays' height, and all the others.
+  tests a rule now covers: overlap, pin fit, hanging tilt and hole wall, ray clearance. Keep
+  the cord passing through, rays' height, and all the others; the bridges' width too
+  (`test_webs_are_strong_enough`), until Task 5 brings the rule on their strength: "bridges join" only asks that they touch.
 - [ ] **Step 6: Run** `make test FIG="soyombo_ball naslakh_ball_twist"` and `uv run pytest tests/test_figures.py
   tests/test_design.py` — PASS, shapes unchanged.
 - [ ] **Step 7: Commit** "soyombo_ball: defined by its constraints, height held at 11, locked".
@@ -420,10 +439,12 @@ def test_room_runs_to_its_end():        # `make solve` prints it: every one of y
     assert set(room) >= YOURS
     low = room["relief_edge_height_mm"]
     assert low.below == ["bridges narrower than their parts"] and 3.0 < low.lo < 3.8
+    assert (room["meander_repeats"].hi, room["meander_repeats"].above) == (6, ["meander cells"])
 ```
 
 - [ ] **Step 2: Put in** `hand_force_n` and `safe_stress_mpa`, the section `Assumed`, the three formulas in place
-  of their stand-ins, and the rules "moon and flame hold" and "bridges narrower than their parts". No `assert` in `_build`. Then
+  of their stand-ins, and the rules "moon and flame hold" and "bridges narrower than their parts". No `assert` in `_build`.
+  `test_webs_are_strong_enough` goes: the first of them covers it. Then
   `make solve FIG=soyombo_ball`. Expected: 13.3 and 15.2 mm wide, 3.8 thick (to 0.1).
 - [ ] **Step 3: Run** `make test FIG=soyombo_ball` — only `SHAPES` fails, and only for the body. Re-record it; run again — PASS.
 - [ ] **Step 4: Commit** "soyombo_ball: bridges as wide as a pull on the flame and moon asks".
@@ -444,7 +465,8 @@ def test_only_ten_are_for_the_user_to_choose():
 @pytest.mark.slow
 @pytest.mark.parametrize("radius, repeats, fails", [(12.0, 4, ["wall round the cord", "moon and flame hold"]), (18.0, 6, [])])
 def test_other_suns_work_out_by_themselves(radius, repeats, fails): ...
-    # those two choices changed, solved "section"; then every rule but `fails` holds at "mesh"
+    # d = design(choices=...), not solved, as `solve` raises on what is to fail here: the rules named in
+    # d.feasible(d._env(), "mesh") are `fails`, and no others
 ```
 
 - [ ] **Step 2: Put in** the settled `meander_depth_in_cells` and `pin_length_in_suns`, and the two formulas in place of their stand-ins.

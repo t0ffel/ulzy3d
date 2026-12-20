@@ -109,7 +109,7 @@ the most there can be.
 - **B. Whole figure, every size by formula (recommended).** Geometry becomes functions of explicit
   numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball, but that nothing is
   searched: there the widths come from slicing a projected drawing, here the rule for the height can be turned round. The
-  engine gains two properties and the inverse of one, and two small additions to `ulzy3d.design`.
+  engine gains two properties and the inverse of one, and a few small additions to `ulzy3d.design`.
 - **C. Solve several variables at once** (height, gap, wall, pin). Needs a new solver and weights
   between goals. Every number here is a look, a limit or a formula, so there is nothing for it to find.
 
@@ -118,7 +118,7 @@ the most there can be.
 | File | Holds |
 |---|---|
 | `src/ulzy3d/joints/bayonet.py` | + properties `play` and `hold`, by the formulas here |
-| `src/ulzy3d/design/` | + `calc(fn, *exprs)`, for what is no plain sum; `Design(sections=...)`, which `explain` prints by |
+| `src/ulzy3d/design/` | + `calc(fn, *exprs)`, for what is no plain sum; `Design(sections=...)`, which `explain` prints by; `Design.refused`; `choice(step=...)`, for its room; a lock's derived values compared to 1e-5 |
 | `figures/soyombo_ball/drawings.py` | `Drawings`, and `DRAWINGS`: today's drawing code behind it |
 | `figures/soyombo_ball/parts.py` | `Sun`, `Ring`, moon, flame; no tuned numbers of its own |
 | `figures/soyombo_ball/connectors.py` | `Bridges` |
@@ -134,7 +134,7 @@ ending is a plain number, and says of what: `meander_repeats`, `moon_size`.
 
 Ten are yours. Five are settled: picked, not worked out, and any of a range would do. Two are assumed. The rest follow. `make solve`
 checks every rule, writes the lock and prints the first four groups, so nothing picked or assumed is out of sight; the fifth only when asked (`explain(all=True)`). It also prints the room of your ten: how far each
-could go before a quick rule stops it (`Solution.room`).
+could go before a quick rule stops it (`Solution.room`), `meander_repeats` by twos.
 
 ### 1. Yours
 
@@ -197,7 +197,7 @@ stress. Neither is measured, and they decide how the figure looks:
 | **25 N** | 13.3 | 15.2 | 20.1 | 23.8, wider than the flame |
 
 At 25 N the flame stands on a neck nearly three quarters of its own width, and at the back it merges with the ring. At 10 N
-it looks much as today, and is no weaker than today.
+it looks much as today. The flame is then a little stronger than today, 10 N for 8, but the moon half as strong, 10 N for 20.
 
 **So pull first, then decide**, before the new sizes are built (the plan's step before Task 5). On a printed body of today's, its flame
 bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bridge gives:
@@ -323,7 +323,8 @@ which there is no print to go by. With teeth of two beads, suns of 12, 15 and 18
 
 The lift, the teeth's number and angles, the turn and the click stay `BayonetSocket`'s defaults,
 held by its invariants. They are recorded in the lock through `repr(BayonetSocket())`, with a hash of each
-drawing's outline and the segments: redraw anything, and the lock is refused until solved again.
+drawing's outline, at two sizes of ring, and the segments: redraw anything, and the lock is refused until solved again. Another
+machine's rounding is no redrawing: derived values are compared to 1e-5 of themselves, outlines to 1e-4 mm.
 
 ## Rules
 
