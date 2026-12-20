@@ -7,6 +7,7 @@ import pytest
 from manifold3d import Manifold
 
 from ulzy3d import plate
+from ulzy3d.piece import LoosePiece, SolidPiece
 
 NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
 
@@ -133,3 +134,17 @@ def test_write_stl_refuses_open_mesh(tmp_path):
     with pytest.raises(ValueError, match="open"):
         plate.write_stl([(v, t[:-1])], tmp_path / "bad.stl")
     assert not (tmp_path / "bad.stl").exists()
+
+
+# ------------------------------------------------------------------ pieces of solids
+
+def test_a_piece_of_solids_hands_on_its_meshes_in_order():
+    class Fixed(SolidPiece):
+        def solids(self): return {"b": Manifold.cube((1, 1, 1)), "a": Manifold.cube((2, 2, 2))}
+    class Kit(LoosePiece):
+        def solids(self): return {"b": Manifold.cube((1, 1, 1))}
+        def assembled(self): return {"b": Manifold.cube((1, 1, 1)).translate((0, 0, 5))}
+    assert Fixed().part_names() == ["b", "a"]
+    assert [plate.volume(p) for p in Fixed().parts()] == pytest.approx([1, 8])
+    assert not hasattr(Fixed(), "loose") and not hasattr(Fixed(), "assembled_parts")    # cli.py asks for them
+    assert Kit.loose and Kit().assembled_parts()[0][0][:, 2].min() == pytest.approx(5)

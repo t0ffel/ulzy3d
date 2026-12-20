@@ -13,11 +13,11 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, Manifold, OpType
 
-from ulzy3d import plate
 from ulzy3d.emblem import FLAME, disc, moon_circles, slab
 from ulzy3d.fidget import spline
 from ulzy3d.joints import RollerBearing
 from ulzy3d.pattern import PathBuilder, Stroke
+from ulzy3d.piece import SolidPiece
 from ulzy3d.relief import disc_chain, stroke_section
 
 # The rollers can bunch up, and whatever room lies between them adds up into one hole: 0.4 mm
@@ -175,7 +175,7 @@ def webs() -> Manifold:
     return engrave(web.extrude(WEB_H), flame_curls + moon_curls.mirror((0, 1)), WEB_H)
 
 
-class SoyomboSpinner:
+class SoyomboSpinner(SolidPiece):
     """Outer race with flame and moon, inner race, rollers."""
     name = "soyombo_spinner"
     bearing = BEARING
@@ -194,9 +194,6 @@ class SoyomboSpinner:
 
     def part_names(self) -> list[str]:
         return ["body", "inner", *(f"roller{k}" for k in range(self.bearing.n_rollers))]
-
-    def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._solids.values()]
 
     def joints(self):
         def resolve():

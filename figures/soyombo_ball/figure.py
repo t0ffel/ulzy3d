@@ -6,8 +6,8 @@ from functools import cached_property
 import numpy as np
 from manifold3d import Manifold
 
-from ulzy3d import plate
 from ulzy3d.joints import BayonetSocket
+from ulzy3d.piece import LoosePiece
 
 from .connectors import Bridges
 from .parts import Ring, Sun
@@ -31,13 +31,12 @@ class Built:
         return self.ring.hoop + self.flame + self.moon + (b.moon + b.flame)
 
 
-class BallSoyombo:
+class BallSoyombo(LoosePiece):
     """Body, ring cap, two halves of the sun and their pin: printed apart, put together by hand.
 
     `make` builds the parts, once, when first asked for. What quick checks read is given apart
     from it."""
     name = "soyombo_ball"
-    loose = True
 
     def __init__(self, socket: BayonetSocket, make: Callable[[], Built], *, pin_l: float,
                  moon_d: float, flame_outline: np.ndarray, hang_at: np.ndarray, bridges: Bridges):
@@ -86,12 +85,6 @@ class BallSoyombo:
 
     def part_names(self) -> list[str]:
         return ["body", "cap", "sun1", "sun2", "pin"]
-
-    def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._solids.values()]
-
-    def assembled_parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self.assembled().values()]
 
     def joints(self):
         def resolve():
