@@ -1,6 +1,6 @@
 # Soyombo ball as constraints: design
 
-Status: approved. Built so far: the design, and ring height and lock worked out (plan's Tasks 1 to 4). Bridges wait for
+Status: approved. Built so far: the design, and ring height and lock worked out. Bridges wait for
 the pull (Assumed); meander and pin come after them.
 
 ## Intent
@@ -189,8 +189,6 @@ them up. Nobody need touch them.
 Only the bridges' widths rest on these, and only on the one over the other: twice the force is half the
 stress. Neither is measured, and they decide how the figure looks:
 
-![Today's bridges, those for 25 N and those for 10 N, front and back](2026-12-19-soyombo-ball-bridges.png)
-
 | Pull | moon's width, 3.8 thick | flame's | moon's, 3.0 thick as today | flame's |
 |---|---|---|---|---|
 | 10 N | 6.2 | 6.7 | 8.8 | 9.8 |
@@ -200,7 +198,7 @@ stress. Neither is measured, and they decide how the figure looks:
 At 25 N the flame stands on a neck nearly three quarters of its own width, and at the back it merges with the ring. At 10 N
 it looks much as today. The flame is then a little stronger than today, 10 N for 8, but the moon half as strong, 10 N for 20.
 
-**So pull first, then decide**, before the new sizes are built (the plan's step before Task 5). On a printed body of today's, its flame
+**So pull first, then decide**, before the new bridges are built. On a printed body of today's, its flame
 bridge 8 x 3.0, a luggage scale pulls the flame square to its face until the bridge gives. **Hold it by the ring, not the moon:** held by the moon, the hoop is
 loaded as much as the bridge, and may go first (both about 53 MPa for 25 N at the tip; by the ring, 53 in the bridge, 36 in the hoop).
 
@@ -210,7 +208,7 @@ loaded as much as the bridge, and may go first (both about 53 MPa for 25 N at th
 | the cord hole, 24 mm | 2.0 MPa per N | 12 N | **25 N** |
 
 Half of the stress it broke at becomes `safe_stress_mpa`. That is the one the scale can measure. `hand_force_n` is
-a decision, how much a careless hand may pull, to be made with the picture and that result at hand. The upper end of
+a decision, how much a careless hand may pull, to be made with the widths above and that result at hand. The upper end of
 sense is lower than the moon's own 34 N: the hoop meets 25 MPa at about 17 N held by the ring, 9 N held by the moon (Rules).
 
 ### 5. Worked out
@@ -434,7 +432,7 @@ The mechanics' check then tries the solids with `max_play` 0.05 over the play wo
 A formula does not step round other rules. If one fails at the height it gives, `make solve` stops
 and names that rule; it does not go on to a higher ring unasked.
 
-The plan does the refactor at today's 11 first, shapes unchanged, and puts the new sizes in after that, in three
+The refactor comes first, at today's 11, shapes unchanged; the new sizes go in after that, in three
 commits: height and lock, bridges, meander and pin. None has been printed; one test print covers all three, as they fail in
 different places.
 
