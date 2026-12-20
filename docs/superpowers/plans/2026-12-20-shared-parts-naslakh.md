@@ -349,10 +349,10 @@ def test_the_rings_radii_are_measured_on_the_outline():
 
 def test_a_sign_without_a_round_ring_is_refused_by_name():
     for lost in (redrawn(lambda o: o.scale((1.05, 1))), redrawn(lambda o: o ^ CrossSection.square((UNIT, UNIT), True))):
-        errs = sign_errors(lost)
-        assert errs and errs[0].startswith("naslakh") and "round" in errs[0]
+        assert sign_errors(lost)[0].startswith("naslakh")
         with pytest.raises(ValueError, match="round"):
             rings(lost)
+    assert "round" in sign_errors(redrawn(lambda o: o.scale((1.05, 1))))[0]     # the other is in pieces, said first
     assert "no ring" in sign_errors(replace(NASLAKH, marks={}))[0]
 
 def test_the_naslakh_is_symmetric_and_about_half_ink():
@@ -379,8 +379,7 @@ def test_lock_is_stale_when_redrawn(draw):
 
 - [ ] **Step 2: Run them.** Expected: FAIL, no `NASLAKH`.
 - [ ] **Step 3: Draw the file once from today's code**, by a script that is not committed: `naslakh(joined=True, ring_out=0.95)`, scaled so that `ring` has radius 100 about the origin, y turned down. A run of neighbouring points on radius 85 or 95, whose edges'
-  middles are within 0.02 of it too, becomes one `A r,r 0 0 sweep x,y` (10 arcs in all); the rest are `L`. `sweep` is 1 where the run goes round with a positive cross product in the file's own axes (y down). `<desc>`: what the sign is, that it is redrawn after the round sign
-  in `assets/`, and that its black ring's two edges must stay circles about `ring`'s centre.
+  middles are within 0.02 of it too, becomes one `A r,r 0 0 sweep x,y` (10 arcs in all), its ends put on that circle exactly; the rest are `L`. `sweep` is 1 where the run goes round with a positive cross product in the file's own axes (y down). `<desc>`: what the sign is, that it is redrawn after a picture of the round sign, and that its black ring's two edges must stay circles about `ring`'s centre.
 - [ ] **Step 4: Check it once**, not committed: the area of the two signs' difference, on a disc of radius 1, is under 0.001.
 - [ ] **Step 5: Implement `naslakh.py`.** `rings`: an outline edge counts when both its ends and its middle are equally far from the ring's centre within `drawings.TOL` of the ring's radius; the middle keeps out straight strokes that run from ring to ring. Sort by
   radius, group where neighbours are within that, add up the angle each group spans; the groups of at least half a turn must be two. A radius is the group's mean, weighted by angle. Measured today: 0.67 and 0.87 of a turn. `naslakh()`, the stroke constants, `rect`, `stroke`, `disc` and `RINGS` go.
