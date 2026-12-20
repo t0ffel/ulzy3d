@@ -4,7 +4,7 @@
 
 **Goal:** What `soyombo_ball` and `naslakh_ball_twist` both need is in the engine once, and the naslakh ball refuses every setting it should.
 
-**Architecture:** Engine first (Tasks 1-4), then the naslakh ball (5-7), then `ScrewBall` goes (8). Code is moved under recorded shapes and locks, so a
+**Architecture:** Engine first (Tasks 1-3), `ScrewBall` out of the way (4), the shared band (5), then the naslakh ball (6-8). Code is moved under recorded shapes and locks, so a
 mistake shows at once. Each task can be merged alone.
 
 **Tech Stack:** Python 3.11+, manifold3d, numpy, scipy, pytest; `uv run`.
@@ -24,21 +24,21 @@ mistake shows at once. Each task can be merged alone.
 
 ## Review Focus
 
-1. **A sign redrawn with its ring's marks left where they were.** Named by "drawings keep what they must", before anything is built. (Task 7)
+1. **A sign redrawn so that its ring is no circle.** Named by "drawings keep what they must", before anything is built; `design()` itself does not raise. (Tasks 6, 8)
 2. **A meander's wall so steep that the cut never reaches its ground** (`wall + lat >= 90`), or so few repeats that `lat` does it. Refused, "cannot be built"; no
-   traceback and no shallow cut. (Task 4)
-3. **A band whose ground runs on from repeat to repeat, right round the ball.** No skin at any joint, the two halves' included. (Task 4)
-4. **An old or a computed name as a setting**: `choices={"wall": 1.4}`, `{"notch_mm": 2}`. An error that lists what can be chosen. (Task 6)
-5. **A sign drawn to another scale, or off the origin.** The same ball: the `ring` mark places it. (Task 5)
+   traceback and no shallow cut. (Task 5)
+3. **A band whose ground runs on from repeat to repeat, right round the ball.** No skin at any joint, the two halves' included. (Task 5)
+4. **An old or a computed name as a setting**: `choices={"wall": 1.4}`, `{"notch_mm": 2}`. An error that lists what can be chosen. (Task 7)
+5. **A sign drawn to another scale, or off the origin.** The same ball: the `ring` mark places it. (Task 6)
 
 ## Files
 
 | File | After |
 |---|---|
 | `src/ulzy3d/band.py` | new: the band round a ball, `band_ground`, `band_ground_over`, `band_thin` |
-| `src/ulzy3d/joints/pin.py` | new: `PressPin` |
 | `src/ulzy3d/design/rules.py` | new: `prints` |
 | `src/ulzy3d/design/core.py` | + `choose` |
+| `src/ulzy3d/design/solve.py` | `refused` solves first; what cannot be built fails |
 | `src/ulzy3d/drawings/__init__.py` | + `fingerprint` |
 | `src/ulzy3d/drawings/naslakh.svg` | new |
 | `src/ulzy3d/relief.py` | + `rounded` |
@@ -46,7 +46,7 @@ mistake shows at once. Each task can be merged alone.
 | `src/ulzy3d/naslakh.py` | `NASLAKH`, `rings`, `sign_errors`; the strokes in code go |
 | `src/ulzy3d/ball/features.py` | `band_cut`, groove, dimple and grip go |
 | `src/ulzy3d/screwball.py`, `tests/test_screwball.py`, `figures/naslakh_ball_twist/sketch.py` | gone |
-| `tests/balls.py`, `tests/test_band.py`, `tests/test_lattice.py` | new |
+| `tests/balls.py`, `tests/test_band.py`, `tests/test_lattice.py`, `tests/test_naslakh.py` | new |
 | `figures/soyombo_ball/*`, `figures/naslakh_ball_twist/*`, gear, spinner, twist | use the above |
 
 ---
@@ -148,73 +148,95 @@ def test_a_piece_of_solids_hands_on_its_meshes_in_order():
 
 ---
 
-### Task 3: The push-fit pin as a joint
+### Task 3: `refused` solves first
 
-**Files:**
-- Create: `src/ulzy3d/joints/pin.py`
-- Modify: `src/ulzy3d/joints/__init__.py` (export, and its docstring's list), `figures/soyombo_ball/{parts,figure,design,test_soyombo_ball}.py`
-- Test: `tests/test_joints.py`
+**Files:** Modify `src/ulzy3d/design/solve.py`; Test `tests/test_design.py`
 
-**Interfaces, produced:**
-
-```python
-@dataclass(frozen=True)
-class PressPin(Joint):
-    """Six-sided pin in two blind holes, axis along z."""
-    hole_r: float       # mm, to its corners
-    length: float       # mm, half of it in either part
-    fit: float          # mm, pin to hole
-    end_space: float    # mm, spare depth at either end
-    foot: float         # mm, the hole's mouth opens by this for the first layer
-    deep: float         # property: length / 2 + end_space
-    def pin(self) -> Manifold       # standing on z = 0
-    def hole(self) -> Manifold      # what to cut from a part whose flat face is z = 0, upward
-    def check_invariants(self, limits=DEFAULT_LIMITS) -> list[str]
-    def check_mechanics(self, halves: Manifold, pin: Manifold, limits=DEFAULT_LIMITS) -> list[str]
-```
+**Interfaces, produced:** `Design.refused(upto: Tier = "mesh", **override: float) -> list[str]`, as now, and where a searched variable has no value, neither its own nor in `override`, it is solved up to
+`min(upto, "section")` with the overridden numbers standing, then the rules up to `upto` are asked at that value. `Infeasible.errors: list[str]`, each `"rule: error"`.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-PIN = PressPin(hole_r=3.0, length=16.0, fit=0.06, end_space=0.3, foot=0.3)
+def searching(build=lambda d, e: e["x"], top=6.0, mesh_top=99.0):
+    x, a = free(0, 10, step=1.0), choice(1.0)
+    return Design("q", {"x": x, "a": a}, maximize(x), build,
+                  [Constraint("narrow", "section", lambda e, b: ["thin"] if b * e["a"] > top else []),
+                   Constraint("whole", "mesh", lambda e, b: ["in two"] if b > mesh_top else [])])
 
-def _pinned(p):
-    """(two blocks put together on the pin, the pin), about z = 0."""
-    half = Manifold.cube((12, 12, 14)).translate((-6, -6, 0)) - p.hole()
-    return half + half.rotate((0, 180, 0)), p.pin().translate((0, 0, -p.length / 2))
+def test_refused_solves_what_is_searched_first():
+    assert searching().refused() == []                              # 10 fails, 6 holds
+    assert searching().refused(a=2.0) == []                         # 3 does
+    assert searching(top=-1.0).refused() == ["narrow: thin"]        # none does
+    assert searching(mesh_top=5.0).refused() == ["whole: in two"]   # at the 6 the sections give
+    assert searching(mesh_top=5.0).refused("section") == []
 
-def test_press_pin_goes_in_holds_and_lines_up():
-    assert PIN.check_invariants() == [] and PIN.check_mechanics(*_pinned(PIN)) == []
-    assert PIN.deep == pytest.approx(8.3)
+def test_refused_takes_a_given_value_as_it_is():
+    assert searching().refused(x=7.0) == ["narrow: thin"]
 
-@pytest.mark.parametrize("change, says", [
-    ({"fit": 0.2}, "push fit"), ({"fit": 0.0}, "push fit"), ({"end_space": 0.0}, "deep")])
-def test_press_pin_invariants(change, says):
-    assert any(says in e for e in replace(PIN, **change).check_invariants())
-
-def test_press_pin_mechanics_catch_a_pin_that_turns_or_does_not_go_in():
-    halves, pin = _pinned(PIN)
-    assert "pin turns" in " ".join(PIN.check_mechanics(halves, pin.scale((0.9, 0.9, 1))))
-    assert "does not go in" in " ".join(PIN.check_mechanics(halves, pin.scale((1.1, 1.1, 1))))
+def test_a_value_that_cannot_be_built_is_one_that_fails():
+    def build(d, e):
+        if e["x"] > 4: raise ValueError("no size")
+        return e["x"]
+    s = searching(build).solve()
+    assert s.env["x"] == 4 and s.binding == ["cannot be built"]
+    def never(d, e): raise ZeroDivisionError("no size")
+    assert searching(never).refused() == ["cannot be built: no size"]
+    with pytest.raises(Infeasible, match="cannot be built: no size"):
+        searching(never).solve()
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/test_joints.py -k press_pin`. Expected: FAIL, no `PressPin`.
-- [ ] **Step 3: Implement.** `pin` is `parts._pin(hole_r - fit, length)`; `hole` is the three cylinders in `parts._dome`; `check_mechanics` is `design._pin_fits`
-  with its messages, its volume that counts (1e-3 mm^3) and its 4 deg. Invariants: `0 < fit <= limits.push_fit`, and `deep > length / 2`.
-- [ ] **Step 4: Use it.** `parts.sun(ball_r, pin: PressPin, band, band_n, band_cut, band_wall)`; the dome's foot is `pin.foot`. `BallSoyombo` takes `pin: PressPin` in place of `pin_l`, and `joints()` returns the socket, then the pin, bound as
-  `soyombo_ball/pin` to the assembled halves and pin. In the design `_pin_deep` and `_pin_fits` go: "dome over the pin" uses `b.pin.deep`, "pin push fit" the pin's invariants and mechanics; "socket works" asks the socket's bound joint alone.
-- [ ] **Step 5: Run** `make test-engine`, then `make test FIG=soyombo_ball`. Expected: PASS; `SHAPES` and lock as they were.
-- [ ] **Step 6: Commit** "joints: PressPin, the soyombo ball's pin and its check".
+- [ ] **Step 2: Run** `uv run pytest tests/test_design.py -k "refused or cannot_be_built"`. Expected: FAIL, `KeyError: 'x'`.
+- [ ] **Step 3: Implement.** In `solve`, a check that raises `ValueError` or `ArithmeticError` is the one failure `("cannot be built", str(e))`. `refused` and `solve` share one search. A design without a search behaves as today. The docstrings say what "refused" means.
+- [ ] **Step 4: Run** `make test-engine`, then `make test FIG="soyombo_ball naslakh_ball_twist"`. Expected: PASS, no lock changed.
+- [ ] **Step 5: Commit** "design: refused solves what is searched, and a value that cannot be built is one that fails"
 
 ---
 
-### Task 4: One band for both balls
+### Task 4: `ScrewBall` goes
+
+**Files:**
+- Create: `tests/balls.py`, `tests/test_lattice.py`, `tests/test_naslakh.py`
+- Delete: `src/ulzy3d/screwball.py`, `tests/test_screwball.py`, `figures/naslakh_ball_twist/sketch.py`
+- Modify: `tests/test_ball.py`, `tests/test_golden.py`, `figures/naslakh_ball_twist/test_naslakh_ball_twist.py`, `src/ulzy3d/ball/features.py`, `figures/naslakh_ball_straight/sketch.py`, `README.md`
+
+**Interfaces, produced** (tests only), in `tests/balls.py`, with the toy signs `cross`, `ringed`, `ringed_cut`:
+
+```python
+def toy_ball(sign: CrossSection, *, twist=60.0, foot_r=5.0, inset=0.92, rings=(1.0,), flats=None, notch=0.0,
+             lip=1.5, sweep=0.0, bevel=0.0, band: tuple[str, ...] | None = None, band_n=6, band_depth=0.7) -> BallFigure
+    """12 mm in radius, gap 0.2, 60 divisions, 96 segments; composed as the naslakh ball is, what is asked for only."""
+```
+
+- [ ] **Step 1: Write `toy_ball`, and move the golden toys to it**: "toy", "wide", "flat", "swept" and "banded". Run `uv run pytest tests/test_golden.py -k shapes`. Expected: PASS with `SHAPES` **as recorded**. This is the proof that it builds the same; if one fails, the composition is wrong, not the number.
+- [ ] **Step 2: Byte hashes.** Where a toy's differs, since empty cuts left the composition, record it again and say so.
+  "handy" and "grooved" go; a new toy "bevelled", `toy_ball(ringed(), foot_r=6.0, inset=0.8, rings=(0.65, 1.0), bevel=0.3)`, is recorded.
+- [ ] **Step 3: Move the tests.** Lattice and `narrow` tests to `test_lattice.py`; the sign's two to `test_naslakh.py`; the rest, the band's too, to `test_ball.py`, over `toy_ball`, each asserting what it does now. What `ScrewBall` had is at: `sphere.radius`, `sphere.solid()`, `sphere.low`, `seam.lattice`, `seam.sections`, `screw.rate`,
+  `top.chart.seen(r, R)`, `features`. Variants are built by another call, not `replace`. The groove, dimple and grip tests go. Run `uv run pytest tests/test_lattice.py tests/test_naslakh.py tests/test_ball.py tests/test_golden.py`. Expected: PASS.
+- [ ] **Step 4: Delete** `ScrewBall`, the first sketch, and from `features.py`: `seam_groove`, `dimple_rim`, `dimple_cut`, `grip_cut`, `GROOVE_STEPS`, `DIMPLE_STEP`.
+- [ ] **Step 5: The straight sketch** builds `DESIGN.build(DESIGN, {**DESIGN.lock().env, "twist": 0.0})` from the twisted ball's design, under its own name: `dataclasses.replace(ball, name="naslakh_ball_straight")`. It writes into `build/naslakh_ball_straight/` only. Its docstring says what changed: meander, flat, notch, sweep, bevels, and the black ring out to 18.81 mm, not 19.8. Add to the figure's tests:
+
+```python
+@pytest.mark.slow
+def test_the_same_design_slides_straight_at_no_twist():
+    assert DESIGN.refused(twist=0.0) == []
+```
+
+  Run `make sketch FIG=naslakh_ball_straight`, and look at the picture: the sign exact from above and below, the meander round the middle.
+- [ ] **Step 6: README.** Layout: `design/rules.py`, `SolidPiece`; `screwball.py` out; `features.py`'s list. The straight sketch is "the same design without twist".
+- [ ] **Step 7: Check nothing is left**: `grep -rnE "ScrewBall|screwball|seam_groove|dimple|grip_cut" src tests figures checks README.md`. Expected: nothing.
+- [ ] **Step 8: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`. Expected: PASS; the twisted ball's shapes, hashes and lock as they were.
+- [ ] **Step 9: Commit** "ScrewBall goes: the ball's steps and the design do all it did".
+
+---
+
+### Task 5: One band for both balls
 
 **Files:**
 - Create: `src/ulzy3d/band.py`, `tests/test_band.py`
 - Modify: `figures/soyombo_ball/{parts,design,test_soyombo_ball}.py`, `figures/naslakh_ball_twist/{design.py,solved.lock,test_naslakh_ball_twist.py}`
 
-`ball.features.band_cut` stays for `ScrewBall` until Task 8.
+Also `src/ulzy3d/ball/features.py`, where `band_cut` goes, and `tests/{balls,test_ball,test_golden}.py`, its last users; `README.md`'s layout.
 
 **Interfaces, produced:**
 
@@ -289,36 +311,49 @@ def test_the_meanders_ground_is_as_deep_low_down_as_in_the_middle():
 
 - [ ] **Step 7: Solve and record.** `make solve FIG=naslakh_ball_twist`: 76, `ground widths`. Expected of the shapes: `ink` unchanged to 1e-5; `ground` about 13 mm^3 less than 23808.15. Anything else: stop.
   Record `ground`'s shape and hash again. `test_soyombo_meander_round_the_middle...` asserts the cut's 6 pieces and its place as before, without `BAND`.
-- [ ] **Step 8: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`. Expected: PASS.
-- [ ] **Step 9: Commit** "Naslakh ball: the meander's ground 0.7 deep all over, by the shared band".
+- [ ] **Step 8: `band_cut` goes.** `toy_ball` takes `band: Band | None`; the toys' grid becomes a tile 1 x 3/4 about y = 0 less a square 1/2 x 1/4 about its middle. Record "banded" again. The band's two tests in `test_ball.py` move to `test_band.py` and assert what they did.
+- [ ] **Step 9: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`. Expected: PASS.
+- [ ] **Step 10: Commit** "Naslakh ball: the meander's ground 0.7 deep all over, by the shared band".
 
 ---
 
-### Task 5: The naslakh sign as a drawing
+### Task 6: The naslakh sign as a drawing
 
 **Files:**
 - Create: `src/ulzy3d/drawings/naslakh.svg`
-- Modify: `src/ulzy3d/naslakh.py`, `src/ulzy3d/drawings/README.md`, `tests/test_drawings.py`, `tests/test_screwball.py`, `figures/naslakh_ball_straight/sketch.py`,
+- Modify: `src/ulzy3d/naslakh.py`, `src/ulzy3d/drawings/README.md`, `README.md` (layout), `tests/test_drawings.py`, `tests/test_naslakh.py`,
   `figures/naslakh_ball_twist/{design.py,model.py,solved.lock,test_naslakh_ball_twist.py}`
 
 **Interfaces, produced:**
-- `ulzy3d.naslakh.NASLAKH: Drawing`, `svg_drawing(FOLDER / "naslakh.svg", needs={"ring_in": "circle", "ring_out": "circle"}, holes=True)`
-- `rings(a: Drawing) -> tuple[float, float]`: `ring_in`, `ring_out` as shares of `ring`
-- `sign_errors(a: Drawing) -> list[str]`: `a.check()` and, if that is empty, the marks on the seams
+- `ulzy3d.naslakh.NASLAKH: Drawing`, `svg_drawing(FOLDER / "naslakh.svg", holes=True)`; its only mark is `ring`
+- `rings(sign: Drawing) -> tuple[float, float]`: the black ring's inner and outer radius as shares of `ring`, measured on the outline; `ValueError` where there are not two
+- `sign_errors(sign: Drawing) -> list[str]`: `sign.check()` and, if that is empty, what `rings` raises; each starts with the drawing's name
 - in the figure's `design.py`: `@dataclass(frozen=True) class Drawings: sign: Drawing = NASLAKH; band: Drawing = MEANDER`, with `hashes() -> dict[str, str]`;
   `design(search="twist", *, draw: Drawings = Drawings())`
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-# tests/test_drawings.py: ALL gains NASLAKH, and
-def test_the_naslakhs_marks_lie_on_its_round_seams():
-    assert sign_errors(NASLAKH) == [] and rings(NASLAKH) == pytest.approx((0.85, 0.95))
-    for k in ("ring_in", "ring_out"):
-        m = NASLAKH.marks[k]
-        left = replace(NASLAKH, marks={**NASLAKH.marks, k: Mark(m.at, 0.94 * m.r)})
-        errs = sign_errors(left)
-        assert errs and all(e.startswith("naslakh") for e in errs) and k in " ".join(errs)
+# tests/test_drawings.py: ALL gains NASLAKH
+# tests/test_naslakh.py, in place of the two there
+UNIT = NASLAKH.marks["ring"].r
+def redrawn(change): return replace(NASLAKH, outline=change(NASLAKH.outline))       # its ring is about the origin
+
+def test_the_rings_radii_are_measured_on_the_outline():
+    assert sign_errors(NASLAKH) == [] and rings(NASLAKH) == pytest.approx((0.85, 0.95), abs=2e-4)
+    assert rings(redrawn(lambda o: o.scale((0.9, 0.9)))) == pytest.approx((0.765, 0.855), abs=2e-4)
+    heavier = redrawn(lambda o: o.offset(0.005 * UNIT))
+    assert rings(heavier) == pytest.approx((0.845, 0.955), abs=2e-4)
+    annulus = CrossSection.circle(0.95 * UNIT, 160) - CrossSection.circle(0.85 * UNIT, 160)
+    assert rings(redrawn(lambda o: o + annulus)) == pytest.approx((0.85, 0.95), abs=2e-4)
+
+def test_a_sign_without_a_round_ring_is_refused_by_name():
+    for lost in (redrawn(lambda o: o.scale((1.05, 1))), redrawn(lambda o: o ^ CrossSection.square((UNIT, UNIT), True))):
+        errs = sign_errors(lost)
+        assert errs and errs[0].startswith("naslakh") and "round" in errs[0]
+        with pytest.raises(ValueError, match="round"):
+            rings(lost)
+    assert "no ring" in sign_errors(replace(NASLAKH, marks={}))[0]
 
 def test_the_naslakh_is_symmetric_and_about_half_ink():
     s = NASLAKH.place(*NASLAKH.on_ring(1.0))
@@ -327,8 +362,9 @@ def test_the_naslakh_is_symmetric_and_about_half_ink():
 
 # the figure's tests
 def test_a_sign_drawn_to_another_scale_and_place_is_the_same_ball():
+    m = NASLAKH.marks["ring"]
     moved = replace(NASLAKH, outline=NASLAKH.outline.scale((2, 2)).translate((7, -3)),
-                    marks={k: Mark((2 * m.at[0] + 7, 2 * m.at[1] - 3), 2 * m.r) for k, m in NASLAKH.marks.items()})
+                    marks={"ring": Mark((2 * m.at[0] + 7, 2 * m.at[1] - 3), 2 * m.r)})
     d = design(draw=Drawings(sign=moved))
     a = d.build(d, DESIGN.lock().env).seam.sections["ink"]
     b = P.seam.sections["ink"]
@@ -342,26 +378,27 @@ def test_lock_is_stale_when_redrawn(draw):
 ```
 
 - [ ] **Step 2: Run them.** Expected: FAIL, no `NASLAKH`.
-- [ ] **Step 3: Draw the file once from today's code**, by a script that is not committed: `naslakh(joined=True, ring_out=0.95)`, scaled so that `ring` has radius 100, y turned down. A run of neighbouring points on radius 85 or 95 becomes
-  one `A r,r 0 0 sweep x,y` (18 arcs in all); the rest are `L`. `sweep` is 1 where the run goes round with a positive cross product in the file's own axes (y down). `<desc>`: what the sign is, that it is redrawn after the round sign in `assets/`,
-  and that `ring_in` and `ring_out` are the black ring's two edges and move with it.
+- [ ] **Step 3: Draw the file once from today's code**, by a script that is not committed: `naslakh(joined=True, ring_out=0.95)`, scaled so that `ring` has radius 100 about the origin, y turned down. A run of neighbouring points on radius 85 or 95, whose edges'
+  middles are within 0.02 of it too, becomes one `A r,r 0 0 sweep x,y` (10 arcs in all); the rest are `L`. `sweep` is 1 where the run goes round with a positive cross product in the file's own axes (y down). `<desc>`: what the sign is, that it is redrawn after the round sign
+  in `assets/`, and that its black ring's two edges must stay circles about `ring`'s centre.
 - [ ] **Step 4: Check it once**, not committed: the area of the two signs' difference, on a disc of radius 1, is under 0.001.
-- [ ] **Step 5: Implement `naslakh.py`.** `sign_errors`: 360 points on each mark's circle; a point is on the outline within `drawings.TOL * ring.r`, by `to_edge` to the nearest contour; fewer than half is the error `f"{a.name}: {k} is not on the ring's edge"`
-  (today 67% and 87%). `naslakh()`, the stroke constants, `rect`, `stroke`, `disc` and `RINGS` go.
-- [ ] **Step 6: The figure uses it.** The sign is `draw.sign.place(*draw.sign.on_ring(1.0))`; the seams' radii come from `rings(draw.sign)` in `_build` and in every rule and measure that read `env["ring_out"]` or `RING_IN`. The variable `ring_out`, `RING_OUT` and their
-  re-export in `model.py` go. `Drawings.hashes()`: `"sign": fingerprint(sign on a ring of radius 100, rings(sign))`, `"band": fingerprint(*band.ground())`; both replace `band` and `ring_in` in `drawn`.
-- [ ] **Step 7: Other users.** The straight sketch's `ScrewBall` takes the drawing placed on a ring of 1, and `rings=rings(NASLAKH)`; Task 8 replaces it. `tests/test_screwball.py`: its two naslakh tests go, replaced by those above. In the figure's test of the view from above, `drawn` is the drawing
-  placed at `P.top.scale`; the ring's width, 0.10, is asserted of `rings(NASLAKH)`.
-- [ ] **Step 8: Solve and record.** 76, `ground widths`. Volumes move by less than 1e-4 of themselves: record shapes and hashes again, "arcs read at 160 sides".
+- [ ] **Step 5: Implement `naslakh.py`.** `rings`: an outline edge counts when both its ends and its middle are equally far from the ring's centre within `drawings.TOL` of the ring's radius; the middle keeps out straight strokes that run from ring to ring. Sort by
+  radius, group where neighbours are within that, add up the angle each group spans; the groups of at least half a turn must be two. A radius is the group's mean, weighted by angle. Measured today: 0.67 and 0.87 of a turn. `naslakh()`, the stroke constants, `rect`, `stroke`, `disc` and `RINGS` go.
+- [ ] **Step 6: The figure uses it.** The sign is `draw.sign.place(*draw.sign.on_ring(1.0))`; the seams' radii come from `rings(draw.sign)`, in `_build` and in every rule and measure that read `env["ring_out"]` or `RING_IN`, and are worked out once for a design, when first asked for: `design()` must not raise
+  for a spoiled sign, as a rule will name it (Task 8). The variable `ring_out`, `RING_OUT` and their re-export in `model.py` go. `Drawings.hashes()`: `"sign": fingerprint(the sign placed on a ring of radius 100)`, `"band": fingerprint(*band.ground())`; both replace `band` and `ring_in` in `drawn`.
+- [ ] **Step 7: Other users.** In the figure's test of the view from above, `drawn` is the drawing placed at `P.top.scale`; the ring's width, 0.10, is asserted of `rings(NASLAKH)`.
+- [ ] **Step 8: Solve and record.** 76, `ground widths`. Volumes move by less than 1e-4 of themselves: record shapes and hashes again, "the sign's arcs read at 160 sides".
 - [ ] **Step 9: Run** `make test-engine`, then `make test FIG=naslakh_ball_twist`, and `make sketch FIG=naslakh_ball_straight`. Expected: PASS, and the sketch writes its files. `drawings/README.md`'s table gains the file, and loses the naslakh ball
   from those who read the text grid.
-- [ ] **Step 10: Commit** "Naslakh ball: its sign and meander from their drawings, hashed into the lock".
+- [ ] **Step 10: Commit** "Naslakh ball: its sign and meander from their drawings, hashed into the lock"
 
 ---
 
-### Task 6: Names, sections and settings
+### Task 7: Names, sections and settings
 
-**Files:** `figures/naslakh_ball_twist/{design.py,solved.lock,test_naslakh_ball_twist.py}`
+A rename and no more: every value and shape stays. No rule is added here.
+
+**Files:** `figures/naslakh_ball_twist/{design.py,solved.lock,test_naslakh_ball_twist.py}`, `figures/naslakh_ball_straight/sketch.py` (`twist_deg`)
 
 **Interfaces, produced:** `design(search: str = "twist_deg", *, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) -> Design`; `search` is `"twist_deg"` or `"ball_radius_mm"`.
 
@@ -404,22 +441,28 @@ def test_explain_prints_by_sections():
     out = DESIGN.lock().explain()
     heads = [out.index(f"\n{h}") for h in ("Solved", "Yours: size and looks", "Yours: feel", "Settled")]
     assert heads == sorted(heads) and "more variables, worked out or limits" in out
+
+def test_the_radius_is_searched_at_the_twist_of_the_same_choices():
+    assert design("ball_radius_mm").vars["twist_deg"].expr.eval({}) == 76.0
+    other = design("ball_radius_mm", choices={"strip_width_mm": 1.7})       # solved anew, not today's 76
+    assert other.vars["twist_deg"].expr.eval({}) == 56.0
 ```
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Rename throughout, rules' reasons included; build `sections` and `v` as the Soyombo's `design()` does, limits first; `choose(NAME, v, choices)`. With the radius searched, the twist is that of `design().lock()`.
+- [ ] **Step 3: Implement.** Rename throughout, rules' reasons included; build `sections` and `v` as the Soyombo's `design()` does, limits first; `choose(NAME, v, choices)`. With the radius searched, the twist is the one solved for the same `choices` and `draw`: `design().lock()` where neither is given, else
+  `design(choices=choices, draw=draw).solve("section")`, about 10 s.
   Adapt the tests that name variables. `test_what_was_chosen_is_not_listed_as_a_physical_limit` now reads the sections and, for rules, the headings `RULES, DESIGN CHOICES` and `RULES, PHYSICAL LIMITS`; `test_a_changed_number_is_not_built_from_the_old_lock` is replaced by the one above.
-- [ ] **Step 4: Solve.** 76, `ground widths`. Shapes and hashes are **not** recorded again: nothing may move.
+- [ ] **Step 4: Solve.** 76, `ground widths`. Shapes and hashes are **not** recorded again: nothing may move, and every value in the lock is as it was under its old name.
 - [ ] **Step 5: Run** `make test FIG=naslakh_ball_twist`. Expected: PASS.
 - [ ] **Step 6: Commit** "Naslakh design: units in the names, its own sections, choices by name".
 
 ---
 
-### Task 7: The rules that were missing
+### Task 8: The rules that were missing
 
 **Files:** `figures/naslakh_ball_twist/{design.py,solved.lock,test_naslakh_ball_twist.py}`
 
-**Interfaces, consumed:** `band_thin` (Task 4), `sign_errors`, `rings`, `Drawings` (5), `design(choices=, draw=)` (6).
+**Interfaces, consumed:** `band_thin` (Task 5), `sign_errors`, `Drawings` (6), `design(choices=, draw=)` (7), `refused` (3).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -433,7 +476,7 @@ STUBLESS = Drawings(sign=replace(SIGN, outline=SIGN.outline - on_sign(
     CrossSection.square((0.3, 0.06), True).translate((0, -0.115)))))        # the lower band falls off
 CLOSED = Drawings(sign=replace(SIGN, outline=SIGN.outline + on_sign(
     CrossSection.circle(0.95, 160) - CrossSection.circle(0.85, 160))))      # no way out for the ground
-LEFT_BEHIND = Drawings(sign=replace(SIGN, marks={**SIGN.marks, "ring_in": Mark((CX, CY), 0.8 * UNIT)}))
+OVAL = Drawings(sign=replace(SIGN, outline=SIGN.outline.scale((1.05, 1))))
 
 SPOILED = [     # what a user can do: set a choice, or redraw
     ({"sign_in_balls": 1.0}, "ground widths"),
@@ -442,8 +485,8 @@ SPOILED = [     # what a user can do: set a choice, or redraw
     ({"foot_radius_mm": 3.0}, "stands without a brim"),
     ({"ring_ledge_mm": 0.1}, "ring ledges"),
     ({"lip_mm": 0.2}, "lip holds a pull"),
-    ({"lip_mm": 15.0}, "notch under the hoop"),
-    ({"lip_mm": 3.0}, "notch under the hoop"),              # 4.0 of the 3.86 there is
+    ({"lip_mm": 15.0}, "notch clear of the hoop"),
+    ({"lip_mm": 3.0}, "notch clear of the hoop"),              # 4.0 of the 3.86 there is
     ({"strip_width_mm": 1.0}, "joint invariants"),
     ({"meander_repeats": 12}, "meander lines"),             # cells 0.98
     ({"meander_repeats": 6.5}, "meander meets"),
@@ -454,7 +497,7 @@ SPOILED = [     # what a user can do: set a choice, or redraw
     ({"foot_radius_mm": 20.0}, "flat above the bed"),
     (STUBLESS, "ink one piece"),
     (CLOSED, "ground one piece"),
-    (LEFT_BEHIND, "drawings keep what they must"),
+    (OVAL, "drawings keep what they must"),
 ]
 BROKEN_IN_CODE = {"hoop ledge": {"hoop_ledge_mm": 0.2}, "finger catch": {"notch_mm": 0.3}, "foot edges": {"foot_bevel_mm": 0.0}}
 # "moves": another chart, test_another_chart_is_built_and_judged_by_the_rules...
@@ -471,10 +514,10 @@ def test_a_setting_or_a_redrawing_breaks_the_rule_behind_it(change, rule):
 def test_no_rule_is_there_that_nothing_can_break():
     assert {r for _, r in SPOILED} | set(BROKEN_IN_CODE) | {"moves"} == {c.name for c in DESIGN.constraints}
 
-def test_a_mark_left_behind_is_named_before_anything_is_built():
-    d = replace(design(draw=LEFT_BEHIND), build=lambda *a: pytest.fail("built"))
+def test_a_sign_without_a_round_ring_is_named_before_anything_is_built():
+    d = replace(design(draw=OVAL), build=lambda *a: pytest.fail("built"))
     errs = d.refused(twist_deg=TWIST)
-    assert errs and all(e.startswith("drawings keep what they must: naslakh: ring_in") for e in errs)
+    assert errs and all(e.startswith("drawings keep what they must: naslakh") for e in errs)
 
 @pytest.mark.parametrize("choices", [{"ball_radius_mm": 10.0}, {"foot_radius_mm": 23.0}, {"meander_wall_deg": 80.0},
                                      {"meander_repeats": 1}, {"meander_repeats": 0}, {"strip_width_mm": 0.0}])
@@ -482,6 +525,13 @@ def test_extreme_settings_are_refused_by_name_never_an_error(choices):
     d = design(choices=choices)
     errs, rules = d.refused(twist_deg=TWIST), {c.name for c in d.constraints} | {"cannot be built"}
     assert errs and all(e.split(":")[0] in rules for e in errs)
+
+@pytest.mark.slow
+def test_refused_is_by_the_twist_solved_for():
+    """1.7 mm strips fail at 76 deg and hold at 56; a foot wider than the ball, at none."""
+    d = design(choices={"strip_width_mm": 1.7})
+    assert d.refused("section", twist_deg=76.0) and not d.refused("section")
+    assert "cannot be built" in design(choices={"foot_radius_mm": 23.0}).refused("section")[0]
 
 @pytest.mark.slow
 def test_a_redrawn_sign_goes_through_without_a_change_of_code():
@@ -500,45 +550,10 @@ def test_a_redrawn_sign_goes_through_without_a_change_of_code():
 | `drawings keep what they must` | algebra, function | `sign_errors(draw.sign) + draw.band.check()` |
 | `meander meets` | algebra, function | repeats whole and at least 1; message `f"{n:g} repeats do not go round"` |
 | `meander lines` | section, physical | `band_thin(R, band, int(n), LIMITS.min_xy_wall)` |
-| `notch under the hoop` | section, function | a `Measure`, `>= 0`: `flat_depth(sphere, seam, ring_in seam, ring_ledge_mm) - flat_depth(sphere, seam, ring_out seam, hoop_ledge_mm) - lip_mm - notch_mm`. Today 1.36 |
+| `notch clear of the hoop` | section, function | a `Measure`, `>= 0`: `flat_depth(sphere, seam, ring_in seam, ring_ledge_mm) - flat_depth(sphere, seam, ring_out seam, hoop_ledge_mm) - lip_mm - notch_mm`. Today 1.36. Its reason: geometry only, higher and the hoop stands before the notch; it does not show that a finger gets in |
+
+  `meander_depth_mm`'s text gains: `0.7 is printed; much deeper is untested: 1.55 still passes, with 1.40 behind it, and a hoop with 1.36 peeled`.
 
 - [ ] **Step 4: Solve.** 76, `ground widths`; nothing recorded again.
-- [ ] **Step 5: Run** `make test FIG=naslakh_ball_twist`. Expected: PASS.
+- [ ] **Step 5: Run** `make test-all`. Expected: PASS. Then `git diff --exit-code origin/main -- figures/soyombo_ball/solved.lock`: no difference.
 - [ ] **Step 6: Commit** "Naslakh design: rules for the meander's lines, the notch's place and the drawings".
-
----
-
-### Task 8: `ScrewBall` goes
-
-**Files:**
-- Create: `tests/balls.py`, `tests/test_lattice.py`
-- Delete: `src/ulzy3d/screwball.py`, `tests/test_screwball.py`, `figures/naslakh_ball_twist/sketch.py`
-- Modify: `tests/test_ball.py`, `tests/test_band.py`, `tests/test_golden.py`, `src/ulzy3d/ball/features.py`, `figures/naslakh_ball_straight/sketch.py`, `README.md`
-
-**Interfaces, produced** (tests only), in `tests/balls.py`, with the toy signs `cross`, `ringed`, `ringed_cut`:
-
-```python
-def toy_ball(sign: CrossSection, *, twist=60.0, foot_r=5.0, inset=0.92, rings=(1.0,), flats=None, notch=0.0,
-             lip=1.5, sweep=0.0, bevel=0.0, band: Band | None = None, band_n=6, band_depth=0.7) -> BallFigure
-    """12 mm in radius, gap 0.2, 60 divisions, 96 segments; composed as the naslakh ball is, what is asked for only."""
-```
-
-- [ ] **Step 1: Write `toy_ball`, and move the golden toys to it**: "toy", "wide", "flat", "swept". Run `uv run pytest tests/test_golden.py -k shapes`. Expected: PASS with `SHAPES` **as recorded**. This is the proof that it builds the same; if one fails, the composition is wrong, not the number.
-- [ ] **Step 2: Byte hashes.** Where a toy's differs, since empty cuts left the composition, record it again and say so. "banded": its grid as a `Band`, a tile 1 x 3/4 about y = 0 less a square 1/2 x 1/4 about its middle; record shape and hash again.
-  "handy" and "grooved" go; a new toy "bevelled", `toy_ball(ringed(), foot_r=6.0, inset=0.8, rings=(0.65, 1.0), bevel=0.3)`, is recorded.
-- [ ] **Step 3: Move the tests.** Lattice and `narrow` tests to `test_lattice.py`; the band's two to `test_band.py`; the rest to `test_ball.py`, over `toy_ball`, each asserting what it does now. What `ScrewBall` had is at: `sphere.radius`, `sphere.solid()`, `sphere.low`, `seam.lattice`, `seam.sections`, `screw.rate`,
-  `top.chart.seen(r, R)`, `features`. Variants are built by another call, not `replace`. The groove, dimple and grip tests go. Run `uv run pytest tests/test_lattice.py tests/test_ball.py tests/test_band.py tests/test_golden.py`. Expected: PASS.
-- [ ] **Step 4: Delete** `ScrewBall`, the first sketch, and from `features.py`: `band_cut`, `seam_groove`, `dimple_rim`, `dimple_cut`, `grip_cut`, `GROOVE_STEPS`, `DIMPLE_STEP`.
-- [ ] **Step 5: The straight sketch** builds `DESIGN.build(DESIGN, {**DESIGN.lock().env, "twist_deg": 0.0})` from the twisted ball's design, and keeps its own name for its files and its 3MF. Add to the figure's tests:
-
-```python
-@pytest.mark.slow
-def test_the_same_design_slides_straight_at_no_twist():
-    assert DESIGN.refused(twist_deg=0.0) == []
-```
-
-  Run `make sketch FIG=naslakh_ball_straight`, and look at the picture: the sign exact from above and below, the meander round the middle.
-- [ ] **Step 6: README.** Layout: `band.py`, `joints/pin.py`, `design/rules.py`, `SolidPiece`, `naslakh.py` as a drawing's loader; `screwball.py` out; `features.py`'s list. The straight sketch is "the same design without twist".
-- [ ] **Step 7: Check nothing is left**: `grep -rnE "ScrewBall|screwball|band_cut|seam_groove|dimple|grip_cut" src tests figures checks README.md`. Expected: nothing.
-- [ ] **Step 8: Run** `make test-all`. Expected: PASS. Then `git diff --exit-code origin/main -- figures/soyombo_ball/solved.lock`: no difference.
-- [ ] **Step 9: Commit** "ScrewBall goes: the ball's steps and the design do all it did".
