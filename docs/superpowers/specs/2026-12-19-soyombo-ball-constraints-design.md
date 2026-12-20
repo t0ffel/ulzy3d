@@ -5,22 +5,22 @@ Status: proposed, not yet approved.
 ## Intent
 
 Restate `soyombo_ball` as `naslakh_ball_twist` already is: variables that say where their value
-comes from, rules that say what they rest on, and one number solved instead of tuned. Today it is
+comes from, rules that say what they rest on, and sizes worked out instead of tuned. Today it is
 about 40 module constants, some tied to each other only by comments.
 
 The telling case is the ring. Its gap went 0.2 → 0.3 mm because a printed sun stuck; then `height`,
 `rim`, `lug_top` and `floor` were each raised by hand until the ball was held again. With
-constraints that is one change (`sun_gap_mm`), and the solver finds the rest.
+constraints that is one change (`sun_gap_mm`), and the rest follows.
 
 ## Goals
 
 - `design.py`, `solved.lock` and a `model.py` that only builds from the lock.
 - Every number has a source and a reason; every rule has a basis and fails when spoiled.
-- Ring height is solved, the least that holds the ball; the ring's lock is computed from it.
+- Ring height is worked out, the least that holds the ball; the ring's lock follows from it.
 
 ## Non-goals
 
-- A solver for several variables. Nothing here needs one (below).
+- Searching. Every size here has a formula (below).
 - New looks: flame, moon, rays and meander keep their shapes.
 - Moving the dome's meander or the piece into the engine. No second figure needs them.
 - Projecting the flame. A projection (`ball.project`) is for art on a curved face, as the naslakh
@@ -173,8 +173,8 @@ ground, as its tile less its ink, is exactly today's.
 - **build123d**: `import_svg` gives faces labelled by their SVG id. It also has an importer that
   turns an SVG into code, the way drawing to code could go here.
 
-None of those read have anything like the frame or the digest; they are ours, as here a solver
-depends on the drawing.
+None of those read have anything like the frame or the digest; they are ours, as here sizes and
+rules depend on the drawing.
 
 ## What was measured (on e3da103)
 
@@ -204,13 +204,14 @@ the most there can be.
 
 ## Approaches
 
-- **A. Socket only.** Solve the height in a small design; leave the other constants. Least work,
+- **A. Socket only.** Work out the height in a small design; leave the other constants. Least work,
   but the magic numbers stay.
-- **B. Whole figure, one solved variable (recommended).** Geometry becomes functions of explicit
-  numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball. The engine
-  gains two properties, two small additions to `ulzy3d.design`, the `Art` record, and two steps, `ridge` and `raised`.
+- **B. Whole figure, every size by formula (recommended).** Geometry becomes functions of explicit
+  numbers; `design.py` holds the numbers and rules. Same pattern as the naslakh ball, but that nothing is
+  searched: there the widths come from slicing a projected drawing, here both height rules can be turned round. The
+  engine gains two properties and their inverses, two small additions to `ulzy3d.design`, the `Art` record, and two steps, `ridge` and `raised`.
 - **C. Solve several variables at once** (height, gap, wall, pin). Needs a new solver and weights
-  between goals. The other numbers are looks, limits or plain sums, so it would buy nothing.
+  between goals. Every number here is a look, a limit or a formula, so there is nothing for it to find.
 
 ## Files
 
@@ -235,8 +236,8 @@ the most there can be.
 **A name says its unit.** Lengths end in `_mm`, angles in `_deg`, forces in `_n`. A name with no such
 ending is a plain number, and says of what: `meander_repeats`, `moon_width_in_suns`.
 
-Eleven are yours. One is solved. All others are worked out, and nobody need look at them: `make solve`
-prints the first two groups, and the third only when asked (`explain(all=True)`). It also prints the room of your eleven: how far each
+Eleven are yours. The ring's height is worked out, and shown with what sets it. So are all others, and nobody need look at them: `make solve`
+checks every rule, writes the lock and prints the first two groups, and the third only when asked (`explain(all=True)`). It also prints the room of your eleven: how far each
 could go before a quick rule stops it (`Solution.room`).
 
 ### 1. Yours
@@ -262,11 +263,15 @@ could go before a quick rule stops it (`Solution.room`).
 | `sun_in_out_play_mm` | 1.0 | press the sun with a finger: how far it may shift in or out before the ring stops it. Less is firmer, and needs a higher ring |
 | `fall_out_margin_mm` | 0.5 | safety: the sun must still be held if the space round it comes out this much wider than drawn, by a poor print or by wear |
 
-### 2. Solved
+### 2. The ring's height
 
-| Variable | Value | Meaning |
-|---|---|---|
-| `ring_height_mm` | 10.8 | front to back: the least that meets both rules of feel. Over 8-16, by one layer |
+| Variable | Value | From | Meaning |
+|---|---|---|---|
+| `height_for_play_mm` | 10.69 | `sun_in_out_play_mm`, formula below | least at which the sun shifts no further |
+| `height_for_hold_mm` | 10.53 | `fall_out_margin_mm`, formula below | least at which it cannot fall out |
+| `ring_height_mm` | 10.8 | the larger, up to a whole layer | front to back |
+
+Both are shown, so it is plain which of your numbers sets the height: the larger one's.
 
 ### 3. Worked out
 
@@ -331,8 +336,8 @@ and the rest follows (whole figure built each time, every joint, print and fit c
 | 0.40 | 1.3 | 11.4 | 3.0 | 4.0 | 19.40 |
 
 The ring grows fast, about 1.5 mm for each 0.05, as a wider gap must not let the sun shift further. Let it
-shift further, as in the last row, and the ring stays low. At 0.5 the height would be 17, past
-the range searched, and the solver says so.
+shift further, as in the last row, and the ring stays low. At 0.5 the height is 17.0, and the print
+rule refuses it by a hair: a slope of 45.01 deg on the cap.
 
 **The bridges** are the least that holds the parts on, whichever way they are pulled. `hand_force`
 may act on any point of the part's outline, in any direction, and at either end of a bridge (width w,
@@ -365,11 +370,10 @@ Checked at other sizes, all of section 3 following by itself: suns of 12 mm (4 r
 and 18 (6) pass every joint, print and fit check. At 12 the flame has only 0.97 mm round the
 cord hole, and the rule says so: a smaller figure needs a wider flame.
 
-### Why one is solved and the lock computed
+### How the lock is worked out
 
-`ring_height_mm` is searched for: lower is better, and rules stop it. The lock needs no search. Its
-sizes share out a height and a wall that are already fixed, so the one sensible answer is a formula:
-no layer weaker than it need be.
+Its sizes share out a height and a wall that are already fixed, so that no layer is weaker than it
+need be.
 
 Three layers carry the pull on the cap: its front, the hoop's ledge over the teeth, and the hoop's
 floor. With `loss = lift + tooth_reach - turn_fit`, what the teeth's slant takes off the ledge:
@@ -406,8 +410,8 @@ art's digest and the segments.
 | function | bridges join: each touches the hoop and its own part; the body is one piece | mesh |
 | physical | prints without supports (`check_piece`) | mesh |
 | evidence | `sun_gap_mm` >= `min_gap + layer / 2` (to 1e-6): a printed sun stuck at 0.2 | algebra |
-| function | ball cannot fall out: `hold` >= `fall_out_margin_mm` | section |
-| design | ball play <= `sun_in_out_play_mm` | section |
+| function | ball cannot fall out (checks the formula, from the height back): `hold` >= `fall_out_margin_mm` | section |
+| design | ball play (the same) <= `sun_in_out_play_mm` | section |
 | function | moon and flame stand `ring_distance_mm` clear of the ring (a moon under about 1.5 suns wide closes round it) | mesh |
 | function | meander periods even, as the domes meet in mid bar | algebra |
 | function | pin is a push fit | mesh |
@@ -415,18 +419,24 @@ art's digest and the segments.
 | function | closed parts do not overlap | mesh |
 | function | socket works (`check_mechanics`, its `max_play` 0.05 over `sun_in_out_play_mm`) | mesh |
 
-"Section" here means quick: it needs the socket or an outline, not the built parts. `ball play`
-turns away 8.0-10.6 in milliseconds; the mechanics (about 12 s a try) run only from there up.
+"Section" here means quick: it needs the socket or an outline, not the built parts. The height is a formula, so the
+slow ones run once (about 12 s), not once for every height tried.
 
 ## The ring's height, and its safety
 
-The height is solved: the least that meets two rules, kept apart because they rest on different
-things.
+No search is needed: each of the two rules can be turned round to give its least height, and the ring takes
+the larger, up to a whole layer. With `K = (ball_r + gap)^2 - ball_r^2`:
+
+    height_for_play = 2 * ((K + play^2) / (2 * play) + foot)       play at most sqrt(K)
+    height_for_hold = 2 * (sqrt((ball_r + gap + margin)^2 - ball_r^2) + foot)
+
+Compared with trying every layer in turn, over 1800 mixes of ball, gap, foot, play and margin: the same height
+in all. The two rest on different things:
 
 | Rule | Basis | Least height |
 |---|---|---|
-| the ball cannot fall out, **even with the gap `fall_out_margin_mm` = 0.5 wider than drawn** | function | 10.6 |
-| the ball shifts at most `sun_in_out_play_mm` = 1.0 | design: how loose it may feel | **10.8** |
+| the ball cannot fall out, **even with the gap `fall_out_margin_mm` = 0.5 wider than drawn** | function | 10.53 |
+| the ball shifts at most `sun_in_out_play_mm` = 1.0 | design: how loose it may feel | **10.69** |
 
 With no protection the first would give 6.63 mm: a ball just held as drawn, and lost with the first
 print that comes out a little wide, or a little wear. How much wider the gap may get is
@@ -435,14 +445,16 @@ print that comes out a little wide, or a little wear. How much wider the gap may
 
 At 10.8 that is 0.54 mm; checked on the solids, the ball stays in with the gap at 0.80 and falls
 out at 0.84 (drawn 0.30). So the answer is 10.8, and it is the feel that sets it, not the safety.
-`make solve` must say so too, as the rule it names tells which number to change. The mechanics' check asks
-for the play a second time, on the solids and a hair stricter; asked for the same 1.0 it fails
-last and takes the blame, as "socket works". So it is given 0.05 mm more: `ball play` alone holds the play to
-what was chosen, and the mechanics show that the real parts do stop the ball. Tried with the solver:
-it names `ball play` at every gap in the table above, and `ball cannot fall out` at a margin of 0.6.
+The mechanics' check asks for the play a second time, on the solids, where contact shows up to 0.009 mm
+late. Given the same 1.0 it would refuse a height that is right (13.8, at a gap of 0.40), so it is given 0.05 mm
+more: the formula holds the play to what was chosen, the mechanics show that the real parts do stop the ball.
+
+A formula does not step round other rules. If one fails at the height it gives, `make solve` stops
+and names that rule; it does not go on to a higher ring unasked.
+
 More protection is one number: 0.55 gives 11.0, 0.6 gives 11.2.
 
-The plan does the refactor at today's 11 first, shapes unchanged, and solves in a last task of its
+The plan does the refactor at today's 11 first, shapes unchanged, and puts the formulas in with a last task of its
 own, together with the balanced lock. Neither has been printed.
 
 ## Safety net
