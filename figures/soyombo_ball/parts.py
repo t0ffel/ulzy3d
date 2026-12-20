@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
-from ulzy3d.emblem import SEGMENTS, disc
+from ulzy3d.emblem import SEGMENTS
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.lathe import lathe
 from ulzy3d.relief import to_edge
@@ -122,20 +122,3 @@ def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifol
     back = Manifold.cylinder(bevel + 1, r + bevel + 1, r, 48).translate((*at, -1))
     return (Manifold.cylinder(height + 1, r, r, 48).translate((*at, -1)) + back
             + front.refine_to_length(0.2).warp_batch(on_faces))
-
-
-def moon_section(circles, round_r) -> CrossSection:
-    (yo, ro), (yi, ri) = circles
-    return rounded(disc(yo, ro) - disc(yi, ri), round_r)
-
-
-def ridged_moon(circles, round_r, edge, slope) -> Manifold:
-    """The crescent, its faces rising evenly from both edges to a ridge: two cones.
-    circles: (centre y, radius) of its outer and its inner edge."""
-    (yo, ro), (yi, ri) = circles
-    far, top = 2 * ro, edge + slope * 2 * ro + 1        # beyond it, and above
-    outer = lathe([(0, 0), (ro + 1, 0), (ro + 1, edge - slope), (0, edge + slope * ro)],
-                  SEGMENTS).translate((0, yo, 0))
-    inner = lathe([(0, edge - slope * ri), (far, edge + slope * (far - ri)), (far, top), (0, top)],
-                  SEGMENTS).translate((0, yi, 0))
-    return (moon_section(circles, round_r).extrude(top) ^ outer) - inner

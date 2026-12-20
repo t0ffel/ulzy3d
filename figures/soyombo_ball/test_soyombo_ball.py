@@ -28,7 +28,7 @@ def test_names_match_the_solids():
 # re-recorded when the ring's height was worked out, 10.6 for 11, and its lock shared out equally;
 # before that: body (7443.282974, 5962.053571), cap (2635.828989, 3208.453634).
 SHAPES = {
-    "body": (7119.420961, 5888.871702),
+    "body": (7119.025410, 5888.182640),
     "cap": (2710.006945, 3358.857920),
     "sun1": (6727.283125, 2432.992118),
     "sun2": (6727.283125, 2432.992118),

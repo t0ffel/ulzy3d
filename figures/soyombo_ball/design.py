@@ -11,7 +11,7 @@ import numpy as np
 
 from ulzy3d import plate
 from ulzy3d.design import Constraint, Design, Measure, calc, choice, derived, limit, minimize
-from ulzy3d.emblem import SEGMENTS
+from ulzy3d.emblem import SEGMENTS, disc
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.limits import DEFAULT_LIMITS
@@ -90,7 +90,8 @@ def _builder(draw: Drawings):
                               env["meander_repeats"], env["meander_depth_mm"],
                               env["meander_wall_deg"]),
                 ring=parts.ring(socket, rays, env["halo_radius_mm"], env["halo_depth_mm"]),
-                moon=parts.ridged_moon(moon, env["tip_rounding_mm"], edge, slope),
+                moon=ridge(along(parts.rounded(disc(*moon[0]) - disc(*moon[1]),
+                                               env["tip_rounding_mm"])), edge, slope),
                 flame=ridge(outline, edge, slope) - hole,
                 bridges=bridges)
         return BallSoyombo(socket, make, pin_l=env["pin_length_mm"], moon_d=2 * moon[0][1],
