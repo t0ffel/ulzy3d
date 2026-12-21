@@ -8,11 +8,11 @@ from manifold3d import CrossSection
 
 from ulzy3d import drawings
 from ulzy3d.drawings import Drawing, Mark, fingerprint, svg_drawing
-from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, RAYS
+from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL, RAYS
 from ulzy3d.naslakh import NASLAKH, sign_errors
 from ulzy3d.ornaments import MEANDER
 
-ALL = (FLAME, MOON, RAYS, MEANDER, NASLAKH, MOON_CLOUD, FLAME_CLOUD)
+ALL = (FLAME, MOON, RAYS, MEANDER, NASLAKH, MOON_CLOUD, FLAME_CLOUD, MOON_SCROLL)
 
 
 # ------------------------------------------------------------------ what each must keep

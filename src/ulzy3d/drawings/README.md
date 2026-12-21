@@ -11,11 +11,13 @@ into the `outline`.
 | `moon.svg` | its moon | `soyombo_ball` |
 | `rays.svg` | the sun's rays, and where the groove inside them runs | `soyombo_ball` |
 | `flame_cloud.svg`, `moon_cloud.svg` | the webs that hold flame and moon to a flat figure's sun, and the curls cut into them | `soyombo_spinner` |
+| `moon_scroll.svg` | half the cloud scroll engraved in the moon, on a straight strip that is bent round it | `soyombo_spinner` |
 | `meander.svg` | one repeat of the band round the ball | `soyombo_ball`, `naslakh_ball_twist` |
 | `naslakh.svg` | the түмэн наслах, the round longevity sign | `naslakh_ball_twist` |
 
 Bracelets and `soyombo_twist` still read their meander from the text grid in `ornaments.py`;
-`soyombo_spinner` and `soyombo_gear` make their moon of circles.
+`soyombo_spinner` and `soyombo_gear` make their moon of circles. The spinner has a rule that they
+are still what `moon.svg` shows.
 
 ## Redrawing one
 

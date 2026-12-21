@@ -7,6 +7,7 @@
     "flame_cloud": "'07369909b5bf'",
     "moon": "'de02724be841'",
     "moon_cloud": "'110972442892'",
+    "moon_scroll": "'80a351a8c611'",
     "segments": "160"
    },
    "limits": {
@@ -38,6 +39,7 @@
     "drawings keep what they must": "algebra",
     "engraving leaves a rim": "section",
     "engraving leaves no slivers": "section",
+    "grooves wide enough": "section",
     "moon as drawn": "algebra",
     "no roller-wide hole": "section < 0",
     "prints without supports": "mesh",

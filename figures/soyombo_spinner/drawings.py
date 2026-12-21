@@ -5,13 +5,14 @@ from dataclasses import dataclass, fields
 from manifold3d import CrossSection
 
 from ulzy3d.drawings import Drawing, fingerprint
-from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD
+from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL
 
 
 @dataclass(frozen=True)
 class Drawings:
     flame: Drawing = FLAME
     moon: Drawing = MOON        # not built from: the moon made of circles must look like it
+    moon_scroll: Drawing = MOON_SCROLL
     flame_cloud: Drawing = FLAME_CLOUD
     moon_cloud: Drawing = MOON_CLOUD
 

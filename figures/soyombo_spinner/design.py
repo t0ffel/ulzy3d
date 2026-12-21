@@ -27,6 +27,7 @@ NAME = "soyombo_spinner"
 LIMITS = DEFAULT_LIMITS
 LINE = 0.42             # mm, a line of plastic as sliced
 SLIVER = 0.15           # mm^2, of a wedge's tip between two grooves, too thin to print: let pass
+GROOVE = 0.6            # mm, an engraved line at least: narrower, it closes up
 MOST_OFF = 0.3          # mm, centre of mass to the axis
 MOON_OFF = 1 / 720      # of its area, how far the moon of circles may differ from the drawing
 
@@ -64,7 +65,7 @@ def _outlines(draw: Drawings, env, scroll: CrossSection | None = None) -> Outlin
         flame_ornament=parts.flame_ornament(
             flame, scale, y, size=env["small_flame_size"], drop=env["small_flame_drop"],
             width=env["lick_width_mm"], end=env["lick_end_mm"]),
-        scroll=scroll or parts.moon_scroll(sun_r),
+        scroll=scroll or parts.bent(draw.moon_scroll.on_strip(), sun_r),
         eye=parts.eye_section(y + env["cord_height_in_flame"] * scale, env["cord_hole"] / 2),
         clouds=(connectors.cloud(draw.flame_cloud, sun_r), connectors.cloud(draw.moon_cloud, sun_r)))
 
@@ -174,6 +175,17 @@ def _slivers(env, b) -> list[str]:
         worst = max((c.area() for c in ((front - printed) ^ near).decompose()), default=0.0)
         if worst >= SLIVER:
             errs.append(f"{worst:.2g} mm^2 too thin to print on the {name}'s front")
+    return errs
+
+
+def _hairlines(env, b) -> list[str]:
+    """Not of the small flame, which has points on purpose."""
+    o, errs = b.outlines, []
+    for name, cut in (("scroll", o.scroll), ("clouds' curls", o.clouds[0].curls + o.clouds[1].curls)):
+        wide = cut.offset(-GROOVE / 2, JoinType.Round).offset(GROOVE / 2 + 0.01, JoinType.Round)
+        worst = max((c.area() for c in (cut - wide).decompose()), default=0.0)
+        if worst >= SLIVER:
+            errs.append(f"{worst:.2g} mm^2 of the {name} narrower than {GROOVE:g} mm")
     return errs
 
 
@@ -298,6 +310,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
                    "a line of the front between the ornament and the bevel"),
         Constraint("engraving leaves no slivers", "section", _slivers,
                    "what stands between the grooves is wide enough to print"),
+        Constraint("grooves wide enough", "section", _hairlines,
+                   "those drawn: the scroll shrinks towards the horns"),
         (emblem["web_height_mm"] - emblem["engraving_depth_mm"] >= given["load_z_wall"]
          ).named("webs bear").because("under their own curls the webs still carry flame and moon"),
         (Measure("webs wide enough", "section", _narrowest) >= 5 * LIMITS.min_xy_wall).because(
@@ -311,7 +325,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
     works = [
         Constraint("drawings keep what they must", "algebra",
                    lambda env, b: [e for d in draw.sources for e in d.check()],
-                   "each one outline, its marks where others look for them"),
+                   "their marks, strips and engravings where others look for them"),
         Constraint("moon as drawn", "algebra", _moon_as_drawn(draw),
                    "it is made of two circles, as the scroll is bent round them; a moon redrawn "
                    "otherwise is not followed"),

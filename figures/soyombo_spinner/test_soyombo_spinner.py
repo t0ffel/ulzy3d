@@ -10,7 +10,7 @@ from figures.soyombo_spinner import model as f
 from figures.soyombo_spinner.design import DESIGN, design
 from figures.soyombo_spinner.drawings import DRAWINGS, Drawings
 from ulzy3d import plate
-from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, moon_circles
+from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL, moon_circles
 from ulzy3d.limits import DEFAULT_LIMITS
 
 E = DESIGN.lock().env
@@ -20,8 +20,10 @@ R, OUT = E["sun_radius_mm"], f.PIECE.outlines
 # 0.2036 for 0.2035, and the sun's radius made 23.3 for 23.3022; before that: body (10556.197933,
 # 8237.621932), inner (1880.824144, 1942.670574). And again when the cord's hole became 3 mm across,
 # every figure's, for 2.5, and the flame 0.204 to make up for it: body (10555.660986, 8237.971214).
+# And when the scroll was read from its drawing and bent, its grooves' edges a little other: body
+# (10555.054831, 8245.358743).
 SHAPES = {
-    "body": (10555.054831, 8245.358743),
+    "body": (10555.759533, 8245.205216),
     "inner": (1879.46006, 1942.439552),
     "roller0": (142.112464, 202.910164),
 }
@@ -124,6 +126,15 @@ def test_moon_chart_spans_the_moon():
         assert np.hypot(p[:, 0], p[:, 1] - y) == pytest.approx(r)
 
 
+def test_bent_follows_the_moon_and_is_even():
+    bar = CrossSection.square((3, 1)).translate((0, -0.5))      # the strip's full height
+    got = parts.bent(bar, R)
+    assert (got - parts.moon_section(R).offset(0.02)).area() < 0.05
+    assert (got - got.mirror((1, 0))).area() < 1e-3
+    holed = parts.bent(bar - CrossSection.circle(0.2).translate((1, 0)), R)
+    assert 10 < got.area() - holed.area() < 40 and holed.num_contour() == 3
+
+
 # ------------------------------------------------------------------ the design
 
 def test_every_number_and_rule_says_what_it_rests_on():
@@ -180,6 +191,9 @@ SPOILED = [
     (dict(roller_radius_mm=2.0), "no roller-wide hole", "section"),
     (dict(flame_distance_mm=-0.5), "apart on the front", "mesh"),
     (dict(roller_step_mm=1.7), "prints without supports", "mesh"),
+    (Drawings(moon_scroll=replace(MOON_SCROLL, outline=MOON_SCROLL.outline.offset(-3))),
+     "grooves wide enough", "section"),
+    (Drawings(moon_scroll=shifted(MOON_SCROLL, (0, 40))), "drawings keep what they must", "algebra"),
     (Drawings(flame_cloud=narrow(FLAME_CLOUD)), "webs wide enough", "section"),
     (Drawings(moon_cloud=narrow(MOON_CLOUD)), "webs wide enough", "section"),
     (Drawings(flame_cloud=shorter(FLAME_CLOUD)), "webs join", "mesh"),

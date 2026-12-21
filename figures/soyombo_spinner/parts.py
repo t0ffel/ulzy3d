@@ -8,19 +8,10 @@ from manifold3d import CrossSection, JoinType, Manifold, OpType
 from ulzy3d.drawings import Drawing
 from ulzy3d.emblem import disc, moon_circles
 from ulzy3d.fidget import spline
-from ulzy3d.pattern import PathBuilder
 from ulzy3d.relief import disc_chain
 
+BENT_STEP = 0.02        # of the moon's thickness, the straight sides a bent line is made of
 EYE_TIP = (0.35, 2.9)   # mm, the cord's hole is a drop: radius of its tip, and how far up that is
-
-# Cloud scroll along the moon, in units of the moon's thickness at each place (`moon_chart`): a
-# wave with a curl in every bend, mirrored about the middle, where a pearl lies in its trough.
-SCROLL_PERIOD, SCROLL_AMP = 1.8, 0.25
-SCROLL_CURL = (0.28, 0.12)          # radius of a curl where it leaves the wave, at its tip
-SCROLL_TURN = 330.0                 # deg a curl winds
-SCROLL_BENDS = 4                    # curls on either side
-SCROLL_W, SCROLL_MIN_W = 0.115, 0.7     # groove width; and in mm, at least
-PEARL = (0.17, 0.13)                # v of its centre, radius
 
 LICK_SIDE = [(-37, -27), (-46, -6), (-46, 16), (-38, 35), (-41, 48)]    # flame units, root -> tip
 LICK_MID = [(4, 80), (3, 90), (-2, 100), (-4, 108)]
@@ -58,21 +49,16 @@ def moon_chart(uv: np.ndarray, sun_r: float) -> tuple[np.ndarray, np.ndarray]:
     return np.column_stack([rho * np.sin(a), (y_out + y_in) / 2 - rho * np.cos(a)]), thick
 
 
-def moon_scroll(sun_r: float) -> CrossSection:
-    """The cloud scroll, to engrave."""
-    half, amp = SCROLL_PERIOD / 2, SCROLL_AMP
-    grooves = []
-    for k in range(SCROLL_BENDS):           # half a wave up or down to a bend, and its curl
-        up = (-1) ** k
-        bend = ((k + 1) * half, up * amp)
-        wave = PathBuilder((k * half, -up * amp)).biarc_to(bend, end_heading=0.0)
-        curl = PathBuilder(bend).spiral_turn(-up * np.radians(SCROLL_TURN), *SCROLL_CURL)
-        for path in (wave, curl):
-            p, thick = moon_chart(path.build().sample(0.02), sun_r)
-            grooves.append(disc_chain(p, np.maximum(SCROLL_W * thick, SCROLL_MIN_W) / 2))
-    (at,), (thick,) = moon_chart(np.array([(0, PEARL[0])]), sun_r)
-    pearl = CrossSection.circle(PEARL[1] * thick, 48).translate(tuple(at))
-    return mirrored(CrossSection.batch_boolean(grooves, OpType.Add)) + pearl
+def bent(strip: CrossSection, sun_r: float) -> CrossSection:
+    """What is drawn on a straight strip 1 high, bent round the moon by `moon_chart` and mirrored."""
+    out = []
+    for p in strip.to_polygons():
+        line = []
+        for a, b in zip(p, np.roll(p, -1, 0)):
+            n = max(1, int(np.ceil(np.hypot(*(b - a)) / BENT_STEP)))
+            line.append(a + (b - a) * np.arange(n)[:, None] / n)
+        out.append(moon_chart(np.vstack(line), sun_r)[0])
+    return mirrored(CrossSection(out))
 
 
 # ------------------------------------------------------------------ the flame
