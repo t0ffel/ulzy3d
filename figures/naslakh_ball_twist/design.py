@@ -13,7 +13,7 @@ from pathlib import Path
 from ulzy3d.ball import BallFigure, Orthographic, Screw, Sphere, carry, project
 from ulzy3d.ball.features import bevels, flat_band, flat_depth, ring_ends
 from ulzy3d.ball.measure import brim, ledge_width, notched_ring, stands_back
-from ulzy3d.band import band_ground
+from ulzy3d.band import band_ground, band_thin
 from ulzy3d.brim import LEAST
 from ulzy3d.design import (Constraint, Design, Measure, choice, choose, derived, free, limit,
                            maximize, minimize, override)
@@ -21,7 +21,7 @@ from ulzy3d.design.rules import prints
 from ulzy3d.drawings import Drawing, fingerprint
 from ulzy3d.joints.lattice import narrow
 from ulzy3d.limits import DEFAULT_LIMITS
-from ulzy3d.naslakh import NASLAKH, rings
+from ulzy3d.naslakh import NASLAKH, rings, sign_errors
 from ulzy3d.ornaments import MEANDER
 
 NAME = "naslakh_ball_twist"
@@ -113,6 +113,23 @@ def _flat_above_bed(env, b, ring_in: float) -> float:
     return b.sphere.low - flat_depth(b.sphere, b.seam, b.top.seam_r(ring_in), env["ring_ledge_mm"])
 
 
+def _notch_room(env, b, ring_in: float, ring_out: float) -> float:
+    """mm left between the notch's top and the hoop's lower ledge, both above the ring's flat.
+    Where the hoop's ledge would be off the ball, how far off, below 0: there is no room."""
+    # as far out as `flat_depth` puts the hoop's ledge
+    off = b.top.seam_r(ring_out) + b.seam.lattice.xy_gap + env["hoop_ledge_mm"] - b.sphere.radius
+    if off > 0:
+        return -off
+    flat, hoop = (flat_depth(b.sphere, b.seam, b.top.seam_r(c), env[ledge]) for c, ledge in (
+        (ring_in, "ring_ledge_mm"), (ring_out, "hoop_ledge_mm")))
+    return flat - hoop - env["lip_mm"] - env["notch_mm"]
+
+
+def _goes_round(env, b) -> list[str]:
+    n = env["meander_repeats"]
+    return [] if n >= 1 and n == int(n) else [f"{n:g} repeats do not go round"]
+
+
 def _pulled_ring(env, b, ring_in: float) -> tuple[float, float]:
     return notched_ring(b, b.top.seam_r(ring_in), env["lip_mm"] - b.features["flat_z"])
 
@@ -169,7 +186,9 @@ def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
                                           "hoop, 3.5 mm at the middle: more sign, a thinner hoop"),
         "meander_repeats": choice(6, "", "periods of the meander round the hoop: 10 mm tall",
                                   step=1),
-        "meander_depth_mm": choice(0.7, "mm", "how far the meander stands out"),
+        "meander_depth_mm": choice(0.7, "mm", "how far the meander stands out; 0.7 is printed; much "
+                                          "deeper is untested: 1.55 still passes, with 1.40 behind "
+                                          "it, and a hoop with 1.36 peeled"),
     }
     lip = choice(1.5, "mm", "of ring under the notch, for the finger to pull on")
     feel = {"lip_mm": lip}
@@ -236,6 +255,10 @@ def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
         Constraint("joint invariants", "section",
                    lambda env, b: b.seam.lattice.check_invariants(LIMITS),
                    "gap, wall and the helix's slope within the print limits (45 deg)"),
+        Constraint("meander lines", "section", lambda env, b: band_thin(
+            env["ball_radius_mm"], draw.band.ground(), int(env["meander_repeats"]),
+            LIMITS.min_xy_wall),
+            "lines and grooves, where they are narrowest, nearest the poles; what stops the repeats"),
         (Measure("hoop ledge", "mesh", lambda env, b: ledge_width(
             b, b.top.seam_r(seams()[1]))) >= LIMITS.min_xy_wall - TOL).because(
             "a wall's least width; two-bead ledges peeled off their supports"),
@@ -262,6 +285,15 @@ def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
 
     # ---- FUNCTION: what it must do to work at all ------------------------------------------
     works = [
+        Constraint("drawings keep what they must", "algebra",
+                   lambda env, b: sign_errors(draw.sign) + draw.band.check(),
+                   "a sign with a round ring, its two edges found, and a band that joins"),
+        Constraint("meander meets", "algebra", _goes_round,
+                   "whole repeats, at least one, or the band's two ends do not join"),
+        (Measure("notch clear of the hoop", "section", lambda env, b:
+                 _notch_room(env, b, *seams())) >= 0).because(
+            "geometry only: higher, and the hoop stands before the notch; it does not show that a "
+            "finger gets in. Below 0 too where the hoop's ledge would be off the ball: by how far"),
         (Measure("flat above the bed", "section", lambda env, b:
                  _flat_above_bed(env, b, seams()[0])) > 0).because(
             "the foot would cut the ring's flat away; what keeps the foot small"),

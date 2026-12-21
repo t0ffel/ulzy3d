@@ -412,22 +412,135 @@ def test_what_was_chosen_is_not_listed_as_a_physical_limit():
         assert f"\n  {name}" in physical and f"\n  {name}" not in chosen, name
 
 
-@pytest.mark.parametrize("name, value, rule", [
-    ("hoop_ledge_mm", 0.2, "hoop ledge"),
-    ("foot_radius_mm", 3.0, "stands without a brim"),
-    ("foot_radius_mm", 20.0, "flat above the bed"),
-    ("foot_bevel_mm", 0.0, "foot edges"),
-    ("notch_mm", 0.3, "finger catch"),
-    ("notch_mm", 3.0, "ring behind notch"),
-    ("ring_ledge_mm", 0.1, "ring ledges"),
-    ("lip_mm", 0.2, "lip holds a pull"),
-    ("meander_wall_deg", 10.0, "prints without supports above the middle"),
-])
-def test_a_number_changed_breaks_the_rule_behind_it(name, value, rule):
-    env = {**DESIGN.lock().env, name: value}
+# -- the rules, and what each refuses -----------------------------------------------------
+
+TWIST = DESIGN.lock().env["twist_deg"]
+SIGN, UNIT = NASLAKH, NASLAKH.marks["ring"].r
+(CX, CY) = SIGN.marks["ring"].at
+
+
+def on_sign(s: CrossSection) -> CrossSection:
+    """Drawn in a disc of radius 1 about the origin, put where the sign's disc is."""
+    return s.scale((UNIT, UNIT)).translate((CX, CY))
+
+
+STUBLESS = Drawings(sign=replace(SIGN, outline=SIGN.outline - on_sign(
+    CrossSection.square((0.3, 0.06), True).translate((0, -0.115)))))        # the lower band falls off
+CLOSED = Drawings(sign=replace(SIGN, outline=SIGN.outline + on_sign(
+    CrossSection.circle(0.95, 160) - CrossSection.circle(0.85, 160))))      # no way out for the ground
+OVAL = Drawings(sign=replace(SIGN, outline=SIGN.outline.scale((1.05, 1))))
+
+SPOILED = [     # what a user can do: set a choice, or redraw
+    ({"sign_in_balls": 1.0}, "ground widths"),
+    ({"strip_width_mm": 2.2}, "ink widths"),                # the ring is 1.98 wide
+    ({"ring_ledge_mm": 1.2}, "ring behind notch"),
+    ({"foot_radius_mm": 3.0}, "stands without a brim"),
+    ({"ring_ledge_mm": 0.1}, "ring ledges"),
+    ({"lip_mm": 0.2}, "lip holds a pull"),
+    ({"lip_mm": 15.0}, "notch clear of the hoop"),
+    ({"lip_mm": 3.0}, "notch clear of the hoop"),           # 4.0 of the 3.86 there is
+    ({"strip_width_mm": 1.0}, "joint invariants"),
+    ({"meander_repeats": 12}, "meander lines"),             # cells 0.98
+    ({"meander_repeats": 6.5}, "meander meets"),
+    ({"meander_repeats": 0}, "meander meets"),
+    ({"meander_wall_deg": 10.0}, "prints without supports above the middle"),
+    ({"sign_in_balls": 1.0}, "hoop"),
+    ({"meander_depth_mm": 2.2}, "behind meander"),
+    ({"foot_radius_mm": 20.0}, "flat above the bed"),
+    (STUBLESS, "ink one piece"),
+    (CLOSED, "ground one piece"),
+    (OVAL, "drawings keep what they must"),
+]
+# Only a change of code can break these. "moves" too, by another chart:
+# test_another_chart_is_built_and_judged_by_the_rules_not_by_the_old_lock
+BROKEN_IN_CODE = {"hoop ledge": {"hoop_ledge_mm": 0.2}, "finger catch": {"notch_mm": 0.3},
+                  "foot edges": {"foot_bevel_mm": 0.0}}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("change, rule", SPOILED, ids=[rule for _, rule in SPOILED])
+def test_a_setting_or_a_redrawing_breaks_the_rule_behind_it(change, rule):
+    d = design(choices=change) if isinstance(change, dict) else design(draw=change)
+    tier = next(c.tier for c in d.constraints if c.name == rule)
+    assert rule in {e.split(":")[0] for e in d.feasible(d._env(twist_deg=TWIST), tier)}
+
+
+@pytest.mark.parametrize("rule, change", BROKEN_IN_CODE.items(), ids=list(BROKEN_IN_CODE))
+def test_a_number_changed_breaks_the_rule_behind_it(rule, change):
+    env = {**DESIGN.lock().env, **change}
     c, = (c for c in DESIGN.constraints if c.name == rule)
     assert not c.check(DESIGN.lock().env, P)
-    assert c.check(env, None if c.tier == "algebra" else DESIGN.build(DESIGN, env))
+    assert c.check(env, DESIGN.build(DESIGN, env))
+
+
+def test_no_rule_is_there_that_nothing_can_break():
+    assert {r for _, r in SPOILED} | set(BROKEN_IN_CODE) | {"moves"} == {
+        c.name for c in DESIGN.constraints}
+
+
+def test_a_sign_without_a_round_ring_is_named_before_anything_is_built():
+    d = replace(design(draw=OVAL), build=lambda *a: pytest.fail("built"))
+    errs = d.refused(twist_deg=TWIST)
+    assert errs and all(e.startswith("drawings keep what they must: naslakh") for e in errs)
+
+
+@pytest.mark.parametrize("choices", [
+    {"ball_radius_mm": 10.0}, {"foot_radius_mm": 23.0}, {"meander_wall_deg": 80.0},
+    {"meander_repeats": 1}, {"meander_repeats": 0}, {"strip_width_mm": 0.0}])
+def test_extreme_settings_are_refused_by_name_never_an_error(choices):
+    d = design(choices=choices)
+    errs, rules = d.refused(twist_deg=TWIST), {c.name for c in d.constraints} | {"cannot be built"}
+    assert errs and all(e.split(":")[0] in rules for e in errs)
+
+
+@pytest.mark.slow
+def test_refused_is_by_the_twist_solved_for():
+    """1.7 mm strips fail at 76 deg and hold at 56; a foot wider than the ball, at none."""
+    d = design(choices={"strip_width_mm": 1.7})
+    assert d.refused("section", twist_deg=76.0) and not d.refused("section")
+    assert "cannot be built" in design(choices={"foot_radius_mm": 23.0}).refused("section")[0]
+
+
+@pytest.mark.slow
+def test_a_redrawn_sign_goes_through_without_a_change_of_code():
+    """Its middle band an eighth thicker: every rule asked, at a twist with room to spare."""
+    thicker = SIGN.outline + on_sign(CrossSection.square((1.6, 0.112), True))
+    assert thicker.area() > 1.005 * SIGN.outline.area()
+    d = design(draw=Drawings(sign=replace(SIGN, outline=thicker)))
+    assert d.refused(twist_deg=70.0) == []
+
+
+def test_a_hoop_off_the_ball_leaves_the_notch_no_room_and_raises_nothing():
+    """The whole ball the sign: the hoop's ledge would be 0.32 mm outside it."""
+    d = design(choices={"sign_in_balls": 1.0})
+    errs = d.feasible(d._env(twist_deg=TWIST), "section")
+    assert "notch clear of the hoop" in {e.split(":")[0] for e in errs}
+
+
+def test_the_rules_go_by_the_swapped_signs_own_ring():
+    """Every stroke 0.01 of the disc heavier each side: the hoop is thinner by that, and the
+    notch's room is between the radii of this ring, not of today's."""
+    heavier = 0.01
+    d = design(draw=Drawings(sign=replace(SIGN, outline=SIGN.outline.offset(
+        heavier * UNIT, JoinType.Round, 2.0, 160))))
+    env = DESIGN.lock().env
+    b = d.build(d, env)
+
+    def slack(which, piece, rule):
+        return next(c for c in which.constraints if c.name == rule).slack(env, piece)
+
+    scale, gap = P.top.scale, P.seam.lattice.xy_gap
+    assert slack(DESIGN, P, "hoop") - slack(d, b, "hoop") == pytest.approx(
+        heavier * scale, abs=1e-3)
+
+    def room(r_in, r_out):
+        up = [math.sqrt(R * R - (r * scale + gap + ledge) ** 2) for r, ledge in (
+            (r_in, env["ring_ledge_mm"]), (r_out, env["hoop_ledge_mm"]))]
+        return up[0] - up[1] - env["lip_mm"] - env["notch_mm"]
+    for which, piece, w in ((DESIGN, P, 0.0), (d, b, heavier)):
+        assert slack(which, piece, "notch clear of the hoop") == pytest.approx(
+            room(RING_IN - w, RING_OUT + w), abs=5e-3)
+    assert room(RING_IN, RING_OUT) == pytest.approx(1.36, abs=5e-3)     # today's, not a limit
 
 
 @pytest.mark.slow

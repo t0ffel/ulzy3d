@@ -35,6 +35,7 @@
    },
    "rules": {
     "behind meander": "mesh > 1.36",
+    "drawings keep what they must": "algebra",
     "finger catch": "mesh >= 0.98",
     "flat above the bed": "section > 0",
     "foot edges": "mesh >= 0.28",
@@ -46,7 +47,10 @@
     "ink widths": "section",
     "joint invariants": "section",
     "lip holds a pull": "algebra lip_mm >= 0.6",
+    "meander lines": "section",
+    "meander meets": "algebra",
     "moves": "mesh",
+    "notch clear of the hoop": "section >= 0",
     "prints without supports above the middle": "mesh",
     "ring behind notch": "mesh >= -0.02",
     "ring ledges": "algebra ring_ledge_mm >= 0.8",
