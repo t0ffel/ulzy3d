@@ -56,7 +56,7 @@
     "engraving_depth_mm": 0.8,
     "engraving_layers": 4,
     "flame_distance_mm": 1.5,
-    "flame_scale": 0.2035,
+    "flame_scale": 0.2036,
     "flat_thickness_mm": 6.0,
     "layer": 0.2,
     "lick_end_mm": 0.6,
@@ -65,7 +65,7 @@
     "min_gap": 0.2,
     "min_xy_wall": 1.2,
     "most_lean_deg": 12,
-    "race_wall_mm": 2.1650000002547327,
+    "race_wall_mm": 2.162811502254734,
     "rail_lip_mm": 0.4,
     "roller_count": 18,
     "roller_end_mm": 1.6,
@@ -76,7 +76,7 @@
     "roller_waist_mm": 1.8849999999999998,
     "small_flame_drop": 30.0,
     "small_flame_size": 0.36,
-    "sun_radius_mm": 23.302188498,
+    "sun_radius_mm": 23.3,
     "web_height_mm": 3.0
    }
   }

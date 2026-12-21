@@ -9,16 +9,19 @@ from figures.soyombo_spinner import figure, parts
 from figures.soyombo_spinner import model as f
 from figures.soyombo_spinner.design import DESIGN, design
 from figures.soyombo_spinner.drawings import DRAWINGS, Drawings
+from ulzy3d import plate
 from ulzy3d.emblem import FLAME, MOON, moon_circles
 from ulzy3d.limits import DEFAULT_LIMITS
 
 E = DESIGN.lock().env
 R, OUT = E["sun_radius_mm"], f.PIECE.outlines
 
-# part: volume, surface area
+# part: volume, surface area. Recorded again when the flame's scale was worked out from the balance,
+# 0.2036 for 0.2035, and the sun's radius made 23.3 for 23.3022; before that: body (10556.197933,
+# 8237.621932), inner (1880.824144, 1942.670574).
 SHAPES = {
-    "body": (10556.197933, 8237.621932),
-    "inner": (1880.824144, 1942.670574),
+    "body": (10555.660986, 8237.971214),
+    "inner": (1879.46006, 1942.439552),
     "roller0": (142.112464, 202.910164),
 }
 
@@ -83,6 +86,28 @@ def test_hangs_upright_by_a_hole_in_the_flame():
     assert (around ^ OUT.flame_ornament).area() < 1e-6
 
 
+# ------------------------------------------------------------------ balance
+
+def test_balanced_scale_finds_the_zero_and_gives_up():
+    assert parts.balanced_scale(lambda s: 128 * (s - 0.2), (0.19, 0.22)) == 0.2
+    for never in (lambda s: 1 + s * s, lambda s: 1.0, lambda s: s + 5):
+        with pytest.raises(ValueError, match="no flame balances"):
+            parts.balanced_scale(never, (0.19, 0.22))
+
+
+@pytest.mark.parametrize("choices", [{}, {"sun_radius_mm": 25.0}, {"flat_thickness_mm": 5.0},
+                                     {"flame_distance_mm": 2.0}])
+def test_any_spinner_is_balanced(choices):
+    d = design(choices=choices)
+    body = d.build(d, d._env()).solids()["body"]
+    assert abs(plate.centre_of_mass(plate.from_manifold(body))[1]) < 0.02
+
+
+def test_a_flame_that_cannot_balance_is_refused():
+    errs = design(choices={"flame_distance_mm": 1e4}).refused("algebra")
+    assert errs and errs[0].startswith("cannot be built")
+
+
 # ------------------------------------------------------------------ ornament
 
 def test_moon_scroll_is_even_and_shrinks_towards_the_horns():
@@ -142,12 +167,11 @@ SPOILED = [
     (dict(roller_radius_mm=2.0), "no roller-wide hole", "section"),
     (dict(flame_distance_mm=-0.5), "apart on the front", "mesh"),
     (dict(roller_step_mm=1.7), "prints without supports", "mesh"),
-    (dict(flame_distance_mm=6.0), "balanced", "mesh"),
     (dict(most_lean_deg=5), "bearing works", "mesh"),
     (Drawings(moon=replace(MOON, outline=MOON.outline.scale((1.05, 1)))), "moon as drawn", "algebra"),
     (Drawings(flame=shifted(FLAME, (0, 3))), "drawings keep what they must", "algebra"),
 ]
-ONLY_CODE = {"webs join", "webs wide enough"}       # nothing a user can set breaks these
+ONLY_CODE = {"balanced", "webs join", "webs wide enough"}       # nothing a user can set breaks these
 
 
 def refusals(change, upto):

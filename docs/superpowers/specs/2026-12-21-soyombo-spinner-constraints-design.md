@@ -74,9 +74,10 @@ have a design with variables, rules and a lock, and drawings that can be redrawn
 **The sun's size is picked and the race's wall is what is left**, not the other way round as in the code today. So other rollers do
 not resize the emblem, and rollers too fat are refused by the wall.
 
-**Balance.** `flame_scale` is where the body's centre of mass lies on the sun's axis. The race, moon and webs do not depend on it and are built once.
-Tried: a secant search from 0.19 and 0.22 ends at 0.20362 after 5 builds of the whole body, 1.8 s. The answer is held to 1e-5 mm of the centre, well
-within the lock's 1e-5 for derived numbers. Every import works it out, so it must take under 1 s, and the same numbers are not worked out twice in a run.
+**Balance.** `flame_scale` is where the body's centre of mass lies on the sun's axis. The race is round and has no moment; the moon does not depend on it and is built once.
+It is found by secants to 1e-3 mm, then rounded to 0.0001, which moves the centre by at most 0.01 mm.
+Closer makes no sense: the solids' outlines are simplified, and the centre jitters by up to 4e-4 mm. Unrounded, another machine could find another number, and call the lock
+stale. Every import works it out, so it must take under 1 s, and the same numbers are not worked out twice in a run.
 Numbers that no flame balances raise `ValueError`, which `refused` reports as "cannot be built".
 
 ## Drawings
@@ -140,7 +141,7 @@ A flame without three tongues is refused by a rule of its own.
 
 Each in a commit of its own, its shapes recorded again with the reason and the old numbers.
 
-1. `flame_scale` 0.2035 to 0.20362, `sun_radius_mm` to 23.3: microns.
+1. `flame_scale` 0.2035 to 0.2036, `sun_radius_mm` to 23.3: microns.
 2. **The cord's hole 2.5 to 3.0 mm**, the shared limit. 1.5 mm of wall is left round it, bevel aside; 1.2 is needed.
 3. The scroll's groove edges, 2.7 mm^2 of 155. The clouds not at all.
 4. The licks.

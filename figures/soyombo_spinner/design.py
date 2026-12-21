@@ -3,7 +3,9 @@
 Nothing is searched: what is not picked has a formula. A name says its unit: _mm, _deg; without
 one it is a plain number.
 """
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +15,7 @@ from ulzy3d import plate
 from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit, minimize,
                            override)
 from ulzy3d.design.rules import prints
-from ulzy3d.emblem import SEGMENTS, slab
+from ulzy3d.emblem import SEGMENTS, disc, slab
 from ulzy3d.joints import RollerBearing
 from ulzy3d.limits import DEFAULT_LIMITS
 
@@ -28,6 +30,11 @@ LINE = 0.42             # mm, a line of plastic as sliced
 SLIVER = 0.15           # mm^2, of a wedge's tip between two grooves, too thin to print: let pass
 MOST_OFF = 0.3          # mm, centre of mass to the axis
 MOON_OFF = 1 / 720      # of its area, how far the moon of circles may differ from the drawing
+
+# what moon and flame weigh depends on
+WEIGHS = ("sun_radius_mm", "flat_thickness_mm", "flame_distance_mm", "edge_bevel_mm",
+          "cord_height_in_flame", "cord_bevel_mm", "cord_hole", "small_flame_size", "small_flame_drop",
+          "lick_width_mm", "lick_end_mm", "engraving_depth_mm", "web_height_mm")
 
 
 # ------------------------------------------------------------------ formulas
@@ -48,7 +55,8 @@ def _bearing(env) -> RollerBearing:
         max_lean=int(env["most_lean_deg"]), segments=SEGMENTS)
 
 
-def _outlines(draw: Drawings, env) -> Outlines:
+def _outlines(draw: Drawings, env, scroll: CrossSection | None = None) -> Outlines:
+    """`scroll`: where it is made already; the flame's scale does not change it."""
     sun_r, scale = env["sun_radius_mm"], env["flame_scale"]
     y = parts.bulb_y(draw.flame, sun_r, env["flame_distance_mm"], scale)
     flame = parts.flame_section(draw.flame, scale, y)
@@ -57,7 +65,7 @@ def _outlines(draw: Drawings, env) -> Outlines:
         flame_ornament=parts.flame_ornament(
             flame, scale, y, size=env["small_flame_size"], drop=env["small_flame_drop"],
             width=env["lick_width_mm"], end=env["lick_end_mm"]),
-        scroll=parts.moon_scroll(sun_r),
+        scroll=scroll or parts.moon_scroll(sun_r),
         eye=parts.eye_section(y + env["cord_height_in_flame"] * scale, env["cord_hole"] / 2),
         clouds=connectors.clouds(sun_r, y, parts.bulb(draw.flame)[1] * scale))
 
@@ -85,6 +93,38 @@ def _builder(draw: Drawings):
         o = _outlines(draw, env)
         return SoyomboSpinner(_bearing(env), o, lambda: _flame(draw, env, o) + _moon(env, o))
     return build
+
+
+def _moment(m: Manifold) -> tuple[float, float]:
+    """(volume, volume times how far up its centre is)."""
+    part = plate.from_manifold(m)
+    mass = plate.volume(part)
+    return mass, float(mass * plate.centre_of_mass(part)[1])
+
+
+def _off_race(o: Outlines, env) -> Outlines:
+    """The webs only as far as they stand out of the race."""
+    race = disc(0, env["sun_radius_mm"])
+    return replace(o, clouds=tuple(replace(c, web=c.web - race) for c in o.clouds))
+
+
+def _balance(draw: Drawings, names: tuple[str, ...]) -> Callable[..., float]:
+    """The flame's scale of the numbers `names`: the moon's moment about the sun is the flame's.
+    The race has none, being round, so it is left out, and what of the webs lies in it."""
+    @lru_cache(maxsize=None)            # rules and room ask again and again
+    def scale(*values: float) -> float:
+        env = dict(zip(names, values))
+        near = 0.0087 * env["sun_radius_mm"]        # as today's emblem is; it only starts there
+        outlines = _outlines(draw, {**env, "flame_scale": near})
+        moons = _moment(_moon(env, _off_race(outlines, env)))
+
+        def offset(s: float) -> float:
+            with_s = {**env, "flame_scale": s}
+            flame = _flame(draw, with_s, _off_race(_outlines(draw, with_s, outlines.scroll), env))
+            mass, its = _moment(flame)
+            return (its + moons[1]) / (mass + moons[0])
+        return parts.balanced_scale(offset, (near, 1.01 * near))
+    return scale
 
 
 # ------------------------------------------------------------------ what the rules measure
@@ -181,7 +221,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
 
     # ---- YOURS: decided on purpose, free to change -----------------------------------------
     looks = {
-        "sun_radius_mm": choice(23.302188498, "mm", "the outer race; the emblem is sized from it"),
+        "sun_radius_mm": choice(23.3, "mm", "the outer race; the emblem is sized from it"),
         "flat_thickness_mm": choice(6.0, "mm", "flame and moon: lower than the bearing"),
         "bearing_height_mm": choice(8.0, "mm", "races and rollers"),
         "flame_distance_mm": choice(1.5, "mm", "the flame's bulb to the outer race"),
@@ -229,8 +269,11 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         "engraving_depth_mm": derived(looks["engraving_layers"] * layer, "mm", "of all ornament"),
         "web_height_mm": derived(looks["flat_thickness_mm"] / 2, "mm", "from the bed: sunk below the "
                                                                        "front"),
-        "flame_scale": choice(0.2035, "", "mm to a flame unit: the flame balances the moon"),
     }
+    weighs = {k: x for group in (looks, settled, emblem, given) for k, x in group.items()
+              if k in WEIGHS}
+    emblem["flame_scale"] = derived(calc(_balance(draw, tuple(weighs)), *weighs.values()), "",
+                                    "mm to a flame unit: the flame balances the moon about the sun")
     sections = {
         "Yours: size and looks": looks, "Yours: feel": feel, "Settled": settled,
         "Worked out: bearing": bearing, "Worked out: emblem": emblem, "Limits": given,

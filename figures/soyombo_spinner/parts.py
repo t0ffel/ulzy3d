@@ -1,5 +1,7 @@
 """Moon and flame of the spinner, what is engraved in them, and the flame's hole for a cord.
 Sizes come as arguments; which are used, the design says. mm, the sun's axis at the origin."""
+from collections.abc import Callable
+
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
@@ -104,6 +106,25 @@ def flame_ornament(outline: CrossSection, scale: float, y: float, *, size: float
         swell = np.sin(np.pi * np.linspace(0, 1, len(p)) ** 0.7)    # widest below the middle
         return disc_chain(p, (end + (width - end) * swell) / 2)
     return small + mirrored(lick(LICK_SIDE)) + lick(LICK_MID)
+
+
+def balanced_scale(offset: Callable[[float], float], start: tuple[float, float]) -> float:
+    """The scale at which `offset`, mm the centre of mass lies up from the axis, is 0: by secants
+    from two scales near it, as it is close to a straight line. To 1e-3 mm, as the solids' outlines
+    are simplified and jitter by almost that; then to 1e-4 of a unit, so that it is the same number
+    on any machine. ValueError where a step leaves 0.02 to 1, or 12 do not get there."""
+    a, b = start
+    at_a, at_b = offset(a), offset(b)
+    for _ in range(10):
+        if abs(at_b) < 1e-3:
+            return round(b, 4)
+        if at_a == at_b:
+            break
+        a, b, at_a = b, b - at_b * (b - a) / (at_b - at_a), at_b
+        if not 0.02 <= b <= 1:
+            break
+        at_b = offset(b)
+    raise ValueError("no flame balances the moon")
 
 
 def eye_section(y: float, r: float, grow: float = 0.0) -> CrossSection:
