@@ -18,6 +18,21 @@ def test_names_match_the_solids():
     assert f.PIECE.part_names() == list(f.PIECE.solids())
 
 
+# part: volume, surface area
+SHAPES = {
+    "body": (10556.197933, 8237.621932),
+    "inner": (1880.824144, 1942.670574),
+    "roller0": (142.112464, 202.910164),
+}
+
+
+def test_shapes_are_todays():
+    solids = f.PIECE.solids()
+    for part, want in SHAPES.items():
+        got = solids[part].volume(), solids[part].surface_area()
+        assert got == pytest.approx(want, rel=1e-5), part
+
+
 def test_sun_is_a_hole():
     hole = f.Manifold.cylinder(20, f.BEARING.bore_r - 0.1).translate((0, 0, -5))
     assert all((hole ^ m).volume() < 1e-6 for m in f.PIECE.solids().values())
