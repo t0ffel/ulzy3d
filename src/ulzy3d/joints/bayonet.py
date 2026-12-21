@@ -6,8 +6,11 @@ from dataclasses import dataclass
 import numpy as np
 from manifold3d import CrossSection, Manifold, OpType
 
-from .base import Joint
+from collections.abc import Mapping
+
+from .base import Mechanism
 from .lathe import lathe
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap
 from ..limits import DEFAULT_LIMITS, PrintLimits
 
 HIT = 1e-3      # mm^3, overlap that counts as a collision
@@ -22,7 +25,7 @@ def height_to_hold(ball_r: float, gap: float, foot: float, hold: float) -> float
 
 
 @dataclass(frozen=True)
-class BayonetSocket(Joint):
+class BayonetSocket(Mechanism):
     """A short ring, axis along z, hollowed to a ball's own curve: narrower at both rims than
     the ball, which turns any way but cannot leave.
 
@@ -184,23 +187,99 @@ class BayonetSocket(Joint):
             errs.append(f"bite strains the ring {strain:.1%} > {limits.pla_max_strain:.1%}")
         return errs
 
-    def check_mechanics(self, ball: Manifold, body: Manifold, cap: Manifold, *,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        """ball: about the origin. body: the hoop, cap: the closed cap, each with whatever is
-        built onto it."""
+    def part_names(self) -> tuple[str, ...]:
+        return ("ball", "body", "cap")
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        return []
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        return [("ball", "body"), ("ball", "cap"), ("cap", "body")]
+
+    def motions(self, *args, **kwargs) -> list[Motion]:
+        centre = (0, 0, self.height / 2)
+        neg_centre = (0, 0, -self.height / 2)
+
+        def cap_insert_pose(parts: Parts, d: float, _s) -> dict[str, Manifold]:
+            return {
+                "ball": parts["ball"],
+                "body": parts["body"],
+                "cap": parts["cap"].rotate((0, 0, self.turn)).translate((0, 0, d)),
+            }
+
+        def ball_pull_pose(way: int, tilt_deg: int):
+            def pose(parts: Parts, d: float, _s) -> dict[str, Manifold]:
+                tilted = parts["ball"].translate(neg_centre).rotate((tilt_deg, 0, 0))
+                return {
+                    "ball": tilted.translate((0, 0, centre[2] + way * d)),
+                    "body": parts["body"],
+                    "cap": parts["cap"],
+                }
+            return pose
+
+        motions_list = [
+            Motion(
+                name="cap_insert",
+                samples=np.arange(REST, REACH, 0.25),
+                pose=cap_insert_pose,
+                kind="clear",
+                pairs=[("cap", ("body", "ball"))],
+                hit_vol=HIT,
+            ),
+        ]
+        pull_samples = np.arange(self.max_play, 0, -0.1)
+        for way, side in ((1, "front"), (-1, "back")):
+            for x in range(0, 91, 15):
+                motions_list.append(
+                    Motion(
+                        name=f"ball_pull_{side}_{x}",
+                        samples=pull_samples,
+                        pose=ball_pull_pose(way, x),
+                        kind="blocked",
+                        pairs=[("ball", ("body", "cap"))],
+                        hit_vol=HIT,
+                        reported_in_extra=True,
+                    )
+                )
+        return motions_list
+
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "cap_insert":
+            return ["cap does not go in from the front"]
+        return super().describe(motion, result)
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        *,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        return super().check_mechanics(parts, limits=limits)
+
+    def check_extra(
+        self,
+        parts: Parts,
+        *args,
+        results: Mapping[str, MotionResult],
+        limits: PrintLimits = DEFAULT_LIMITS,
+        **kwargs,
+    ) -> list[str]:
+        """`parts['ball']` arrives seated at the socket centre (0, 0, height / 2).
+        `parts['body']` is the hoop, `parts['cap']` is the closed cap, each with whatever
+        is built onto it."""
         def clash(a, b):
             return (a ^ b).volume() > HIT
 
-        errs = [f"{n} is in pieces or empty" for n, m in (("body", body), ("cap", cap))
-                if len(m.decompose()) != 1]
+        errs: list[str] = []
+        seated, body, cap = parts["ball"], parts["body"], parts["cap"]
         centre = (0, 0, self.height / 2)
-        seated = ball.translate(centre)
-        opened = cap.rotate((0, 0, self.turn))
+        ball0 = seated.translate((0, 0, -self.height / 2))
 
-        # it goes together
-        for name, p, rest in (("ball", seated, body), ("cap", opened, body + seated)):
-            if any(clash(p.translate((0, 0, d)), rest) for d in np.arange(REST, REACH, 0.25)):
-                errs.append(f"{name} does not go in from the front")
+        # ball goes in from the front
+        if any(clash(seated.translate((0, 0, d)), body) for d in np.arange(REST, REACH, 0.25)):
+            errs.append("ball does not go in from the front")
+
+        # cap twists under the ledge (against body - bumps) and clicks past bumps
         bumps = self.bumps()
         still = (body - bumps) + seated
         turns = np.linspace(self.turn, 0, int(np.ceil(self.turn)) + 1)
@@ -215,7 +294,7 @@ class BayonetSocket(Joint):
             if touches:
                 errs.append(f"bumps press on the {name} cap")
 
-        # and stays so
+        # closed cap stays put
         if not clash(cap.rotate((0, 0, -2)).translate((0, 0, REST)), body):
             errs.append("closed cap turns on: nothing stops it")
         if not any(clash(cap.translate((0, 0, d)), body)
@@ -224,14 +303,11 @@ class BayonetSocket(Joint):
 
         # the ball turns any way, and is held both ways
         whole = body + cap
-        least = min(whole.min_gap(ball.rotate((x, 0, z)).translate(centre), 2 * self.gap)
+        least = min(whole.min_gap(ball0.rotate((x, 0, z)).translate(centre), 2 * self.gap)
                     for x in range(0, 181, 30) for z in (0, 45, 90))
         if least < self.gap - 0.01:
             errs.append(f"ball comes within {least:.2f} mm of the ring < gap {self.gap:.2f} mm")
-        for way, name in ((1, "front"), (-1, "back")):
-            for tilted in (ball.rotate((x, 0, 0)) for x in range(0, 91, 15)):
-                if not any(clash(tilted.translate((0, 0, self.height / 2 + way * d)), whole)
-                           for d in np.arange(self.max_play, 0, -0.1)):
-                    errs.append(f"ball goes {self.max_play:.1f} mm out of the {name} unstopped")
-                    break
+        for side in ("front", "back"):
+            if any(not results[f"ball_pull_{side}_{x}"].ok for x in range(0, 91, 15)):
+                errs.append(f"ball goes {self.max_play:.1f} mm out of the {side} unstopped")
         return errs

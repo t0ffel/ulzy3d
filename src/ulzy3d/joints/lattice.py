@@ -10,13 +10,14 @@ widths, and every horizontal section is one of them turned (and cut by the outli
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold
 
 from .base import Joint
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap
 from ..limits import DEFAULT_LIMITS, PrintLimits
 
 OVERLAP = 1e-3      # mm^3, less is a touch, not a collision
@@ -126,26 +127,70 @@ class ScrewLattice(Joint):
             errs.append("travel must be positive")
         return errs
 
-    def check_mechanics(self, inside: Manifold, outside: Manifold,
-                        sections: Sequence[CrossSection] = (), steps: int = 12,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        """inside and outside as closed; sections: the 2D sections both are extruded from.
-        Slid along the screw by `steps` steps either way, they keep the whole gap."""
+    def part_names(self) -> tuple[str, str]:
+        return ("inner", "outer")
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        return [("inner", "outer")]
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        return [RestGap("inner", "outer", self.gap, tol=TOL, look=self.gap + LOOK)]
+
+    def motions(self, *args, steps: int | None = None, **kwargs) -> list[Motion]:
+        n = 12 if steps is None else steps
+        samples = tuple(
+            float(way * dz)
+            for dz in np.linspace(0, self.travel, n + 1)[1:]
+            for way in (1, -1)
+        )
+        return [
+            Motion(
+                name="slide",
+                samples=samples,
+                pose=lambda p, dz, _s: {
+                    "inner": p["inner"],
+                    "outer": slide(p["outer"], dz, self.rate),
+                },
+                kind="clear",
+                hit_vol=OVERLAP,
+            )
+        ]
+
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "slide" and result.fail_q is not None:
+            vol = result.overlap_vol or 0.0
+            return [f"slid {result.fail_q:+.1f} mm along the screw, they collide ({vol:.3f} mm^3)"]
+        return super().describe(motion, result)
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        *,
+        sections: Sequence[CrossSection] = (),
+        steps: int | None = None,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        return super().check_mechanics(
+            parts, sections=sections, steps=steps, limits=limits
+        )
+
+    def check_extra(
+        self,
+        parts: Parts,
+        *args,
+        results: Mapping[str, MotionResult],
+        limits: PrintLimits = DEFAULT_LIMITS,
+        sections: Sequence[CrossSection] = (),
+        steps: int | None = None,
+        **kwargs,
+    ) -> list[str]:
+        """Full gap held throughout the slide, final parting distance, and 2D strip widths."""
+        inside, outside = parts["inner"], parts["outer"]
+        n = 12 if steps is None else steps
         errs = []
-        both = (inside ^ outside).volume()
-        if both > OVERLAP:
-            errs.append(f"closed, the two overlap by {both:.3f} mm^3")
-        g = inside.min_gap(outside, self.gap + LOOK)
-        if g < self.gap - TOL:
-            errs.append(f"closed, gap {g:.3f} mm < {self.gap:.2f} mm")
-        for dz in np.linspace(0, self.travel, steps + 1)[1:]:
+        for dz in np.linspace(0, self.travel, n + 1)[1:]:
             for way in (1, -1):
                 moved = slide(outside, way * dz, self.rate)
-                hit = (inside ^ moved).volume()
-                if hit > OVERLAP:
-                    errs.append(f"slid {way * dz:+.1f} mm along the screw, they collide "
-                                f"({hit:.3f} mm^3)")
-                    continue
                 g = inside.min_gap(moved, self.gap + LOOK)     # all the way, never tighter
                 if g < self.gap - TOL:
                     errs.append(f"slid {way * dz:+.1f} mm along the screw, gap {g:.3f} mm < "

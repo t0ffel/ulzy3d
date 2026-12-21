@@ -88,7 +88,11 @@ class BallSoyombo(LoosePiece):
 
     def joints(self):
         def resolve():
-            return (self.ball(), self.built.body, self.built.ring.cap), {}
+            return ({
+                "ball": self.ball().translate((0, 0, self.socket.height / 2)),
+                "body": self.built.body,
+                "cap": self.built.ring.cap,
+            },), {}
         return [self.socket.bind(name=f"{self.name}/socket", resolve=resolve)]
 
     def summary(self) -> str:

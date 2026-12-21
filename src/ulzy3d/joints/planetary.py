@@ -1,14 +1,15 @@
 """PlanetaryGears: flat print-in-place planetary gear set (manifold3d)."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold, OpType
+from manifold3d import CrossSection, JoinType, Manifold
 
-from .base import Joint
+from .base import Mechanism
 from .lathe import lathe
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap
 from ..limits import DEFAULT_LIMITS, PrintLimits
 
 HIT = 1e-3      # mm^3, overlap that counts as a collision
@@ -20,7 +21,7 @@ def _involute(a):
 
 
 @dataclass(frozen=True)
-class PlanetaryGears(Joint):
+class PlanetaryGears(Mechanism):
     """A toothed hub, planets round it and a ring gear, axis along z, printed flat, no carrier.
 
     The teeth are herringbone: they lean one way up to mid height and back again above it, so
@@ -200,63 +201,159 @@ class PlanetaryGears(Joint):
                         f"add up to {2 * self.gap:.2f} mm")
         return errs
 
-    def _escape(self, hub: Manifold, ring: Manifold, planet: Manifold, way: int,
-                push_hub: bool) -> float | None:
-        """How far the hub (or else the planet alone) goes along the axis before it is stopped,
-        to 0.1 mm, None if never. The planet, at angle 0, dodges as well as it can."""
-        dodges = [(x, s) for x in np.linspace(-0.8, 0.8, 9) for s in np.linspace(-6, 6, 7)]
+    def part_names(self) -> tuple[str, ...]:
+        return ("hub", "ring", *(f"planet{k}" for k in range(self.n_planets)))
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        gaps = [RestGap("hub", "ring", limits.min_gap, tol=1e-3, look=1.0)]
+        for k in range(self.n_planets):
+            p = f"planet{k}"
+            pn = f"planet{(k + 1) % self.n_planets}"
+            gaps.append(RestGap(p, "hub", limits.min_gap, tol=1e-3, look=1.0))
+            gaps.append(RestGap(p, "ring", limits.min_gap, tol=1e-3, look=1.0))
+            gaps.append(RestGap(p, pn, limits.min_gap, tol=1e-3, look=1.0))
+        return gaps
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        pairs: list[CollisionPair] = [("hub", "ring")]
+        for k in range(self.n_planets):
+            p = f"planet{k}"
+            pn = f"planet{(k + 1) % self.n_planets}"
+            pairs.append((p, "hub"))
+            pairs.append((p, "ring"))
+            pairs.append((p, pn))
+        return pairs
+
+    def motions(self, *args, **kwargs) -> list[Motion]:
+        planets = tuple(f"planet{k}" for k in range(self.n_planets))
+        dodges = [(float(x), float(s)) for x in np.linspace(-0.8, 0.8, 9)
+                  for s in np.linspace(-6, 6, 7)]
         dodges.sort(key=lambda d: abs(d[0]) + abs(d[1]) / 10)       # likely ones first
-        shares = [0.4, 0.6, 0.2, 0.8, 0.0, 1.0] if push_hub else [1.0]
-        centred = planet.translate((-self.orbit_r, 0, 0))
-        turned = {s: centred.rotate((0, 0, s)) for _, s in dodges}
-        for d in np.arange(0.1, self.height, 0.1):
-            pushed = hub.translate((0, 0, way * d)) if push_hub else hub
-            if not any((p ^ pushed).volume() < JAM and (p ^ ring).volume() < JAM
-                       for f in shares for x, s in dodges
-                       for p in [turned[s].translate((self.orbit_r + x, 0, way * d * f))]):
-                return float(d)
-        return None
+        shares = [0.4, 0.6, 0.2, 0.8, 0.0, 1.0]
+        pull_slack = [(f, x, s) for f in shares for x, s in dodges]
+        planet_slack = [(1.0, x, s) for x, s in dodges]
+        escape_samples = np.arange(0.1, self.height, 0.1)
+        escape_pairs: list[CollisionPair] = [("planet0", "hub"), ("planet0", "ring")]
 
-    def check_mechanics(self, hub: Manifold, ring: Manifold, planets: Sequence[Manifold], *,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        """ring: the ring gear with whatever is built onto it."""
-        n = self.n_planets
-        if len(planets) != n:
-            return [f"expected {n} planets, got {len(planets)}"]
-        errs = []
-        named = {"hub": hub, "ring": ring, **{f"planet {k}": p for k, p in enumerate(planets)}}
-        errs += [f"{name} is in pieces or empty" for name, m in named.items()
-                 if len(m.decompose()) != 1]
+        _turned_cache: dict[float, Manifold] = {}
+        _cached_planet: list[Manifold | None] = [None]
 
-        pairs = [("hub", "ring")]
-        for k in range(n):
-            pairs += [(f"planet {k}", "hub"), (f"planet {k}", "ring"),
-                      (f"planet {k}", f"planet {(k + 1) % n}")]
-        for a, b in pairs:
-            g = named[a].min_gap(named[b], 1.0)
-            if g < limits.min_gap - 1e-3:
-                errs.append(f"{a} to {b}: {g:.2f} mm < {limits.min_gap:.2f} mm")
+        def _get_turned(planet0: Manifold, spin: float) -> Manifold:
+            if _cached_planet[0] is not planet0:
+                _turned_cache.clear()
+                _cached_planet[0] = planet0
+            if spin not in _turned_cache:
+                _turned_cache[spin] = planet0.translate((-self.orbit_r, 0, 0)).rotate((0, 0, spin))
+            return _turned_cache[spin]
 
-        # the teeth: one planet rolls on by a tooth of the hub, in small steps
-        for orbit in np.linspace(0, 360 / self.hub_teeth, 13)[1:]:
-            p, r = self.rolled(planets[0], 0, orbit), ring.rotate((0, 0, self.ring_turn(orbit)))
-            if (p ^ hub).volume() > HIT or (p ^ r).volume() > HIT:
-                errs.append(f"gears jam when a planet has rolled {orbit:.0f} deg")
-                break
-        # what is built onto the ring: a whole turn
-        for orbit in np.linspace(0, 360 / self.ring_turn(1.0), 37)[1:-1]:
-            rest = Manifold.batch_boolean(
-                [hub, *(self.rolled(p, k, orbit) for k, p in enumerate(planets))], OpType.Add)
-            if (ring.rotate((0, 0, self.ring_turn(orbit))) ^ rest).volume() > HIT:
-                errs.append(f"ring jams when turned {self.ring_turn(orbit):.0f} deg")
-                break
+        def tooth_pose(parts: Parts, orbit: float, _s) -> dict[str, Manifold]:
+            return {
+                "hub": parts["hub"],
+                "ring": parts["ring"].rotate((0, 0, self.ring_turn(orbit))),
+                "planet0": self.rolled(parts["planet0"], 0, orbit),
+            }
 
-        for way, name in ((1, "up"), (-1, "down")):
-            play = self._escape(hub, ring, planets[0], way, push_hub=True)
-            if play is None:
-                errs.append(f"hub falls out {name}")
-            elif play > self.max_play + 1e-6:
-                errs.append(f"hub slides {play:.1f} mm {name} > {self.max_play:.1f} mm")
-            if self._escape(hub, ring, planets[0], way, push_hub=False) is None:
-                errs.append(f"planets fall out {name}")
-        return errs
+        def ring_pose(parts: Parts, orbit: float, _s) -> dict[str, Manifold]:
+            return {
+                "hub": parts["hub"],
+                "ring": parts["ring"].rotate((0, 0, self.ring_turn(orbit))),
+                **{f"planet{k}": self.rolled(parts[f"planet{k}"], k, orbit)
+                   for k in range(self.n_planets)},
+            }
+
+        def escape_pose(way: int, push_hub: bool):
+            def pose(parts: Parts, d: float,
+                     slack: tuple[float, float, float]) -> dict[str, Manifold]:
+                f, x, spin = slack
+                pushed = parts["hub"].translate((0, 0, way * d)) if push_hub else parts["hub"]
+                p = _get_turned(parts["planet0"], spin).translate(
+                    (self.orbit_r + x, 0, way * d * f))
+                return {"hub": pushed, "ring": parts["ring"], "planet0": p}
+            return pose
+
+        return [
+            Motion(
+                name="tooth_mesh",
+                samples=np.linspace(0, 360 / self.hub_teeth, 13)[1:],
+                pose=tooth_pose,
+                kind="clear",
+                pairs=[("planet0", "hub"), ("planet0", "ring")],
+                hit_vol=HIT,
+            ),
+            Motion(
+                name="ring_turn",
+                samples=np.linspace(0, 360 / self.ring_turn(1.0), 37)[1:-1],
+                pose=ring_pose,
+                kind="clear",
+                pairs=[("ring", ("hub", *planets))],
+                hit_vol=HIT,
+            ),
+            Motion(
+                name="pull_up",
+                samples=escape_samples,
+                pose=escape_pose(1, push_hub=True),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=JAM,
+                max_travel=self.max_play,
+                slack=pull_slack,
+            ),
+            Motion(
+                name="planet_up",
+                samples=escape_samples,
+                pose=escape_pose(1, push_hub=False),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=JAM,
+                slack=planet_slack,
+            ),
+            Motion(
+                name="pull_down",
+                samples=escape_samples,
+                pose=escape_pose(-1, push_hub=True),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=JAM,
+                max_travel=self.max_play,
+                slack=pull_slack,
+            ),
+            Motion(
+                name="planet_down",
+                samples=escape_samples,
+                pose=escape_pose(-1, push_hub=False),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=JAM,
+                slack=planet_slack,
+            ),
+        ]
+
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "tooth_mesh":
+            return [f"gears jam when a planet has rolled {result.fail_q:.0f} deg"]
+        if motion.name == "ring_turn":
+            return [f"ring jams when turned {self.ring_turn(result.fail_q):.0f} deg"]
+        if motion.name.startswith("pull_"):
+            way = motion.name.removeprefix("pull_")
+            if result.stop_q is None:
+                return [f"hub falls out {way}"]
+            return [f"hub slides {result.stop_q:.1f} mm {way} > {self.max_play:.1f} mm"]
+        if motion.name.startswith("planet_"):
+            way = motion.name.removeprefix("planet_")
+            if result.stop_q is None:
+                return [f"planets fall out {way}"]
+            return [f"planets slide {result.stop_q:.1f} mm {way} > {self.max_play:.1f} mm"]
+        return super().describe(motion, result)
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        *,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        """parts: 'hub', 'ring' (with whatever is built onto it), and 'planet0'..'planetN-1'."""
+        if isinstance(parts, Mapping) and "hub" in parts and "ring" in parts:
+            planet_keys = [k for k in parts if k.startswith("planet")]
+            if len(planet_keys) != self.n_planets and len(planet_keys) + 2 == len(parts):
+                return [f"expected {self.n_planets} planets, got {len(planet_keys)}"]
+        return super().check_mechanics(parts, limits=limits)

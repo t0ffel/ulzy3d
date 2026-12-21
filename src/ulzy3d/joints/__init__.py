@@ -29,12 +29,13 @@ Assemblies expose bound joints via `obj.joints() -> list[BoundJoint]`; calling
 `verify_all(obj)` (or `bound.verify()`) runs every invariant and trajectory simulation.
 """
 from ..limits import DEFAULT_LIMITS, PrintLimits
-from .base import BoundJoint, Joint, verify_all
+from .base import BoundJoint, BoundMechanism, Joint, Mechanism, verify_all
 from .bayonet import BayonetSocket
 from .beam import cantilever_strain, max_cantilever_deflection
 from .planetary import PlanetaryGears
 from .roller import RollerBearing
 from .lattice import ScrewLattice
+from .motion import Motion, MotionResult, RestGap
 from .screw import ScrewSlideJoint
 from .hinge import RevoluteHinge
 from .snap import CantileverSnap, DiamondDetent, RampBarb, squeezes
@@ -45,13 +46,18 @@ from .tbar import TBarJoint
 __all__ = [
     "BayonetSocket",
     "BoundJoint",
+    "BoundMechanism",
     "CantileverSnap",
     "DEFAULT_LIMITS",
     "DiamondDetent",
     "Joint",
+    "Mechanism",
+    "Motion",
+    "MotionResult",
     "PlanetaryGears",
     "PrintLimits",
     "RampBarb",
+    "RestGap",
     "RevoluteHinge",
     "RollerBearing",
     "ScrewLattice",

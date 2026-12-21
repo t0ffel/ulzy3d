@@ -105,8 +105,9 @@ def _one_piece(k: str) -> Constraint:
 
 def _moves(env, b) -> list[str]:
     a, s = b.assembled(), b.seam.sections
-    return b.seam.lattice.check_mechanics(a["ink"], a["ground"],
-                                          sections=[s["ink"], s["ground"]], limits=LIMITS)
+    return b.seam.lattice.check_mechanics(
+        {"inner": a["ink"], "outer": a["ground"]},
+        sections=[s["ink"], s["ground"]], limits=LIMITS)
 
 
 def _flat_above_bed(env, b, ring_in: float) -> float:

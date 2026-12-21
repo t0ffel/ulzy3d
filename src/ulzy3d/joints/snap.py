@@ -8,8 +8,9 @@ from dataclasses import dataclass
 
 from .base import Joint
 from .beam import cantilever_strain
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap, run_motion
 from ..limits import DEFAULT_LIMITS, PrintLimits
-from .solids import box, moved, overlap, polygon, prism_x, turned_y
+from .solids import box, moved, polygon, prism_x, turned_y
 
 
 def squeezes(limit: float, step: float = 0.1) -> list[float]:
@@ -192,6 +193,109 @@ class CantileverSnap(Joint):
 
         return [(float(deg), turn(float(deg))) for deg in angles]
 
+    def part_names(self) -> tuple[str, str]:
+        return ("catch", "prong")
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        return []
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        return [("catch", "prong")]
+
+    def _insert_motion(
+        self,
+        trajectory: Sequence[tuple[float, Callable]],
+        *,
+        prong_fn: Callable[[float], object],
+        squeeze_limit: float | None = None,
+        squeeze_step: float = 0.1,
+    ) -> Motion:
+        limit = self.max_squeeze if squeeze_limit is None else min(squeeze_limit, self.max_squeeze)
+        candidates = squeezes(limit, squeeze_step)
+        traj_map = {param: pose for param, pose in trajectory}
+
+        def insert_pose(parts: Parts, q: float, _s: float) -> dict[str, object]:
+            c_pose, p_pose = traj_map[q](parts["catch"], parts["prong"])
+            return {"catch": c_pose, "prong": p_pose}
+
+        return Motion(
+            name="insert",
+            samples=tuple(p for p, _ in trajectory),
+            pose=insert_pose,
+            kind="clear",
+            hit_vol=1e-6,
+            slack=tuple(candidates),
+            slack_parts=lambda sq: {"prong": prong_fn(sq)},
+            require_slack_at_end=0.0,
+            require_peak_slack=True,
+            search="min",
+        )
+
+    def motions(
+        self,
+        trajectory: Sequence[tuple[float, Callable]],
+        *,
+        squeeze_limit: float | None = None,
+        squeeze_step: float = 0.1,
+        release_squeeze: float | None = None,
+        release_trajectory: Sequence[tuple[float, Callable]] | None = None,
+        retain_offsets: Sequence[tuple[float, float, float]] | None = None,
+        prong_fn: Callable[[float], object] | None = None,
+    ) -> list[Motion]:
+        if prong_fn is None:
+            raise ValueError("CantileverSnap.motions() requires prong_fn")
+        slack_parts = lambda sq: {"prong": prong_fn(sq)}
+        motions_list = [
+            self._insert_motion(
+                trajectory,
+                prong_fn=prong_fn,
+                squeeze_limit=squeeze_limit,
+                squeeze_step=squeeze_step,
+            )
+        ]
+
+        # Closed retention against pull and configured transverse escapes
+        offsets = list(retain_offsets) if retain_offsets is not None else [(self.pull_slack, 0.0, 0.0)]
+        for off in offsets:
+            def retain_pose(parts: Parts, _q: float, _s: object, off=off) -> dict[str, object]:
+                return {"catch": moved(parts["catch"], *off), "prong": parts["prong"]}
+
+            motions_list.append(Motion(
+                name=f"retain {off}",
+                samples=(0.0,),
+                pose=retain_pose,
+                kind="blocked",
+                hit_vol=0.05,
+            ))
+
+        # Release sweep when barbs/teeth are pinched or cammed inward
+        rel_sq = self.deflection if release_squeeze is None else release_squeeze
+        if rel_sq <= self.max_squeeze + 1e-6:
+            if release_trajectory is None:
+                stride = max(1, len(trajectory) // 6)
+                rel_traj = list(trajectory[::stride])
+                if rel_traj[-1][0] != trajectory[-1][0]:
+                    rel_traj.append(trajectory[-1])
+            else:
+                rel_traj = list(release_trajectory)
+            rel_map = {param: pose for param, pose in rel_traj}
+
+            def release_pose(parts: Parts, q: float, _s: object, rel_map=rel_map) -> dict[str, object]:
+                c_pose, p_pose = rel_map[q](parts["catch"], parts["prong"])
+                return {"catch": c_pose, "prong": p_pose}
+
+            motions_list.append(Motion(
+                name="release",
+                samples=tuple(p for p, _ in rel_traj),
+                pose=release_pose,
+                kind="clear",
+                hit_vol=1e-6,
+                slack=(rel_sq,),
+                slack_parts=slack_parts,
+            ))
+
+        return motions_list
+
     def sweep_insertion(self, catch_closed, prong_fn: Callable[[float], object],
                         trajectory: Sequence[tuple[float, Callable]],
                         squeeze_limit: float | None = None,
@@ -201,36 +305,18 @@ class CantileverSnap(Joint):
         Returns `[(pose_param, needed_squeeze)]`; `needed_squeeze` is `None` if no allowed
         deflection avoids interference (i.e. the joint jams).
         """
-        limit = self.max_squeeze if squeeze_limit is None else min(squeeze_limit, self.max_squeeze)
-        candidates = squeezes(limit, squeeze_step)
-        cache_prongs: dict[float, object] = {}
-
-        def get_prong(sq: float):
-            if sq not in cache_prongs:
-                cache_prongs[sq] = prong_fn(sq)
-            return cache_prongs[sq]
-
-        def clear(pose: Callable, i: int) -> bool:
-            c_pose, p_pose = pose(catch_closed, get_prong(candidates[i]))
-            return overlap(c_pose, p_pose) < 1e-6
-
-        # The need changes little from pose to pose, so search outwards from the last one
-        # (each check is a boolean). Assumes more squeeze never adds a collision;
-        # where that fails the need may come out too high, but a jam is only reported once
-        # every candidate collides.
-        profile = []
-        at = 0
-        for param, pose in trajectory:
-            if clear(pose, at):
-                while at > 0 and clear(pose, at - 1):
-                    at -= 1
-                need = at
-            else:
-                others = [*range(at + 1, len(candidates)), *range(at)]
-                need = next((i for i in others if clear(pose, i)), None)
-                at = at if need is None else need
-            profile.append((param, None if need is None else candidates[need]))
-        return profile
+        motion = self._insert_motion(
+            trajectory,
+            prong_fn=prong_fn,
+            squeeze_limit=squeeze_limit,
+            squeeze_step=squeeze_step,
+        )
+        res = run_motion(
+            motion,
+            {"catch": catch_closed, "prong": prong_fn(0.0)},
+            self.collision_pairs(),
+        )
+        return list(res.profile)
 
     # ------------------------------------------------------ verification
 
@@ -265,67 +351,78 @@ class CantileverSnap(Joint):
             errs.extend(self.detent.check_invariants(limits))
         return errs
 
-    def check_mechanics(self, catch_closed, prong_fn: Callable[[float], object],
-                        trajectory: Sequence[tuple[float, Callable]],
-                        *,
-                        squeeze_limit: float | None = None,
-                        squeeze_step: float = 0.1,
-                        release_squeeze: float | None = None,
-                        release_trajectory: Sequence[tuple[float, Callable]] | None = None,
-                        retain_offsets: Sequence[tuple[float, float, float]] | None = None,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        errs = []
-        profile = self.sweep_insertion(
-            catch_closed, prong_fn, trajectory,
-            squeeze_limit=squeeze_limit, squeeze_step=squeeze_step,
-        )
-        stuck = [p for p, need in profile if need is None]
-        if stuck:
-            errs.append(f"snap jams along insertion trajectory at poses {stuck[:6]}")
-        else:
-            needs = [need for _, need in profile if need is not None]
-            peak = max(needs)
-            if peak <= 0:
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "insert":
+            stuck = [p for p, need in result.profile if need is None]
+            if stuck:
+                return [f"snap jams along insertion trajectory at poses {stuck[:6]}"]
+            errs = []
+            if result.peak_slack is not None and result.peak_slack <= 0:
                 errs.append("prongs never deflect during insertion: snap will not retain")
-            if profile[-1][1] != 0:
+            if result.profile and result.profile[-1][1] != 0:
                 errs.append(
-                    f"prongs remain squeezed ({profile[-1][1]:.2f} mm) when closed: fails to latch"
+                    f"prongs remain squeezed ({result.profile[-1][1]:.2f} mm) when closed: fails to latch"
                 )
-            if peak > self.deflection + 1e-6:
+            return errs
+        if motion.name.startswith("retain "):
+            off = motion.name.removeprefix("retain ")
+            return [f"closed snap fails to retain against offset {off}"]
+        if motion.name == "release":
+            rel_sq = motion.slack[0]
+            return [f"cannot release at pose {result.fail_q} with squeeze={rel_sq:.2f} mm"]
+        return super().describe(motion, result)
+
+    def check_slack_limit(self, peak_slack: float, motion: Motion, limits: PrintLimits) -> list[str]:
+        errs = []
+        if peak_slack > self.deflection + 1e-6:
+            errs.append(
+                f"peak simulated squeeze {peak_slack:.2f} mm > nominal deflection {self.deflection:.2f} mm"
+            )
+        if self.lever > 0:
+            sim_strain = self.strain(peak_slack)
+            if sim_strain > limits.pla_max_strain + 1e-9:
                 errs.append(
-                    f"peak simulated squeeze {peak:.2f} mm > nominal deflection {self.deflection:.2f} mm"
+                    f"simulated prong strain {sim_strain:.2%} > {limits.pla_max_strain:.2%}"
                 )
-            if self.lever > 0:
-                sim_strain = self.strain(peak)
-                if sim_strain > limits.pla_max_strain + 1e-9:
-                    errs.append(
-                        f"simulated prong strain {sim_strain:.2%} > {limits.pla_max_strain:.2%}"
-                    )
+        return errs
 
-        # Closed retention against pull and configured transverse escapes
-        prong_0 = prong_fn(0.0)
-        offsets = list(retain_offsets) if retain_offsets is not None else [(self.pull_slack, 0.0, 0.0)]
-        for off in offsets:
-            if overlap(moved(catch_closed, *off), prong_0) <= 0.05:
-                errs.append(f"closed snap fails to retain against offset {off}")
-
-        # Release sweep when barbs/teeth are pinched or cammed inward
+    def check_extra(
+        self,
+        parts: Parts,
+        *args,
+        results,
+        limits: PrintLimits = DEFAULT_LIMITS,
+        release_squeeze: float | None = None,
+        **kwargs,
+    ) -> list[str]:
         rel_sq = self.deflection if release_squeeze is None else release_squeeze
         if rel_sq > self.max_squeeze + 1e-6:
-            errs.append(
+            return [
                 f"release squeeze {rel_sq:.2f} mm exceeds max_squeeze {self.max_squeeze:.2f} mm"
-            )
-        else:
-            prong_rel = prong_fn(rel_sq)
-            if release_trajectory is None:
-                stride = max(1, len(trajectory) // 6)
-                release_trajectory = list(trajectory[::stride])
-                if release_trajectory[-1][0] != trajectory[-1][0]:
-                    release_trajectory.append(trajectory[-1])
-            for param, pose in release_trajectory:
-                c_pose, p_pose = pose(catch_closed, prong_rel)
-                vol = overlap(c_pose, p_pose)
-                if vol >= 1e-6:
-                    errs.append(f"cannot release at pose {param} with squeeze={rel_sq:.2f} mm")
-                    break
-        return errs
+            ]
+        return []
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        trajectory: Sequence[tuple[float, Callable]],
+        *,
+        prong_fn: Callable[[float], object],
+        squeeze_limit: float | None = None,
+        squeeze_step: float = 0.1,
+        release_squeeze: float | None = None,
+        release_trajectory: Sequence[tuple[float, Callable]] | None = None,
+        retain_offsets: Sequence[tuple[float, float, float]] | None = None,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        return super().check_mechanics(
+            parts,
+            trajectory,
+            prong_fn=prong_fn,
+            squeeze_limit=squeeze_limit,
+            squeeze_step=squeeze_step,
+            release_squeeze=release_squeeze,
+            release_trajectory=release_trajectory,
+            retain_offsets=retain_offsets,
+            limits=limits,
+        )

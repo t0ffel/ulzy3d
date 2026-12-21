@@ -115,7 +115,10 @@ class BallFigure(LoosePiece):
     def joints(self):
         def resolve():
             a, s = self._assembled, self.seam.sections
-            return (a["ink"], a["ground"]), {"sections": [s["ink"], s["ground"]]}
+            return (
+                ({"inner": a["ink"], "outer": a["ground"]},),
+                {"sections": [s["ink"], s["ground"]]},
+            )
         return [self.seam.lattice.bind(name=f"{self.name}/screw", resolve=resolve)]
 
     def summary(self) -> str:

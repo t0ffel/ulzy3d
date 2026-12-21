@@ -261,7 +261,10 @@ class TwistFidget:
         return [
             self.joint.bind(
                 name=f"{self.name}/spiral_dovetails",
-                resolve=lambda: ((self._wedges,), {}),
+                resolve=lambda: (
+                    ({f"wedge{k}": w for k, w in enumerate(self._wedges)},),
+                    {},
+                ),
             )
         ]
 

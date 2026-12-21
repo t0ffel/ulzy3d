@@ -8,12 +8,13 @@ from functools import cache
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold
 
-from .base import Joint
+from .base import Mechanism
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap, run_motion
 from ..limits import DEFAULT_LIMITS, PrintLimits
 
 
 @dataclass(frozen=True)
-class ScrewSlideJoint(Joint):
+class ScrewSlideJoint(Mechanism):
     """Cyclic ring of twisted spiral dovetail wedges (hooking arrowhead tongues & slots).
 
     Because every wedge extrudes an identical gap-shrunk, tilt-compensated 2D cell at
@@ -222,25 +223,145 @@ class ScrewSlideJoint(Joint):
         something stops it, to `step` mm. None: nothing does, it slides right out."""
         a, b = wedge.bounding_box(), neighbour.bounding_box()
         apart = b[5] - a[2] if way > 0 else a[5] - b[2]
-        for dz in np.arange(step, apart, step):
-            if (self.screw(wedge, way * float(dz)) ^ neighbour).volume() > 1e-3:
-                return float(dz)
-        return None
+        samples = np.arange(step, apart, step)
+        motion = Motion(
+            name="slide_limit",
+            samples=samples,
+            pose=lambda parts, dz, _s: {
+                "wedge": self.screw(parts["wedge"], way * float(dz)),
+                "neighbour": parts["neighbour"],
+            },
+            kind="blocked",
+            pairs=[("wedge", "neighbour")],
+            hit_vol=1e-3,
+        )
+        res = run_motion(motion, {"wedge": wedge, "neighbour": neighbour}, [("wedge", "neighbour")])
+        return float(res.stop_q) if res.stop_q is not None else None
 
-    def _check_retention(self, wedges: Sequence[Manifold]) -> list[str]:
-        """Every wedge is stopped both ways before it leaves the next one, by something the
-        play in the seam does not let it dodge, and is still hooked there."""
+    def part_names(self) -> tuple[str, ...]:
+        return tuple(f"wedge{k}" for k in range(self.n_wedges))
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        min_allowed = max(limits.min_gap, self.gap - 0.05)
+        return [
+            RestGap(
+                f"wedge{k}",
+                f"wedge{(k + 1) % self.n_wedges}",
+                min_allowed,
+                tol=1e-6,
+                look=self.gap + 0.6,
+            )
+            for k in range(self.n_wedges)
+        ]
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        return [
+            (f"wedge{k}", f"wedge{(k + 1) % self.n_wedges}")
+            for k in range(self.n_wedges)
+        ]
+
+    def motions(self, *args, slide_offsets: Sequence[float] | None = None,
+                **kwargs) -> list[Motion]:
+        # Include off-slice-grid offsets (clamped within height) so coarse twist faceting shows
+        slice_h = self.height / self.n_divisions
+        if slide_offsets is None:
+            near = min(0.5 * slice_h, 0.25 * self.height)
+            far = min(max(3.25, 1.5 * slice_h), 0.35 * self.height, max(0.9 * self.travel, near))
+            slide_offsets = (-far, -near, near, far)
+
+        nb_right = f"wedge{self.n_wedges - 1}"
+
+        def slide_pose(parts: Parts, dz: float, _s) -> dict[str, Manifold]:
+            return {
+                "wedge0": self.screw(parts["wedge0"], float(dz)),
+                "wedge1": parts["wedge1"],
+                nb_right: parts[nb_right],
+            }
+
+        motion_list = [
+            Motion(
+                name="slide",
+                samples=tuple(float(dz) for dz in slide_offsets),
+                pose=slide_pose,
+                kind="clear",
+                pairs=[("wedge0", "wedge1"), ("wedge0", nb_right)],
+                hit_vol=1e-3,
+            )
+        ]
+
+        stop_samples = np.arange(0.5, self.height, 0.5)
+        for k in range(self.n_wedges):
+            a = f"wedge{k}"
+            b = f"wedge{(k + 1) % self.n_wedges}"
+            for way, name in ((1, "up"), (-1, "down")):
+                def past_stop_pose(parts: Parts, dz: float, _s,
+                                   _a=a, _b=b, _way=way) -> dict[str, Manifold]:
+                    return {_a: self.screw(parts[_a], _way * float(dz)), _b: parts[_b]}
+
+                motion_list.append(
+                    Motion(
+                        name=f"past_stop_{k}_{name}",
+                        samples=stop_samples,
+                        pose=past_stop_pose,
+                        kind="blocked",
+                        pairs=[(a, b)],
+                        hit_vol=1e-3,
+                    )
+                )
+        return motion_list
+
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "slide":
+            return [
+                f"screw slide jams at dz={result.fail_q:+.3f} mm "
+                f"(overlap {result.overlap_vol:.4f} mm^3)"
+            ]
+        if motion.name.startswith("past_stop_"):
+            _, _, k_str, name = motion.name.split("_")
+            k = int(k_str)
+            nb = (k + 1) % self.n_wedges
+            seam = f"wedge {k} sliding {name} past wedge {nb}"
+            if result.stop_q is None:
+                return [f"{seam} slides right out: no end stop"]
+        return super().describe(motion, result)
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        *,
+        slide_offsets: Sequence[float] | None = None,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        return super().check_mechanics(parts, slide_offsets=slide_offsets, limits=limits)
+
+    def check_extra(self, parts: Parts, *args, results,
+                    limits: PrintLimits = DEFAULT_LIMITS, **kwargs) -> list[str]:
         errs = []
+        for k in range(self.n_wedges):
+            w = parts[f"wedge{k}"]
+            if w.volume() <= 0:
+                errs.append(f"wedge {k} is disconnected or empty")
+            elif w.genus() != 0:
+                errs.append(f"wedge {k} has unexpected genus {w.genus()}")
+
+        # 3D radial outward capture
+        mid_a = np.radians(0.5 * self.step_deg)
+        out = parts["wedge0"].translate((float(np.cos(mid_a)), float(np.sin(mid_a)), 0.0))
+        if ((out ^ parts["wedge1"]).volume() <= 1.0
+                and (out ^ parts[f"wedge{self.n_wedges - 1}"]).volume() <= 1.0):
+            errs.append("wedge 0 is not captured radially in 3D (1 mm outward shift did not collide)")
+
+        # Every wedge stopped both ways cannot dodge the stop by seam play and stays hooked
         # turning back about the axis pulls the tongue out of its slot alike at every height
         lean, pull = (-np.degrees(d / self.joint_r) for d in (0.9 * self.gap, 0.9 * self.neck_l))
-        for k, w in enumerate(wedges):
-            nb = wedges[(k + 1) % self.n_wedges]
+        for k in range(self.n_wedges):
+            nb_idx = (k + 1) % self.n_wedges
+            w, nb = parts[f"wedge{k}"], parts[f"wedge{nb_idx}"]
             for way, name in ((1, "up"), (-1, "down")):
-                seam = f"wedge {k} sliding {name} past wedge {(k + 1) % self.n_wedges}"
-                stop = self.slide_limit(w, nb, way)
+                stop = results[f"past_stop_{k}_{name}"].stop_q
                 if stop is None:
-                    errs.append(f"{seam} slides right out: no end stop")
                     continue
+                seam = f"wedge {k} sliding {name} past wedge {nb_idx}"
                 # leaning on the stop's ramp first uses up the play: look 2 mm on. The dragon
                 # egg (assets/), which holds in the hand, overlaps by 0.7 mm^3 there
                 past = self.screw(w, way * (stop + 2.0)).rotate((0, 0, lean))
@@ -290,47 +411,3 @@ class ScrewSlideJoint(Joint):
             if len(walls.decompose()) != 1:
                 errs.append(f"stop groove leaves the wedge thinner than {limits.min_xy_wall:.2f} mm")
         return errs
-
-    def check_mechanics(self, wedges: Sequence[Manifold], *,
-                        slide_offsets: Sequence[float] | None = None,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        errs = []
-        if len(wedges) != self.n_wedges:
-            return [f"expected {self.n_wedges} wedges, got {len(wedges)}"]
-
-        for k, w in enumerate(wedges):
-            if len(w.decompose()) != 1 or w.volume() <= 0:
-                errs.append(f"wedge {k} is disconnected or empty")
-            elif w.genus() != 0:
-                errs.append(f"wedge {k} has unexpected genus {w.genus()}")
-
-        min_allowed = max(limits.min_gap, self.gap - 0.05)
-        for k in range(self.n_wedges):
-            g = wedges[k].min_gap(wedges[(k + 1) % self.n_wedges], self.gap + 0.6)
-            if g < min_allowed - 1e-6:
-                errs.append(
-                    f"seam {k}->{(k + 1) % self.n_wedges} 3D min_gap {g:.3f} mm < {min_allowed:.2f} mm"
-                )
-
-        # Include off-slice-grid offsets (clamped within height) so coarse twist faceting shows
-        slice_h = self.height / self.n_divisions
-        if slide_offsets is None:
-            near = min(0.5 * slice_h, 0.25 * self.height)
-            far = min(max(3.25, 1.5 * slice_h), 0.35 * self.height, max(0.9 * self.travel, near))
-            slide_offsets = (-far, -near, near, far)
-        for dz in slide_offsets:
-            moved = self.screw(wedges[0], float(dz))
-            for nb_idx in (1, self.n_wedges - 1):
-                vol = (moved ^ wedges[nb_idx]).volume()
-                if vol >= 1e-3:
-                    errs.append(
-                        f"screw slide jams at dz={dz:+.3f} mm against wedge {nb_idx} "
-                        f"(overlap {vol:.4f} mm^3)"
-                    )
-
-        # 3D radial outward capture
-        mid_a = np.radians(0.5 * self.step_deg)
-        out = wedges[0].translate((float(np.cos(mid_a)), float(np.sin(mid_a)), 0.0))
-        if (out ^ wedges[1]).volume() <= 1.0 and (out ^ wedges[-1]).volume() <= 1.0:
-            errs.append("wedge 0 is not captured radially in 3D (1 mm outward shift did not collide)")
-        return errs + self._check_retention(wedges)

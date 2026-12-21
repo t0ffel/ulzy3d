@@ -48,8 +48,13 @@ class SoyomboSpinner(SolidPiece):
 
     def joints(self):
         def resolve():
-            body, inner, *rollers = self._solids.values()
-            return (inner, body, rollers), {}
+            s = self._solids
+            parts = {
+                "inner": s["inner"],
+                "outer": s["body"],
+                **{f"roller{k}": s[f"roller{k}"] for k in range(self.bearing.n_rollers)},
+            }
+            return (parts,), {}
         return [self.bearing.bind(name=f"{self.name}/bearing", resolve=resolve)]
 
     def summary(self) -> str:

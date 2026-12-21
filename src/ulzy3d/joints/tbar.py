@@ -1,9 +1,11 @@
 """TBarJoint: rigid T-bar toggle in a lip-roofed pocket."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .base import Joint
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap
 from ..limits import DEFAULT_LIMITS, PrintLimits
 from .solids import box, moved, overlap
 
@@ -131,29 +133,69 @@ class TBarJoint(Joint):
             )
         return errs
 
-    def check_mechanics(self, pocket_closed, tbar_closed, *,
-                        x_mouth_closed: float | None = None,
-                        step: float = 0.25,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        errs = []
+    def part_names(self) -> tuple[str, str]:
+        return ("bar", "pocket")
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        return [("bar", "pocket")]
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        return []
+
+    def motions(self, *args, step: float = 0.25, **kwargs) -> list[Motion]:
         # Rigid drop-in / underside insertion sweep (dz = 0 also checks closed clearance)
         n_steps = int(self.thickness / step) + 2
-        for i in range(n_steps):
-            dz = round(i * step, 4)
-            vol = overlap(moved(pocket_closed, dz=dz), tbar_closed)
-            if vol >= 1e-6:
-                errs.append(f"T-bar jams {dz:.2f} mm along underside insertion path")
-                break
+        samples = tuple(round(i * step, 4) for i in range(n_steps))
+        return [
+            Motion(
+                name="drop_in",
+                samples=samples,
+                pose=lambda p, dz, _s: {"pocket": moved(p["pocket"], dz=dz), "bar": p["bar"]},
+                kind="clear",
+                hit_vol=1e-6,
+            ),
+            # Chain-tension pull retention (+x)
+            Motion(
+                name="pull",
+                samples=(self.pull_slack,),
+                pose=lambda p, dx, _s: {"pocket": moved(p["pocket"], dx), "bar": p["bar"]},
+                kind="blocked",
+                hit_vol=0.05,
+            ),
+        ]
 
-        # Chain-tension pull retention (+x) and roof retention (-z on pocket = +z on bar)
-        if overlap(moved(pocket_closed, self.pull_slack), tbar_closed) <= 0.05:
-            errs.append("T-bar pulls out along chain tension direction")
-        if overlap(moved(pocket_closed, dz=-0.4), tbar_closed) <= 0.05:
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "drop_in":
+            return [f"T-bar jams {result.fail_q:.2f} mm along underside insertion path"]
+        if motion.name == "pull":
+            return ["T-bar pulls out along chain tension direction"]
+        return super().describe(motion, result)
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        *,
+        x_mouth_closed: float | None = None,
+        step: float = 0.25,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        return super().check_mechanics(
+            parts, x_mouth_closed=x_mouth_closed, step=step, limits=limits
+        )
+
+    def check_extra(self, parts: Parts, *args,
+                    results: Mapping[str, MotionResult],
+                    limits: PrintLimits = DEFAULT_LIMITS,
+                    x_mouth_closed: float | None = None,
+                    **kwargs) -> list[str]:
+        errs = []
+        # Roof retention (-z on pocket = +z on bar)
+        if overlap(moved(parts["pocket"], dz=-0.4), parts["bar"]) <= 0.05:
             errs.append("T-bar escapes upward through pocket roof")
 
         if x_mouth_closed is not None:
             bx = x_mouth_closed + self.bar_x
             col = box(bx + 0.2, bx + self.bar_w - 0.2, *self.win_y, 0, self.thickness + 1)
-            if overlap(pocket_closed, col) >= 1e-6:
+            if overlap(parts["pocket"], col) >= 1e-6:
                 errs.append("release window obstructed above crossbar")
         return errs
