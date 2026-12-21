@@ -168,13 +168,6 @@ def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
                                     "rim")
         objective, lock = maximize(twist), Path(__file__).with_name("solved.lock")
     else:
-        # the twist of the same choices and drawings: today's lock holds for no other
-        if not choices and draw.sign is NASLAKH and draw.band is MEANDER:
-            base = design().lock().env["twist_deg"]
-        else:
-            base = design(choices=choices, draw=draw).solve("section").env["twist_deg"]
-        twist = derived(base, "deg", "the twist of the ball as printed, solved for the same "
-                                     "choices and drawings: as much as the widths allow")
         radius = free(18.0, 30.0, step=0.05, unit="mm",
                       why="searched: the smallest ball that keeps the widths at that twist")
         objective, lock = minimize(radius), None
@@ -225,7 +218,7 @@ def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
         "Yours: size and looks": {k: x for k, x in looks.items()
                                   if search == "twist_deg" or k != "ball_radius_mm"},
         "Yours: feel": feel, "Settled": settled,
-        "Worked out": worked if search == "twist_deg" else {"twist_deg": twist, **worked},
+        "Worked out": worked,
         "Limits": given,
     }
     # each after those it is worked out from
@@ -233,6 +226,17 @@ def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
                      for k, x in group.items()}}
 
     choose(NAME, v, choices)
+
+    if search == "ball_radius_mm":      # solved only now: a name that is no choice is said at once
+        # the twist of the same choices and drawings: today's lock holds for no other
+        if not choices and draw.sign is NASLAKH and draw.band is MEANDER:
+            base = design().lock().env["twist_deg"]
+        else:
+            base = design(choices=choices, draw=draw).solve("section").env["twist_deg"]
+        v["twist_deg"] = derived(base, "deg", "the twist of the ball as printed, solved for the "
+                                              "same choices and drawings: as much as the widths "
+                                              "allow")
+        sections["Worked out"] = {"twist_deg": v["twist_deg"], **worked}
 
     # ---- RULES -----------------------------------------------------------------------------
     wanted = [

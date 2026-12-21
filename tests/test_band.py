@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 import pytest
+from manifold3d import Manifold
 
 from balls import BAND_WALL, cross, squares, toy_ball, wave
 from ulzy3d.band import band_ground, band_ground_over, band_thin
@@ -49,6 +50,19 @@ def test_a_ground_that_runs_on_leaves_no_skin_right_round():
 def test_walls_too_steep_to_reach_the_ground_are_refused(cutter, n, wall):
     with pytest.raises(ValueError, match="never reaches"):
         cutter(R, BAND, n, 0.7, wall, segments=96)
+
+
+@pytest.mark.parametrize("cutter", [band_ground, band_ground_over])
+@pytest.mark.parametrize("depth", [-0.5, R, 30.0])
+def test_a_depth_no_ball_has_is_refused_by_name(cutter, depth):
+    with pytest.raises(ValueError, match=f"depth.*{depth:g}"):
+        cutter(R, BAND, N, depth, 50.0, segments=96)
+
+
+def test_a_depth_of_nothing_cuts_nothing():
+    """A way to ask for no band."""
+    cut = band_ground(R, BAND, N, 0.0, 50.0, segments=192)
+    assert (cut ^ Manifold.sphere(R, 192)).volume() < 0.01
 
 
 def test_a_band_is_as_thin_as_its_thinnest_line():

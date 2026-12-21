@@ -353,6 +353,14 @@ def test_room_with_none_left_is_the_value_itself():
     assert (r.lo, r.hi, r.below, r.above) == (1.0, 1.0, ["floor"], ["top"])
 
 
+def test_room_names_the_algebra_rule_where_what_it_refuses_cannot_be_built():
+    n = choice(6, step=1)
+    d = Design("n", {"n": n}, minimize(n), lambda d, e: 1 / e["n"],
+               [Constraint("slice", "section", lambda e, b: []), (n >= 1).named("whole")])
+    r = d.solve().room()["n"]
+    assert (r.lo, r.below) == (1, ["whole"])
+
+
 def test_explain_shows_room_only_when_asked():
     s = roomy().solve()
     assert "ROOM" not in s.explain()
@@ -544,5 +552,11 @@ def test_choose_sets_what_was_picked_and_refuses_the_rest_by_name():
 
 
 def test_prints_names_the_part(monkeypatch):
-    monkeypatch.setattr(rules, "check_piece", lambda b, limits: {"lid": ["steep"], "box": []})
-    assert rules.prints(DEFAULT_LIMITS)({}, None) == ["lid: steep"]
+    asked, strict = [], replace(DEFAULT_LIMITS, max_slope_deg=20)
+
+    def check_piece(built, limits):
+        asked.append(limits)
+        return {"lid": ["steep"], "box": []}
+    monkeypatch.setattr(rules, "check_piece", check_piece)
+    assert rules.prints(strict)({}, None) == ["lid: steep"]
+    assert asked == [strict]

@@ -234,12 +234,7 @@ class Design:
                 errs = self._errors(env, min(upto, "section", key=TIERS.index), piece)
                 return errs if errs or upto != "mesh" else self._errors(env, upto, piece)
             except (ValueError, ArithmeticError) as e:
-                # numbers an algebra rule refuses are what is named, not the build they broke
-                try:
-                    errs = self._errors(self._env(**{**override, v.name: x}), "algebra")
-                except (ValueError, ArithmeticError):
-                    errs = []
-                return errs or [("cannot be built", str(e))]
+                return self._unbuilt({**override, v.name: x}, e)
 
         def binds(good: float, bad: float, errs: list[tuple[str, str]]) -> list[str]:
             """What fails just past the edge between `good`, which passes, and `bad`, which
@@ -254,6 +249,15 @@ class Design:
             return list(dict.fromkeys(name for name, _ in errs))
 
         return fails, binds, steps, along
+
+    def _unbuilt(self, override: Env, error: Exception) -> list[tuple[str, str]]:
+        """The (rule, error) pairs of numbers whose build raised `error`: the algebra rules that
+        refuse them, not the build they broke; where none does, "cannot be built"."""
+        try:
+            errs = self._errors(self._env(**override), "algebra")
+        except (ValueError, ArithmeticError):
+            errs = []
+        return errs or [("cannot be built", str(error))]
 
     def _walk(self, v: Var, upto: Tier, override: Env) -> tuple[float, list[str]]:
         """The free `v` solved up to `upto`: its value and what binds, or Infeasible."""
@@ -355,10 +359,11 @@ class Solution:
         a step of its own goes by whole steps. Only the rules up to `upto` are asked: the built
         piece may stop it sooner. `names`: of these alone."""
         def fails(k: str, x: float) -> list[str]:
+            override = {**solved, k: x}
             try:
-                errs = self.design._errors(self.design._env(**{**solved, k: x}), upto)
-            except (ValueError, ArithmeticError):
-                return ["cannot be built"]
+                errs = self.design._errors(self.design._env(**override), upto)
+            except (ValueError, ArithmeticError) as e:
+                errs = self.design._unbuilt(override, e)
             return list(dict.fromkeys(name for name, _ in errs))
 
         def edge(k: str, at: float, way: int) -> tuple[float | None, list[str]]:

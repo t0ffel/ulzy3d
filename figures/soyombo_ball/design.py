@@ -11,11 +11,12 @@ import numpy as np
 
 from ulzy3d import plate
 from ulzy3d.band import band_thin
-from ulzy3d.design import Constraint, Design, Measure, calc, choice, choose, derived, limit, minimize
+from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit,
+                           minimize)
+from ulzy3d.design.rules import prints
 from ulzy3d.emblem import SEGMENTS, slab
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.bayonet import height_to_hold
-from ulzy3d.design.rules import prints
 from ulzy3d.limits import DEFAULT_LIMITS
 from ulzy3d.relief import along, ridge, rounded, to_edge, within
 

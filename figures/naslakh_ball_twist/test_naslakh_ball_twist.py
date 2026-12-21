@@ -14,7 +14,7 @@ from figures.naslakh_ball_twist import design as source
 from figures.naslakh_ball_twist import model as f
 from figures.naslakh_ball_twist.design import DESIGN, Drawings, design
 from ulzy3d.ball import Stereographic
-from ulzy3d.design import scan
+from ulzy3d.design import Infeasible, scan
 from ulzy3d.drawings import Mark
 from ulzy3d.joints.lattice import _thickest, narrow
 from ulzy3d.naslakh import NASLAKH, rings
@@ -269,8 +269,16 @@ def test_only_a_choice_can_be_chosen():
     for name in ("wall", "notch_mm", "min_gap", "twist_deg"):
         with pytest.raises(ValueError, match="is no choice; those are"):
             design(choices={name: 1.0})
-    with pytest.raises(ValueError, match="is no choice"):           # searched there
-        design("ball_radius_mm", choices={"ball_radius_mm": 22.0})
+
+
+def test_what_is_searched_is_no_choice_and_is_said_before_anything_is_solved(monkeypatch):
+    monkeypatch.setattr(source.Design, "solve", lambda *a: pytest.fail("solved"))
+    said = []
+    for name in ("ball_radius_mm", "wall"):
+        with pytest.raises(ValueError, match=f"'{name}' is no choice; those are") as e:
+            design("ball_radius_mm", choices={name: 22.0})
+        said.append(str(e.value).replace(name, "", 1))
+    assert said[0] == said[1] and "ball_radius_mm" not in said[0]
 
 
 def test_a_changed_choice_is_not_built_from_the_old_lock():
@@ -289,6 +297,12 @@ def test_the_radius_is_searched_at_the_twist_of_the_same_choices():
     assert design("ball_radius_mm").vars["twist_deg"].expr.eval({}) == 76.0
     other = design("ball_radius_mm", choices={"strip_width_mm": 1.7})   # solved anew, not today's 76
     assert other.vars["twist_deg"].expr.eval({}) == 56.0
+
+
+def test_the_radius_is_searched_at_the_twist_of_the_same_drawings():
+    """A sign without its ring holds at no twist: today's 76 would be another drawing's."""
+    with pytest.raises(Infeasible, match="drawings keep what they must"):
+        design("ball_radius_mm", draw=Drawings(sign=replace(NASLAKH, marks={})))
 
 
 def test_a_sign_drawn_to_another_scale_and_place_is_the_same_ball():
@@ -486,7 +500,8 @@ def test_a_sign_without_a_round_ring_is_named_before_anything_is_built():
 
 @pytest.mark.parametrize("choices", [
     {"ball_radius_mm": 10.0}, {"foot_radius_mm": 23.0}, {"meander_wall_deg": 80.0},
-    {"meander_repeats": 1}, {"meander_repeats": 0}, {"strip_width_mm": 0.0}])
+    {"meander_repeats": 1}, {"meander_repeats": 0}, {"strip_width_mm": 0.0},
+    {"meander_depth_mm": 30.0}, {"meander_depth_mm": -0.5}])
 def test_extreme_settings_are_refused_by_name_never_an_error(choices):
     d = design(choices=choices)
     errs, rules = d.refused(twist_deg=TWIST), {c.name for c in d.constraints} | {"cannot be built"}

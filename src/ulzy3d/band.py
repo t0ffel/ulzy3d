@@ -71,6 +71,9 @@ def _wrapped(ball_r: float, band: Band, n: int, first: float, last: float, depth
 
     Cut square to the ball, walls would overhang low on it; cut at a slant, the lips below them
     would be thin as a knife. What both cuts have in common has neither fault."""
+    if not 0 <= depth < ball_r:
+        raise ValueError(f"a band's depth of {depth:g} mm is not from 0 to less than the ball's "
+                         f"radius, {ball_r:g}")
     ground, height = band
     angle = 2 * np.pi / n               # rad round the ball, a repeat
     below, above = band_reach(band, n, depth, wall_deg), 0.6    # mm, past ground and ball

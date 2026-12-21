@@ -10,5 +10,5 @@ from ulzy3d.design.solve import Design, Infeasible, Room, Solution, maximize, mi
 __all__ = [
     "SECTIONS", "TIERS", "Basis", "Constraint", "Design", "Env", "Expr", "Infeasible", "Measure",
     "Room", "Solution", "Source", "Tier", "Var", "calc", "choice", "choose", "derived", "fixed", "free",
-    "limit",    "maximize", "minimize", "override", "pinned", "scan",
+    "limit", "maximize", "minimize", "override", "pinned", "scan",
 ]
