@@ -26,10 +26,10 @@ OUT = Path(__file__).resolve().parents[2] / "build" / NAME
 
 # picked
 RING_R = 22.0           # the fixed hoop, outside: sizes flame, moon and rays
-HEIGHT = 8.0            # of hoop and rings
+HEIGHT = 10.0           # of hoop and rings
 RINGS = 3               # that turn
-SKIN = 2.0              # what is left of a ring behind a socket: 1.2 is the least that prints
-EDGE = 2.0              # the innermost ring's wall at its edges: it holds no socket, so can be thinner
+SKIN = 1.6              # what is left of a ring behind a socket: 1.2 is the least that prints
+EDGE = 1.6              # the innermost ring's wall at its edges: it holds no socket, so can be thinner
 PIN = 2.0               # a pin's cone: how far it stands out, and its radius at the foot
 PIN_GAP = 0.3           # square to the cone's face
 SPARE = 0.1             # the rings' gap over the pins' play, so that only the pins ever touch
