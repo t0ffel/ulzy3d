@@ -271,9 +271,11 @@ class BoxClasp(Clasp):
     def joints(self, name, x_end, closed):
         def resolve():
             box_closed, _ = closed()
+            prong_fn = lambda sq: self.end(x_end, squeeze=sq)
             return (
-                (box_closed, lambda sq: self.end(x_end, squeeze=sq), self.insertion_trajectory()),
+                ({"catch": box_closed, "prong": prong_fn(0.0)}, self.insertion_trajectory()),
                 {
+                    "prong_fn": prong_fn,
                     "release_squeeze": self.BARB_H,
                     "retain_offsets": [(self.PULL_SLACK, 0.0, 0.0),
                                        (0.0, 0.0, -0.4),
@@ -358,7 +360,7 @@ class ToggleClasp(Clasp):
     def joints(self, name, x_end, closed):
         def resolve():
             ring_closed, toggle_closed = closed()
-            return (ring_closed, toggle_closed), {"x_mouth_closed": x_end + self.NECK}
+            return ({"pocket": ring_closed, "bar": toggle_closed},), {"x_mouth_closed": x_end + self.NECK}
 
         return [self.tbar.bind(name=name, resolve=resolve)]
 
@@ -459,9 +461,11 @@ class LatchClasp(Clasp):
     def joints(self, name, x_end, closed):
         def resolve():
             catch_closed, _ = closed()
+            prong_fn = lambda sq: self.end(x_end, squeeze=sq)
             return (
-                (catch_closed, lambda sq: self.end(x_end, squeeze=sq), self.fold_trajectory(x_end)),
+                ({"catch": catch_closed, "prong": prong_fn(0.0)}, self.fold_trajectory(x_end)),
                 {
+                    "prong_fn": prong_fn,
                     "squeeze_limit": self.TOOTH + 0.2,
                     "release_squeeze": self.TOOTH,
                     "retain_offsets": [(self.PULL_SLACK, 0.0, 0.0),

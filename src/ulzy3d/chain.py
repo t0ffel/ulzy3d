@@ -270,7 +270,7 @@ class Chain:
             self.hinge.bind(
                 name=f"{self.name}/hinge[{i}]({names[i]}->{names[i + 1]})",
                 resolve=lambda i=i, xc=xc: (
-                    (self._pieces[i], self._pieces[i + 1], xc),
+                    ({"a": self._pieces[i], "b": self._pieces[i + 1]}, xc),
                     {"max_angle": max_bend},
                 ),
             )

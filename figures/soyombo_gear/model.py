@@ -138,7 +138,9 @@ class GearSoyombo(SolidPiece):
     def joints(self):
         def resolve():
             body, hub, *planets = self._solids.values()
-            return (hub, body, planets), {}
+            parts = {"hub": hub, "ring": body,
+                     **{f"planet{k}": p for k, p in enumerate(planets)}}
+            return (parts,), {}
         return [self.gears.bind(name=f"{self.name}/gears", resolve=resolve)]
 
     def summary(self) -> str:

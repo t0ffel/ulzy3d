@@ -107,10 +107,10 @@ def test_sliding_clearance_catches_a_screw_a_little_off():
     the gap is lost first."""
     a = TOY.assembled()
     off = replace(TOY.seam.lattice, rate=1.05 * TOY.screw.rate)
-    errs = off.check_mechanics(a["ink"], a["ground"], steps=12)
+    errs = off.check_mechanics({"inner": a["ink"], "outer": a["ground"]}, steps=12)
     tight = [e for e in errs if "gap" in e and "slid" in e]
     assert tight and tight[0].startswith(f"slid +{off.travel / 12:.1f} mm")
-    assert not TOY.seam.lattice.check_mechanics(a["ink"], a["ground"], steps=12)
+    assert not TOY.seam.lattice.check_mechanics({"inner": a["ink"], "outer": a["ground"]}, steps=12)
 
 
 def test_toy_slides_only_along_its_screw():
@@ -211,7 +211,7 @@ def test_notch_within_the_band_and_the_parts_screw_apart_both_ways():
     assert (a["ink"].slice(z) - inside).is_empty()                  # the notch
     assert not (a["ink"].slice(z - 0.2) - inside).is_empty()        # the lip under it
     j = FLAT.seam.lattice
-    assert j.check_mechanics(a["ink"], a["ground"], steps=6) == []
+    assert j.check_mechanics({"inner": a["ink"], "outer": a["ground"]}, steps=6) == []
 
 
 # The layers of a slanted wall step out from it, and two parts' steps, out of line once the
@@ -239,7 +239,7 @@ def test_swept_parts_keep_their_gap_and_slide_apart():
     a = SWEPT.assembled()
     assert [len(m.decompose()) for m in a.values()] == [1, 1]
     assert a["ink"].min_gap(a["ground"], 1.0) >= SWEPT.seam.gap - 0.01
-    assert not SWEPT.seam.lattice.check_mechanics(a["ink"], a["ground"], steps=6)
+    assert not SWEPT.seam.lattice.check_mechanics({"inner": a["ink"], "outer": a["ground"]}, steps=6)
     for poly in SWEPT.seam.sections["hole"].to_polygons():           # nothing float32 would merge
         p = np.asarray(poly)
         assert np.linalg.norm(p - np.roll(p, 1, axis=0), axis=1).min() >= 0.9 * SWEEP_TOL

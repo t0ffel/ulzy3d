@@ -1,20 +1,21 @@
 """RollerBearing: flat print-in-place roller bearing (manifold3d)."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
-from manifold3d import CrossSection, Manifold, OpType
+from manifold3d import CrossSection, Manifold
 
-from .base import Joint
+from .base import Mechanism
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap, run_motion
 from ..limits import DEFAULT_LIMITS, PrintLimits
 
 HIT = 1e-3      # mm^3, overlap that counts as a collision
 
 
 @dataclass(frozen=True)
-class RollerBearing(Joint):
+class RollerBearing(Mechanism):
     """Two races round a ring of rollers, axis along z, printed flat with no cage.
 
     The rollers are hourglasses: a ridge round either race runs in their waists, so the races
@@ -159,73 +160,164 @@ class RollerBearing(Joint):
             errs.append(f"rollers can bunch up and leave {self.widest_deg:.0f} deg without any")
         return errs
 
-    def _escape(self, inner: Manifold, outer: Manifold, roller: Manifold, way: int,
-                push_race: bool) -> float | None:
-        """How far the inner race (or else the roller alone) goes along the axis before it is
-        stopped, to 0.1 mm, None if never. The roller, at angle 0, dodges as well as it can."""
-        slack = np.linspace(-2 * self.gap, 2 * self.gap, 9)
-        for d in np.arange(0.1, self.height, 0.1):
-            race = inner.translate((0, 0, way * d)) if push_race else inner
-            shares = np.linspace(0, 1, 9) if push_race else [1.0]
-            if not any((r ^ race).volume() < HIT and (r ^ outer).volume() < HIT
-                       for f in shares for x in slack
-                       for r in [roller.translate((x, 0, way * d * f))]):
-                return float(d)
-        return None
+    def part_names(self) -> tuple[str, ...]:
+        return ("inner", "outer", *(f"roller{k}" for k in range(self.n_rollers)))
 
-    def _lean(self, inner: Manifold, outer: Manifold, roller: Manifold) -> int:
-        """How far (whole deg) the races let the roller, at angle 0, lean over along the ring.
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        gaps = [RestGap("inner", "outer", limits.min_gap, tol=1e-3, look=1.0)]
+        for k in range(self.n_rollers):
+            r = f"roller{k}"
+            rn = f"roller{(k + 1) % self.n_rollers}"
+            gaps.append(RestGap(r, "inner", limits.min_gap, tol=1e-3, look=1.0))
+            gaps.append(RestGap(r, "outer", limits.min_gap, tol=1e-3, look=1.0))
+            gaps.append(RestGap(r, rn, limits.min_gap, tol=1e-3, look=1.0))
+        return gaps
+
+    def collision_pairs(self) -> list[CollisionPair]:
+        rollers = tuple(f"roller{k}" for k in range(self.n_rollers))
+        return [("outer", ("inner", *rollers))]
+
+    def _lean_motion(self) -> Motion:
+        """How far (whole deg) the races let roller0 lean over along the ring.
         Its neighbours do not count: they can bunch up elsewhere and leave it room to fall.
         Leaning, its middle may move as well, in towards the axis or out and up or down: about
         any point it leans as about its middle and moved. (Along the ring the races are the same
         everywhere.)"""
-        races = inner + outer
-        centred = roller.translate((-self.pitch_r, 0, -self.height / 2))
         reach = 2 * (self.gap + self.lip)
-        moves = [(x, 0, z) for x in np.linspace(-2 * self.gap, 2 * self.gap, 17)
+        moves = [(float(x), float(z)) for x in np.linspace(-2 * self.gap, 2 * self.gap, 17)
                  for z in np.linspace(-reach, reach, 9)]
-        for deg in range(1, 91):
-            leaning = centred.rotate((deg, 0, 0)).translate((self.pitch_r, 0, self.height / 2))
-            if not any((leaning.translate(m) ^ races).volume() < HIT for m in moves):
-                return deg - 1
-        return 90
+        p, h = self.pitch_r, self.height
 
-    def check_mechanics(self, inner: Manifold, outer: Manifold, rollers: Sequence[Manifold], *,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        """outer: the outer race with whatever is built onto it."""
-        if len(rollers) != self.n_rollers:
-            return [f"expected {self.n_rollers} rollers, got {len(rollers)}"]
-        errs = []
-        named = {"inner race": inner, "outer race": outer,
-                 **{f"roller {k}": r for k, r in enumerate(rollers)}}
-        errs += [f"{n} is in pieces or empty" for n, m in named.items() if len(m.decompose()) != 1]
+        def lean_pose(parts: Parts, deg: float, s: tuple[float, float]) -> dict[str, Manifold]:
+            x, z = s
+            centred = parts["roller0"].translate((-p, 0, -h / 2))
+            leaning = centred.rotate((deg, 0, 0)).translate((p + x, 0, h / 2 + z))
+            return {"inner": parts["inner"], "outer": parts["outer"], "roller0": leaning}
 
-        def near(a, b):
-            g = named[a].min_gap(named[b], 1.0)
-            if g >= limits.min_gap - 1e-3:
-                return []
-            return [f"{a} to {b}: {g:.2f} mm < {limits.min_gap:.2f} mm"]
+        return Motion(
+            name="lean",
+            samples=range(1, 91),
+            pose=lean_pose,
+            kind="blocked",
+            pairs=[("roller0", ("inner", "outer"))],
+            hit_vol=HIT,
+            max_travel=self.max_lean + 1,
+            slack=moves,
+        )
 
-        errs += near("inner race", "outer race")
-        for k in range(self.n_rollers):
-            errs += near(f"roller {k}", "inner race") + near(f"roller {k}", "outer race")
-            errs += near(f"roller {k}", f"roller {(k + 1) % self.n_rollers}")
+    def motions(self, *args, **kwargs) -> list[Motion]:
+        rollers = tuple(f"roller{k}" for k in range(self.n_rollers))
+        x_slack = np.linspace(-2 * self.gap, 2 * self.gap, 9)
+        pull_slack = [(float(x), float(f)) for f in np.linspace(0, 1, 9) for x in x_slack]
+        roller_slack = [float(x) for x in x_slack]
+        samples = np.arange(0.1, self.height, 0.1)
+        escape_pairs: list[CollisionPair] = [("roller0", "inner"), ("roller0", "outer")]
 
-        still = Manifold.batch_boolean([inner, *rollers], OpType.Add)
-        for deg in np.arange(5.0, 360.0, 5.0):
-            if (outer.rotate((0, 0, deg)) ^ still).volume() > HIT:
-                errs.append(f"outer race jams when turned {deg:.0f} deg")
-                break
+        def pull_pose(way: int):
+            def pose(parts: Parts, d: float, s: tuple[float, float]) -> dict[str, Manifold]:
+                x, f = s
+                return {
+                    "inner": parts["inner"].translate((0, 0, way * d)),
+                    "outer": parts["outer"],
+                    "roller0": parts["roller0"].translate((x, 0, way * d * f)),
+                }
+            return pose
 
-        for way, name in ((1, "up"), (-1, "down")):
-            play = self._escape(inner, outer, rollers[0], way, push_race=True)
-            if play is None:
-                errs.append(f"inner race falls out {name}")
-            elif play > self.max_play:
-                errs.append(f"inner race slides {play:.1f} mm {name} > {self.max_play:.1f} mm")
-            if self._escape(inner, outer, rollers[0], way, push_race=False) is None:
-                errs.append(f"rollers fall out {name}")
-        lean = self._lean(inner, outer, rollers[0])
-        if lean > self.max_lean:
-            errs.append(f"rollers lean over {lean} deg > {self.max_lean} deg")
-        return errs
+        def roller_pose(way: int):
+            def pose(parts: Parts, d: float, x: float) -> dict[str, Manifold]:
+                return {
+                    "inner": parts["inner"],
+                    "outer": parts["outer"],
+                    "roller0": parts["roller0"].translate((x, 0, way * d)),
+                }
+            return pose
+
+        return [
+            Motion(
+                name="spin",
+                samples=np.arange(5.0, 360.0, 5.0),
+                pose=lambda p, deg, _s: {**p, "outer": p["outer"].rotate((0, 0, deg))},
+                kind="clear",
+                pairs=[("outer", ("inner", *rollers))],
+                hit_vol=HIT,
+            ),
+            Motion(
+                name="pull_up",
+                samples=samples,
+                pose=pull_pose(1),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=HIT,
+                max_travel=self.max_play,
+                slack=pull_slack,
+            ),
+            Motion(
+                name="roller_up",
+                samples=samples,
+                pose=roller_pose(1),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=HIT,
+                slack=roller_slack,
+            ),
+            Motion(
+                name="pull_down",
+                samples=samples,
+                pose=pull_pose(-1),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=HIT,
+                max_travel=self.max_play,
+                slack=pull_slack,
+            ),
+            Motion(
+                name="roller_down",
+                samples=samples,
+                pose=roller_pose(-1),
+                kind="blocked",
+                pairs=escape_pairs,
+                hit_vol=HIT,
+                slack=roller_slack,
+            ),
+            self._lean_motion(),
+        ]
+
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "spin":
+            return [f"outer race jams when turned {result.fail_q:.0f} deg"]
+        if motion.name.startswith("pull_"):
+            way = motion.name.removeprefix("pull_")
+            if result.stop_q is None:
+                return [f"inner race falls out {way}"]
+            return [f"inner race slides {result.stop_q:.1f} mm {way} > {self.max_play:.1f} mm"]
+        if motion.name.startswith("roller_"):
+            way = motion.name.removeprefix("roller_")
+            if result.stop_q is None:
+                return [f"rollers fall out {way}"]
+            return [f"rollers slide {result.stop_q:.1f} mm {way} > {self.max_play:.1f} mm"]
+        if motion.name == "lean":
+            lean = 90 if result.stop_q is None else int(result.stop_q) - 1
+            return [f"rollers lean over {lean} deg > {self.max_lean} deg"]
+        return super().describe(motion, result)
+
+    def _lean(self, inner: Manifold, outer: Manifold, roller: Manifold) -> int:
+        """How far (whole deg) the races let the roller, at angle 0, lean over along the ring."""
+        res = run_motion(
+            self._lean_motion(),
+            {"inner": inner, "outer": outer, "roller0": roller},
+            self.collision_pairs(),
+        )
+        return 90 if res.stop_q is None else int(res.stop_q) - 1
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        *,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        """parts: 'inner', 'outer' (with whatever is built onto it), and 'roller0'..'rollerN-1'."""
+        if isinstance(parts, Mapping) and "inner" in parts and "outer" in parts:
+            roller_keys = [k for k in parts if k.startswith("roller")]
+            if len(roller_keys) != self.n_rollers and len(roller_keys) + 2 == len(parts):
+                return [f"expected {self.n_rollers} rollers, got {len(roller_keys)}"]
+        return super().check_mechanics(parts, limits=limits)

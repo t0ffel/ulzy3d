@@ -1,12 +1,13 @@
 """RevoluteHinge: print-in-place barrel hinge."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from .base import Joint
+from .motion import CollisionPair, Motion, MotionResult, Parts, RestGap
 from ..limits import DEFAULT_LIMITS, PrintLimits
-from .solids import box, gap, moved, overlap, rod_y, turned_y
+from .solids import box, moved, overlap, rod_y, turned_y
 
 
 @dataclass(frozen=True)
@@ -105,30 +106,57 @@ class RevoluteHinge(Joint):
             )
         return errs
 
-    def check_mechanics(self, part_a, part_b, axis_x: float, max_angle: float = 45.0,
-                        angles: Sequence[float] | None = None,
-                        limits: PrintLimits = DEFAULT_LIMITS) -> list[str]:
-        errs = []
-        rest_overlap = overlap(part_a, part_b)
-        if rest_overlap >= 1e-6:
-            errs.append(f"rest overlap {rest_overlap:.4f} mm^3 between mating hinge parts")
-        dist = gap(part_a, part_b, limits.min_gap + 1.0)
-        if dist < limits.min_gap - 1e-6:
-            errs.append(f"print-in-place clearance {dist:.3f} mm < min_gap {limits.min_gap:.2f} mm")
+    def part_names(self) -> tuple[str, str]:
+        return ("a", "b")
 
+    def collision_pairs(self) -> list[CollisionPair]:
+        return [("a", "b")]
+
+    def rest_gaps(self, limits: PrintLimits = DEFAULT_LIMITS) -> list[RestGap]:
+        return [RestGap("a", "b", limits.min_gap, tol=1e-6, look=limits.min_gap + 1.0)]
+
+    def motions(self, axis_x: float, max_angle: float = 45.0,
+                angles: Sequence[float] | None = None, **kwargs) -> list[Motion]:
+        if angles is None:
+            angles = (-max_angle, -0.5 * max_angle, 0.5 * max_angle, max_angle)
+        return [
+            Motion(
+                name="swing",
+                samples=tuple(angles),
+                pose=lambda p, deg, _s: {"a": p["a"], "b": self.turned(p["b"], axis_x, deg)},
+                kind="clear",
+                hit_vol=1e-6,
+            )
+        ]
+
+    def describe(self, motion: Motion, result: MotionResult) -> list[str]:
+        if motion.name == "swing":
+            return [f"hinge jams at {result.fail_q:+.1f} deg (overlap {result.overlap_vol:.4f} mm^3)"]
+        return super().describe(motion, result)
+
+    def check_mechanics(
+        self,
+        parts: Parts,
+        axis_x: float,
+        max_angle: float = 45.0,
+        *,
+        angles: Sequence[float] | None = None,
+        limits: PrintLimits = DEFAULT_LIMITS,
+    ) -> list[str]:
+        return super().check_mechanics(
+            parts, axis_x, max_angle=max_angle, angles=angles, limits=limits
+        )
+
+    def check_extra(self, parts: Parts, axis_x: float, max_angle: float = 45.0, *,
+                    results: Mapping[str, MotionResult],
+                    limits: PrintLimits = DEFAULT_LIMITS, **kwargs) -> list[str]:
+        errs = []
         # 3-axis translational capture: pin holds X and Z, outer knuckles hold Y
         rad_shift = max(0.0, self.radial_pin_clearance) + 0.25
         ax_shift = max(0.0, self.axial_gap) + 0.25
         for axis_label, shift in (("x", (rad_shift, 0, 0)),
                                   ("y", (0, ax_shift, 0)),
                                   ("z", (0, 0, rad_shift))):
-            if overlap(part_a, moved(part_b, *shift)) <= 0.01:
+            if overlap(parts["a"], moved(parts["b"], *shift)) <= 0.01:
                 errs.append(f"hinge not captured along +{axis_label} (shift {shift} did not collide)")
-
-        if angles is None:
-            angles = (-max_angle, -0.5 * max_angle, 0.5 * max_angle, max_angle)
-        for deg in angles:
-            vol = overlap(part_a, self.turned(part_b, axis_x, deg))
-            if vol >= 1e-6:
-                errs.append(f"hinge jams at {deg:+.1f} deg (overlap {vol:.4f} mm^3)")
         return errs

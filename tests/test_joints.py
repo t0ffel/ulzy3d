@@ -128,11 +128,11 @@ class HingedSnapCuff:
         tongue_0 = self.tongue_piece(0.0)
         catch_closed = moved(catch, self.tongue_x0 + self.NECK)
         return [
-            self.hinge.bind(catch, tongue_0, axis_x=self.hx, max_angle=45.0, name="cuff/hinge"),
+            self.hinge.bind({"a": catch, "b": tongue_0}, axis_x=self.hx, max_angle=45.0, name="cuff/hinge"),
             self.snap.bind(
-                catch_closed,
-                self.tongue_piece,
+                {"catch": catch_closed, "prong": tongue_0},
                 CantileverSnap.linear_trajectory(self.tongue_l + 0.5, step=0.5),
+                prong_fn=self.tongue_piece,
                 release_squeeze=self.barb_h,
                 retain_offsets=[(0.5, 0.0, 0.0), (0.0, 0.0, -0.4), (0.0, 0.0, 0.4)],
                 name="cuff/snap",
@@ -215,12 +215,12 @@ def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():
     hx = 8 + h.d
 
     # Valid baseline passes
-    h.verify(left, right, hx, max_angle=45.0)
+    h.verify({"a": left, "b": right}, hx, max_angle=45.0)
 
     # Obstructing tab over the hinge blocks rotation at 30 deg
     blocked_left = left + box(8, hx + 0.5, 0, 2.0, h.thickness, h.thickness + 2.0)
     right_tall = right + box(x_right - 0.3, x_right + 4, 0, 2.0, h.thickness, h.thickness + 2.0)
-    errs = h.check_mechanics(blocked_left, right_tall, hx, max_angle=45.0)
+    errs = h.check_mechanics({"a": blocked_left, "b": right_tall}, hx, max_angle=45.0)
     assert any("jams" in e for e in errs)
 
     # Removing the pin breaks X/Z translational capture
@@ -230,7 +230,7 @@ def test_revolute_hinge_mechanics_catch_jam_and_missing_capture():
         + h.knuckle(hx, 7.9, 0, seg)
         + h.knuckle(hx, 7.9, w - seg, w)
     )
-    errs_no_pin = h.check_mechanics(pinless_left, right, hx, max_angle=30.0)
+    errs_no_pin = h.check_mechanics({"a": pinless_left, "b": right}, hx, max_angle=30.0)
     assert any("not captured along +x" in e for e in errs_no_pin)
 
 
@@ -282,7 +282,9 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
         t += cuff.snap.fork(x0, m, yc, z0=0.0, tooth_fn=None, squeeze=sq)
         return t
 
-    errs_noflex = cuff.snap.check_mechanics(catch_closed, barbless, traj)
+    errs_noflex = cuff.snap.check_mechanics(
+        {"catch": catch_closed, "prong": barbless(0.0)}, traj, prong_fn=barbless
+    )
     assert any("never deflect" in e for e in errs_noflex)
     assert any("fails to retain" in e for e in errs_noflex)
 
@@ -290,13 +292,22 @@ def test_cantilever_snap_mechanics_catch_jam_nonlatch_and_noflex():
     windowless = box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T)
     windowless -= box(-1, cuff.cav_l, cuff.SIDE_WALL, cuff.W - cuff.SIDE_WALL, -1, cuff.CAV_TOP)
     windowless_closed = moved(windowless, cuff.tongue_x0 + cuff.NECK)
-    errs_nonlatch = cuff.snap.check_mechanics(windowless_closed, cuff.tongue_piece, traj)
+    errs_nonlatch = cuff.snap.check_mechanics(
+        {"catch": windowless_closed, "prong": cuff.tongue_piece(0.0)},
+        traj,
+        prong_fn=cuff.tongue_piece,
+    )
     assert any("fails to latch" in e for e in errs_nonlatch)
 
     # 3. Solid plug inside cavity jams insertion altogether
     jammed_closed = moved(box(0, cuff.BOX_L, 0, cuff.W, 0, cuff.T), cuff.tongue_x0 + cuff.NECK)
     # every squeeze collides, so each pose tries them all: a few poses and squeezes will do
-    errs_jam = cuff.snap.check_mechanics(jammed_closed, cuff.tongue_piece, traj[::4], squeeze_step=0.5)
+    errs_jam = cuff.snap.check_mechanics(
+        {"catch": jammed_closed, "prong": cuff.tongue_piece(0.0)},
+        traj[::4],
+        prong_fn=cuff.tongue_piece,
+        squeeze_step=0.5,
+    )
     assert any("jams" in e for e in errs_jam)
 
 
@@ -343,7 +354,7 @@ def test_tbar_joint_invariants_and_mechanics():
 
     ring = j.cut_pocket(box(0, j.pocket_len + 3.0, 0, j.width, 0, j.thickness), 0.0)
     toggle = box(-2.0, 0.0, 0, j.width, 0, j.thickness) + j.build_tbar(-2.0, 0.0)
-    j.verify(ring, toggle, x_mouth_closed=0.0)
+    j.verify({"pocket": ring, "bar": toggle}, x_mouth_closed=0.0)
 
     # Invariant failures: thin roof, narrow bearing, tiny window
     assert any("roof thickness" in e for e in replace(j, roof_z=3.2).check_invariants())
@@ -352,11 +363,11 @@ def test_tbar_joint_invariants_and_mechanics():
 
     # Mechanics failure: floor across underside blocks drop-in insertion
     blocked_ring = ring + box(j.end_wall, j.end_wall + 2.0, 0, j.width, 0, 0.4)
-    assert any("jams" in e for e in j.check_mechanics(blocked_ring, toggle))
+    assert any("jams" in e for e in j.check_mechanics({"pocket": blocked_ring, "bar": toggle}))
 
     # Mechanics failure: full-width open top lets bar escape upward
     roofless = ring - box(-1, j.pocket_len + 1, 0, j.width, j.roof_z - 0.1, j.thickness + 1)
-    assert any("escapes upward" in e for e in j.check_mechanics(roofless, toggle))
+    assert any("escapes upward" in e for e in j.check_mechanics({"pocket": roofless, "bar": toggle}))
 
 
 # ====================================== Negative Controls: ScrewSlideJoint
@@ -378,6 +389,10 @@ def test_screw_slide_joint_invariants_catch_bad_dovetail():
     assert any("morphological survival" in e for e in thin_neck.check_invariants())
 
 
+def _wedge_parts(wedges):
+    return {f"wedge{k}": w for k, w in enumerate(wedges)}
+
+
 @pytest.mark.slow
 def test_screw_slide_joint_mechanics_catch_coarse_faceting_and_uncaptured_sectors():
     # Coarse vertical slicing (2 divisions over 30 mm with 4.5 deg/mm twist -> 67.5 deg/slice)
@@ -389,17 +404,17 @@ def test_screw_slide_joint_mechanics_catch_coarse_faceting_and_uncaptured_sector
         sector_r=16.0,
         slices_per_mm=0.07,
     )
-    errs = coarse.check_mechanics(coarse.build_wedges())
-    assert any("3D min_gap" in e for e in errs)
+    errs = coarse.check_mechanics(_wedge_parts(coarse.build_wedges()))
+    assert any("wedge0 to wedge1" in e and "gap" in e for e in errs)
     assert any("screw slide jams" in e for e in errs)
 
     # Plain sectors with no dovetails fail 3D radial capture
     plain = ScrewSlideJoint(height=20.0, n_wedges=6, neck_w=0.01, neck_l=0.01,
                             head_w=0.02, head_l=0.01, head_s=0.005)
-    plain_wedges = [
+    plain_wedges = _wedge_parts([
         plain.build_wedges()[k]
         for k in range(plain.n_wedges)
-    ]
+    ])
     assert any("not captured radially" in e for e in plain.check_mechanics(plain_wedges))
 
 
@@ -408,23 +423,23 @@ STOPPED = ScrewSlideJoint(height=30.0, n_wedges=8, sector_r=16.0, stop_zone=(2.0
 
 @pytest.mark.slow
 def test_screw_slide_joint_mechanics_catch_wedges_that_slide_apart():
-    STOPPED.verify(STOPPED.build_wedges())
+    STOPPED.verify(_wedge_parts(STOPPED.build_wedges()))
 
     # no end stops: every wedge slides out of both neighbours
     endless = replace(STOPPED, stop_zone=None)
-    errs = endless.check_mechanics(endless.build_wedges())
+    errs = endless.check_mechanics(_wedge_parts(endless.build_wedges()))
     assert len([e for e in errs if "slides right out" in e]) == 2 * endless.n_wedges
     assert len(errs) == 2 * endless.n_wedges          # and nothing else is wrong with it
 
     # a body that leaves the grooves open at the top: only the way up is free
     lid_off = [w.trim_by_plane((0, 0, -1), -20.0) for w in STOPPED.build_wedges()]
-    errs = STOPPED.check_mechanics(lid_off)
+    errs = STOPPED.check_mechanics(_wedge_parts(lid_off))
     out = [e for e in errs if "slides right out" in e]
     assert len(out) == STOPPED.n_wedges and all("up" in e for e in out)
 
     # stops no deeper than the play in the seam are dodged by leaning the wedge over
     shallow = replace(STOPPED, stop_l=0.1)
-    assert any("gives way" in e for e in shallow.check_mechanics(shallow.build_wedges()))
+    assert any("gives way" in e for e in shallow.check_mechanics(_wedge_parts(shallow.build_wedges())))
 
 
 POSTED = replace(STOPPED, post_r=4.0)
@@ -441,7 +456,7 @@ def test_screw_post_belongs_to_one_wedge():
 
 @pytest.mark.slow
 def test_screw_post_lets_every_wedge_slide_round_it():
-    assert not POSTED.check_mechanics(POSTED.build_wedges())
+    assert not POSTED.check_mechanics(_wedge_parts(POSTED.build_wedges()))
 
 
 def test_screw_post_too_wide_is_refused():
@@ -485,13 +500,17 @@ def test_roller_bearing_invariants_catch_bad_flat_steps():
         assert any(message in e for e in replace(rail, **change).check_invariants()), message
 
 
+def _roller_parts(inner: Manifold, outer: Manifold, rollers: list[Manifold]) -> dict[str, Manifold]:
+    return {"inner": inner, "outer": outer, **{f"roller{k}": r for k, r in enumerate(rollers)}}
+
+
 @pytest.mark.slow
 def test_roller_bearing_on_flat_rails_leans_less():
     """8s on flat rails hold a roller upright where hourglasses on slopes let it lean."""
     slopes = RollerBearing()
     rail = replace(slopes, flank=0.0, lip=0.4)
     inner, outer, rollers = rail.build()
-    assert not rail.check_mechanics(inner, outer, rollers)
+    assert not rail.check_mechanics(_roller_parts(inner, outer, rollers))
     assert rail._lean(inner, outer, rollers[0]) <= slopes._lean(*slopes.build()[:2],
                                                                  slopes.build()[2][0]) - 8
 
@@ -500,30 +519,40 @@ def test_roller_bearing_on_flat_rails_leans_less():
 def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
     base = RollerBearing()
     inner, outer, rollers = base.build()
-    base.verify(inner, outer, rollers)
+    base.verify(_roller_parts(inner, outer, rollers))
 
     # straight rollers in straight races: nothing holds anything
     straight = replace(base, r_mid=base.r_end, foot=0.0)
-    errs = straight.check_mechanics(*straight.build())
+    errs = straight.check_mechanics(_roller_parts(*straight.build()))
     for way in ("up", "down"):
         assert f"inner race falls out {way}" in errs and f"rollers fall out {way}" in errs
 
     # long shallow flanks hold, but let the races rattle
     loose = replace(base, r_mid=2.2, end=1.0, flank=2.5)
-    assert any("slides" in e for e in loose.check_mechanics(*loose.build()))
+    assert any("slides" in e for e in loose.check_mechanics(_roller_parts(*loose.build())))
 
     # barrels in grooves, as first printed: they fell over
     barrels = replace(base, r_mid=base.r_end, r_end=base.r_mid)
-    assert barrels.check_mechanics(*barrels.build()) == ["rollers lean over 90 deg > 22 deg"]
+    assert barrels.check_mechanics(_roller_parts(*barrels.build())) == ["rollers lean over 90 deg > 22 deg"]
 
     # something on the outer race reaches over the rollers: free as printed, not when turned
     peg = Manifold.cylinder(1.0, 0.5).translate((base.pitch_r + 2.9, 0, base.height - 1.0))
     finger = outer + peg.rotate((0, 0, 180 / base.n_rollers))
-    assert any("jams" in e for e in base.check_mechanics(inner, finger, rollers))
+    assert any("jams" in e for e in base.check_mechanics(_roller_parts(inner, finger, rollers)))
 
     fat = [k.scale((1.1, 1.1, 1.0)) for k in rollers]
-    assert any("mm <" in e for e in base.check_mechanics(inner, outer, fat))
-    assert base.check_mechanics(inner, outer, rollers[1:]) == ["expected 18 rollers, got 17"]
+    assert any("mm <" in e for e in base.check_mechanics(_roller_parts(inner, outer, fat)))
+    assert base.check_mechanics(_roller_parts(inner, outer, rollers[1:])) == ["expected 18 rollers, got 17"]
+
+
+@pytest.mark.slow
+def test_roller_bearing_dodging_escape_catches_lip_play():
+    """With lip=0.2 on the default hourglass bearing, dodging finds 1.1 mm play (naive no-dodge
+    finds 0.6 mm), so max_play=1.0 must still report the race sliding."""
+    bearing = replace(RollerBearing(), lip=0.2, max_play=1.0)
+    errs = bearing.check_mechanics(_roller_parts(*bearing.build()))
+    assert "inner race slides 1.1 mm up > 1.0 mm" in errs
+    assert "inner race slides 1.1 mm down > 1.0 mm" in errs
 
 
 # ---------- RollerBearing as it moves: rollers bunch up, the inner race slides into their gap
@@ -618,31 +647,35 @@ def test_planetary_gears_invariants_catch_bad_parameters():
         assert any(message in e for e in replace(base, **change).check_invariants()), message
 
 
+def _gear_parts(hub: Manifold, ring: Manifold, planets: list[Manifold]) -> dict[str, Manifold]:
+    return {"hub": hub, "ring": ring, **{f"planet{k}": p for k, p in enumerate(planets)}}
+
+
 @pytest.mark.slow
 def test_planetary_gears_mechanics_catch_loose_jammed_and_fused_gears():
     base = PlanetaryGears()
     hub, ring, planets = base.build()
-    base.verify(hub, ring, planets)
+    base.verify(_gear_parts(hub, ring, planets))
 
     # something on the ring reaches over the planets: free as printed, not when turned
     post = (Manifold.cylinder(1.0, 0.5).translate((base.orbit_r, 0, base.height - 1.0))
             .rotate((0, 0, 180 / base.n_planets)))
-    assert any("ring jams" in e for e in base.check_mechanics(hub, ring + post, planets))
+    assert any("ring jams" in e for e in base.check_mechanics(_gear_parts(hub, ring + post, planets)))
 
     # a planet put in half a tooth off
     off = (planets[0].translate((-base.orbit_r, 0, 0)).rotate((0, 0, 180 / base.planet_teeth))
            .translate((base.orbit_r, 0, 0)))
-    errs = base.check_mechanics(hub, ring, [off, *planets[1:]])
-    assert any("planet 0 to hub" in e for e in errs) and any("gears jam" in e for e in errs)
+    errs = base.check_mechanics(_gear_parts(hub, ring, [off, *planets[1:]]))
+    assert any("planet0 to hub" in e for e in errs) and any("gears jam" in e for e in errs)
 
-    assert base.check_mechanics(hub, ring, planets[1:]) == ["expected 6 planets, got 5"]
+    assert base.check_mechanics(_gear_parts(hub, ring, planets[1:])) == ["expected 6 planets, got 5"]
 
 
 @pytest.mark.slow
 def test_planetary_gears_mechanics_catch_straight_teeth():
     """Nothing holds them along the axis."""
     straight = replace(PlanetaryGears(), helix_deg=0.0, foot=0.01)
-    errs = straight.check_mechanics(*straight.build())
+    errs = straight.check_mechanics(_gear_parts(*straight.build()))
     for way in ("up", "down"):
         assert f"hub falls out {way}" in errs and f"planets fall out {way}" in errs
 
@@ -710,15 +743,17 @@ def test_height_to_hold_is_the_hold_turned_round():
 
 def test_bayonet_socket_mechanics_catch_what_does_not_close_or_hold():
     base = BayonetSocket()
-    ball, hoop, cap = Manifold.sphere(base.ball_r, 96), base.hoop(), base.cap()
-    base.verify(ball, hoop, cap)
+    centre = (0, 0, base.height / 2)
+    ball, hoop, cap = Manifold.sphere(base.ball_r, 96).translate(centre), base.hoop(), base.cap()
+    base.verify({"ball": ball, "body": hoop, "cap": cap})
 
     def errors(ball=ball, hoop=hoop, cap=cap):
-        return " / ".join(base.check_mechanics(ball, hoop, cap))
+        return " / ".join(base.check_mechanics({"ball": ball, "body": hoop, "cap": cap}))
 
     assert "does not click" in errors(hoop=hoop - base.bumps())
     late = replace(base, bump_at=33.0)
-    assert "bumps press on the closed cap" in late.check_mechanics(ball, late.hoop(), late.cap())
+    assert "bumps press on the closed cap" in late.check_mechanics(
+        {"ball": ball, "body": late.hoop(), "cap": late.cap()})
 
     # no lugs: nothing holds the cap, and with it the ball
     tube = Manifold.cylinder(20, 30) - Manifold.cylinder(20, base.collar_r + 0.01, -1, 160)
@@ -735,8 +770,9 @@ def test_bayonet_socket_mechanics_catch_what_does_not_close_or_hold():
     assert "cap jams" in errors(hoop=hoop + post)
 
     # balls too big, too small, and not round
-    assert "ball comes within" in errors(ball=ball.scale((1.01,) * 3))
-    small = errors(ball=ball.scale((0.94,) * 3))
+    ball0 = Manifold.sphere(base.ball_r, 96)
+    assert "ball comes within" in errors(ball=ball0.scale((1.01,) * 3).translate(centre))
+    small = errors(ball=ball0.scale((0.94,) * 3).translate(centre))
     assert "out of the front" in small and "out of the back" in small
-    wart = ball + Manifold.sphere(2.5, 24).translate((base.ball_r, 0, 0)).rotate((0, 0, 38))
+    wart = (ball0 + Manifold.sphere(2.5, 24).translate((base.ball_r, 0, 0)).rotate((0, 0, 38))).translate(centre)
     assert "ball does not go in" in errors(ball=wart)
