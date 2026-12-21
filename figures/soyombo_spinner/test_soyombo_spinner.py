@@ -22,9 +22,10 @@ R, OUT = E["sun_radius_mm"], f.PIECE.outlines
 # every figure's, for 2.5, and the flame 0.204 to make up for it: body (10555.660986, 8237.971214).
 # And when the scroll was read from its drawing and bent, its grooves' edges a little other: body
 # (10555.054831, 8245.358743). And when the licks were made to follow the flame's outline: body
-# (10555.759533, 8245.205216).
+# (10555.759533, 8245.205216); and to end by their distance from it: body (10557.347568,
+# 8243.377594).
 SHAPES = {
-    "body": (10557.347568, 8243.377594),
+    "body": (10557.887285, 8242.298823),
     "inner": (1879.46006, 1942.439552),
     "roller0": (142.112464, 202.910164),
 }
@@ -128,7 +129,7 @@ def test_moon_chart_spans_the_moon():
 
 
 def test_licks_run_where_they_were_drawn_by_hand():
-    left, right, middle = parts.licks(FLAME, narrowest=16, above=77)
+    left, right, middle = parts.licks(FLAME, clear=6.5, above=77)
     for line, points in ((left, [(-46, -6), (-46, 16), (-38, 35), (-41, 48)]),
                          (middle, [(4, 80), (3, 90), (-2, 100)])):
         for p in points:
@@ -187,9 +188,9 @@ def shifted(d, by):
     return replace(d, outline=d.outline.translate(by))
 
 
-def shorter(cloud):
-    """Cut off 0.5 mm from the race."""
-    near = CrossSection.circle(cloud.marks["ring"].r * (1 + 0.5 / R), 160)
+def shorter(cloud, reach=0.5):
+    """Cut off `reach` mm from the race."""
+    near = CrossSection.circle(cloud.marks["ring"].r * (1 + reach / R), 160)
     return replace(cloud, outline=cloud.outline ^ near, engraving=cloud.engraving ^ near)
 
 
@@ -222,6 +223,9 @@ SPOILED = [
     (Drawings(moon_cloud=narrow(MOON_CLOUD)), "webs wide enough", "section"),
     (Drawings(flame_cloud=shorter(FLAME_CLOUD)), "webs join", "mesh"),
     (Drawings(moon_cloud=shorter(MOON_CLOUD)), "webs join", "mesh"),
+    (Drawings(flame_cloud=shorter(FLAME_CLOUD, 1.6)), "webs wide enough", "section"),   # it touches
+    (Drawings(moon_cloud=shorter(MOON_CLOUD, R / 6 + 0.1)), "webs wide enough", "section"),
+    (dict(flame_distance_mm=2.9), "webs wide enough", "section"),
     (Drawings(flame=TWO_TONGUES), "flame has three tongues", "algebra"),
     (dict(flame_distance_mm=6.0), "webs join", "mesh"),     # too far for its cloud
     (dict(most_lean_deg=5), "bearing works", "mesh"),
@@ -265,6 +269,23 @@ def test_lock_is_stale_when_redrawn():
     wider = replace(FLAME, outline=FLAME.outline.scale((1.01, 1)))
     with pytest.raises(ValueError, match="stale lock"):
         design(draw=Drawings(flame=wider)).lock()
+
+
+def test_lock_is_stale_when_only_the_strip_is_moved():
+    x0, y0, x1, y1 = MOON_SCROLL.strip
+    moved = Drawings(moon_scroll=replace(MOON_SCROLL, strip=(x0, y0 + 0.1, x1, y1 + 0.1)))
+    assert {k for k, v in moved.hashes().items() if v != DRAWINGS.hashes()[k]} == {"moon_scroll"}
+
+
+@pytest.mark.parametrize("name, values", [
+    ("sun_radius_mm", (22.9, 23.0, 23.1, 23.2, 23.4, 23.7, 24.0, 24.2, 24.5, 25.0, 26.0)),
+    ("flame_distance_mm", (1.2, 1.4, 1.6, 1.7, 1.9, 2.0)),
+    ("flat_thickness_mm", (5.0, 5.5, 7.0)),
+    ("cord_height_in_flame", (47, 49, 51)),
+])
+def test_what_is_free_to_change_is(name, values):
+    refused = {x: errs for x in values if (errs := design(choices={name: x}).refused("section"))}
+    assert refused == {}
 
 
 def test_every_drawing_is_checked_and_hashed():

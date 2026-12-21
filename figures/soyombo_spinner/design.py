@@ -28,7 +28,7 @@ LIMITS = DEFAULT_LIMITS
 LINE = 0.42             # mm, a line of plastic as sliced
 SLIVER = 0.15           # mm^2, of a wedge's tip between two grooves, too thin to print: let pass
 GROOVE = 0.6            # mm, an engraved line at least: narrower, it closes up
-LICK_SPARE = 0.4        # mm, a tongue is wider than its lick needs where that ends: it leans there
+LICK_SPARE = 0.05       # mm, more than a line of plastic round a lick's end
 MOST_OFF = 0.3          # mm, centre of mass to the axis
 MOON_OFF = 1 / 720      # of its area, how far the moon of circles may differ from the drawing
 
@@ -57,13 +57,13 @@ def _bearing(env) -> RollerBearing:
 
 
 def _licks(draw: Drawings, env) -> list[np.ndarray]:
-    """Their lines: each ends where its tongue leaves a line of plastic either side of it, and
-    LICK_SPARE; the middle one begins a wall over the cord's hole."""
+    """Their lines: each ends where a line of plastic and LICK_SPARE are left round its end, inside
+    the bevel; the middle one begins a wall over the cord's hole."""
     end, scale = env["lick_end_mm"], env["flame_scale"]
     tip, up = parts.EYE_TIP
-    narrowest = end + 2 * (env["edge_bevel_mm"] + LINE) + LICK_SPARE
+    clear = end / 2 + env["edge_bevel_mm"] + LINE + LICK_SPARE
     over = up + tip + env["cord_bevel_mm"] + env["min_xy_wall"] + end / 2
-    return parts.licks(draw.flame, narrowest=narrowest / scale,
+    return parts.licks(draw.flame, clear=clear / scale,
                        above=env["cord_height_in_flame"] + over / scale)
 
 
@@ -203,7 +203,10 @@ def _hairlines(env, b) -> list[str]:
 
 def _narrowest(env, b) -> float:
     wide = connectors.widths(b.outlines.web, env["sun_radius_mm"])
-    return min(wide) if len(wide) >= 2 else 0.0         # one to the flame, one to the moon
+    if len(wide) < 2:                   # one to the flame, one to the moon
+        return 0.0
+    o = b.outlines
+    return min(*wide, connectors.grip(o.clouds[0].web, o.flame), connectors.grip(o.clouds[1].web, o.moon))
 
 
 def _islands(env, b) -> list[str]:
@@ -327,7 +330,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         (emblem["web_height_mm"] - emblem["engraving_depth_mm"] >= given["load_z_wall"]
          ).named("webs bear").because("under their own curls the webs still carry flame and moon"),
         (Measure("webs wide enough", "section", _narrowest) >= 5 * LIMITS.min_xy_wall).because(
-            "just outside the race, where the gaps are cut across"),
+            "just outside the race, and half a millimetre into flame and moon: a web that only touches "
+            "them snaps off"),
         Constraint("prints without supports", "mesh", prints(LIMITS), "slopes, shelves and islands"),
     ]
     evidence = [

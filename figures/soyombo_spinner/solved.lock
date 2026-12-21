@@ -3,12 +3,12 @@
   "binding": [],
   "solved_for": {
    "drawn": {
-    "flame": "'01a469c1f76a'",
-    "flame_cloud": "'07369909b5bf'",
+    "flame": "'e1e6b531bd7a'",
+    "flame_cloud": "'a6ee06ecc69d'",
     "joint": "'RollerBearing(height=8.0, n_rollers=18, r_mid=1.8, r_end=2.9, end=1.6, flank=1.2, gap=0.3, lip=0.0, between=0.4, wall=2.25, foot=0.3, max_play=1.0, max_lean=22, segments=160)'",
-    "moon": "'de02724be841'",
-    "moon_cloud": "'110972442892'",
-    "moon_scroll": "'80a351a8c611'",
+    "moon": "'4af7efe04cfc'",
+    "moon_cloud": "'4ef553df88e6'",
+    "moon_scroll": "'c0de76651855'",
     "segments": "160"
    },
    "limits": {

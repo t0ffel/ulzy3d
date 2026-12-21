@@ -7,7 +7,7 @@ from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from ulzy3d.drawings import Drawing
 from ulzy3d.emblem import disc, moon_circles
-from ulzy3d.relief import disc_chain
+from ulzy3d.relief import disc_chain, to_edge
 
 BENT_STEP = 0.02        # of the moon's thickness, the straight sides a bent line is made of
 EYE_TIP = (0.35, 2.9)   # mm, the cord's hole is a drop: radius of its tip, and how far up that is
@@ -92,47 +92,58 @@ def tongues(flame: Drawing) -> int:
     return len(_cut(flame, 0.4 * bulb(flame)[1]))
 
 
-def licks(flame: Drawing, *, narrowest: float, above: float) -> list[np.ndarray]:
+def licks(flame: Drawing, *, clear: float, above: float) -> list[np.ndarray]:
     """The lines the licks run along, left, right, middle, from the lower end up: midway between
-    their tongue's edges, as far as it is `narrowest` wide, the middle one from `above` on. Flame
-    units about the bulb's centre. None on a flame without three tongues."""
-    r = bulb(flame)[1]
+    their tongue's edges, as far as they are `clear` of the outline all round, the middle one from
+    `above` on. Flame units about the bulb's centre. None on a flame without three tongues."""
+    centre, r = bulb(flame)
     if tongues(flame) != 3:
         return []
-    top = flame.outline.bounds()[3] - bulb(flame)[0][1]
+    top = flame.outline.bounds()[3] - centre[1]
     cuts = [(up, _cut(flame, up)) for up in np.arange(-r / 2, top, LICK_CUT)]
     parted = next(up for up, c in cuts if len(c) == 3) + 3 * LICK_CUT      # clear of the bulb
     lines = []
     for side in (0, -1):
         line = []
         for up, c in cuts:
-            if up < parted:
-                continue
-            x0, x1 = c[side]
-            if len(c) < 3 or x1 - x0 < narrowest:
-                break
-            line.append(((x0 + x1) / 2, up))
+            if up >= parted:
+                if len(c) < 3:
+                    break
+                line.append((sum(c[side]) / 2, up))
         if not line:
             return []
         far, at = np.hypot(*line[0]), np.arctan2(*line[0][::-1])
         down = at + np.radians(np.arange(LICK_TAIL, 0, -3)) * (1 if side == 0 else -1)
         lines.append(np.vstack([far * np.c_[np.cos(down), np.sin(down)], line]))
-    line = []
-    for up in np.arange(above, top, LICK_CUT):
-        x0, x1 = min(_cut(flame, up), key=lambda c: abs(c[0] + c[1]))
-        if x1 - x0 < narrowest:
-            break
-        line.append(((x0 + x1) / 2, up))
-    return [_smooth(q) for q in (*lines, line) if len(q) > 1]
+    lines.append(np.array([(sum(min(_cut(flame, up), key=lambda c: abs(sum(c)))) / 2, up)
+                           for up in np.arange(above, top, LICK_CUT)]).reshape(-1, 2))
+    edge = flame.outline.to_polygons()[0] - centre
+    ended = [_until(q, to_edge(q, edge) - clear) for q in map(_smooth, (q for q in lines if len(q) > 1))]
+    return [_evenly(q) for q in ended if len(q) > 1]
 
 
-def _smooth(line) -> np.ndarray:
-    """80 points along it, evenly, each the mean of the 9 about it; its ends stay."""
-    p = np.asarray(line)
+def _until(line: np.ndarray, spare: np.ndarray) -> np.ndarray:
+    """The line from its start to where `spare`, given at its points, runs out."""
+    out = np.flatnonzero(spare < 0)
+    if not len(out):
+        return line
+    k = out[0]
+    if k == 0:
+        return line[:0]
+    t = spare[k - 1] / (spare[k - 1] - spare[k])
+    return np.vstack([line[:k], line[k - 1] + t * (line[k] - line[k - 1])])
+
+
+def _evenly(p: np.ndarray, n: int = 80) -> np.ndarray:
+    """`n` points along it, as far from each other."""
     s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
-    at = np.linspace(0, s[-1], 80)
-    even = np.pad(np.c_[np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])], ((4, 4), (0, 0)),
-                  mode="reflect", reflect_type="odd")
+    at = np.linspace(0, s[-1], n)
+    return np.c_[np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])]
+
+
+def _smooth(line: np.ndarray) -> np.ndarray:
+    """Even points along it, each the mean of the 9 about it; its ends stay."""
+    even = np.pad(_evenly(np.asarray(line)), ((4, 4), (0, 0)), mode="reflect", reflect_type="odd")
     return np.column_stack([np.convolve(q, np.full(9, 1 / 9), "valid") for q in even.T])
 
 

@@ -106,13 +106,13 @@ it only where it would reach through the race to the rollers. The clouds scale w
 
 ## The licks
 
-- A side lick runs up the middle of its tongue, midway between the edges at each height, from where the tongue parts from the bulb to where it is
-  too narrow: the lick's end, and a bead and the bevel on either side. Below, it goes on for 30 deg round the bulb's centre.
+- A side lick runs up the middle of its tongue, midway between the edges at each height, from where the tongue parts from the bulb to where the
+  lick's end would come nearer the bevel than a line of plastic. Below, it goes on for 30 deg round the bulb's centre.
 - The middle one starts a wall above the cord's hole and ends by the same rule.
 - The bulb's radius is half the outline's greatest width, its centre that far above `foot`.
 
 Tried: the midpoints are today's hand-set points within 2.5 flame units, 0.5 mm, and side by side the two look alike. Two things were just over today's tests, and are put
-right by ending each lick 0.4 mm of tongue sooner: 0.06 mm^2 of lick in the rim at the tips, and a sliver of 0.20 mm^2 where 0.15 is allowed. The tests stay as they are; the ends give way.
+right by ending each lick where its end is a line of plastic and 0.05 mm clear of the bevel all round: 0.06 mm^2 of lick in the rim at the tips, and a sliver of 0.20 mm^2 where 0.15 is allowed. The tests stay as they are; the ends give way.
 
 A flame without three tongues is refused by a rule of its own.
 
@@ -128,7 +128,7 @@ A flame without three tongues is refused by a rule of its own.
 | engraving leaves a rim: a bead inside the bevel | section | physical |
 | engraving leaves no slivers over 0.15 mm^2 | section | physical |
 | grooves at least 0.6 mm wide | section | physical: a drawn groove shrinks towards the horns |
-| webs bear: `web_height_mm` - `engraving_depth_mm` >= `load_z_wall`; each at least 5 walls wide | section | physical |
+| webs bear: `web_height_mm` - `engraving_depth_mm` >= `load_z_wall`; each at least 5 walls wide, at the race and 0.5 mm into flame or moon | section | physical |
 | webs join: body in one piece; webs clear of the rollers | mesh | function |
 | flame, race and moon apart on the front | mesh | design |
 | balanced: centre of mass within 0.3 mm of the axis | mesh | function |

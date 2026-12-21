@@ -23,7 +23,7 @@ class Drawings:
 
     def hashes(self) -> dict[str, str]:
         """A short hash of each, for the lock: the same on any machine, another if redrawn."""
-        return {d.name: fingerprint(d.outline, d.engraving or CrossSection(), *([*m.at, m.r] for _, m in sorted(d.marks.items())))
+        return {d.name: fingerprint(d.outline, d.engraving or CrossSection(), d.tile or (), d.strip or (), *([*m.at, m.r] for _, m in sorted(d.marks.items())))
                 for d in self.sources}
 
 
