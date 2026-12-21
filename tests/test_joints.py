@@ -526,6 +526,16 @@ def test_roller_bearing_mechanics_catch_loose_jammed_and_fused_bearings():
     assert base.check_mechanics(inner, outer, rollers[1:]) == ["expected 18 rollers, got 17"]
 
 
+@pytest.mark.slow
+def test_roller_bearing_dodging_escape_catches_lip_play():
+    """With lip=0.2 on the default hourglass bearing, dodging finds 1.1 mm play (naive no-dodge
+    finds 0.6 mm), so max_play=1.0 must still report the race sliding."""
+    bearing = replace(RollerBearing(), lip=0.2, max_play=1.0)
+    errs = bearing.check_mechanics(*bearing.build())
+    assert "inner race slides 1.1 mm up > 1.0 mm" in errs
+    assert "inner race slides 1.1 mm down > 1.0 mm" in errs
+
+
 # ---------- RollerBearing as it moves: rollers bunch up, the inner race slides into their gap
 
 SLOPES = RollerBearing()        # hourglasses: the first printed spinner, a gap wider than a roller
