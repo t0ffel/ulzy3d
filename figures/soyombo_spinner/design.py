@@ -12,8 +12,7 @@ import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold
 
 from ulzy3d import plate
-from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit, minimize,
-                           override)
+from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit, minimize)
 from ulzy3d.design.rules import prints
 from ulzy3d.emblem import SEGMENTS, disc, slab
 from ulzy3d.joints import RollerBearing
@@ -215,7 +214,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         "load_z_wall": limit(LIMITS, "load_z_wall", "mm", "a level skin that bears a load"),
         "elephant_foot": limit(LIMITS, "elephant_foot", "mm", "the first layers stand back this far "
                                                               "along the bearing's gaps"),
-        "cord_hole": override(2.5, LIMITS.cord_hole, "mm", "across, at the drop's round end"),
+        "cord_hole": limit(LIMITS, "cord_hole", "mm", "across, at the drop's round end"),
     }
     layer = given["layer"]
 

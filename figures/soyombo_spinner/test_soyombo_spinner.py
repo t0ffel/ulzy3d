@@ -18,9 +18,10 @@ R, OUT = E["sun_radius_mm"], f.PIECE.outlines
 
 # part: volume, surface area. Recorded again when the flame's scale was worked out from the balance,
 # 0.2036 for 0.2035, and the sun's radius made 23.3 for 23.3022; before that: body (10556.197933,
-# 8237.621932), inner (1880.824144, 1942.670574).
+# 8237.621932), inner (1880.824144, 1942.670574). And again when the cord's hole became 3 mm across,
+# every figure's, for 2.5, and the flame 0.204 to make up for it: body (10555.660986, 8237.971214).
 SHAPES = {
-    "body": (10555.660986, 8237.971214),
+    "body": (10555.054831, 8245.358743),
     "inner": (1879.46006, 1942.439552),
     "roller0": (142.112464, 202.910164),
 }
@@ -135,7 +136,7 @@ def test_every_number_and_rule_says_what_it_rests_on():
 def test_names_say_their_units():
     ends = {"mm": "_mm", "deg": "_deg"}
     for k, v in DESIGN.vars.items():
-        if v.source not in ("limit", "override"):
+        if v.source != "limit":
             assert k.endswith(ends.get(v.unit, "")) and (v.unit or not k.endswith(tuple(ends.values()))), k
 
 
