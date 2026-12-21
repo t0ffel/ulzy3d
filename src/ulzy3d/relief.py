@@ -130,6 +130,19 @@ def ridge(outline: np.ndarray, edge: float, slope: float) -> Manifold:
     return solid
 
 
+def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold:
+    """What to cut from a `ridge` to hang it by, `height` tall at least. Its front bevel follows
+    the faces, as deep on the ridge as beside it."""
+    over = 0.2
+
+    def on_faces(q):
+        return np.c_[q[:, :2], q[:, 2] + edge + slope * to_edge(q[:, :2], outline)]
+    front = Manifold.cylinder(bevel + over, r, r + bevel + over, 48).translate((*at, -bevel))
+    back = Manifold.cylinder(bevel + 1, r + bevel + 1, r, 48).translate((*at, -1))
+    return (Manifold.cylinder(height + 1, r, r, 48).translate((*at, -1)) + back
+            + front.refine_to_length(0.2).warp_batch(on_faces))
+
+
 def rounded(section: CrossSection, r: float, tidy: float = 0.005) -> CrossSection:
     """Sharp points rounded for the fingers: `r` mm off and back on. `tidy`: mm the outline may
     move to lose points the arcs left on straight edges; 0 keeps all."""

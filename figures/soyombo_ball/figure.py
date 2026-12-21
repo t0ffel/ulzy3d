@@ -1,4 +1,4 @@
-"""The ball Soyombo put together: parts and connectors into the pieces that are printed."""
+"""The ball Soyombo put together: parts and bridges into the pieces that are printed."""
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
@@ -6,10 +6,10 @@ from functools import cached_property
 import numpy as np
 from manifold3d import Manifold
 
+from ulzy3d.bridges import Bridges
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.piece import LoosePiece
 
-from .connectors import Bridges
 from .parts import Ring, Sun
 
 SPACE = 6.0             # mm, between pieces on the plate

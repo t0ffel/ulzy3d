@@ -9,19 +9,18 @@ from pathlib import Path
 
 import numpy as np
 
-from ulzy3d import plate
 from ulzy3d.band import band_thin
+from ulzy3d.bridges import Bridges
 from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit,
                            minimize)
-from ulzy3d.design.rules import prints
+from ulzy3d.design.rules import hanging_tilt, prints, wall_round
 from ulzy3d.emblem import SEGMENTS, slab
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.limits import DEFAULT_LIMITS
-from ulzy3d.relief import along, ridge, rounded, to_edge, within
+from ulzy3d.relief import along, hang_hole, ridge, rounded
 
 from . import parts
-from .connectors import Bridges
 from .drawings import DRAWINGS, Drawings
 from .figure import BallSoyombo, Built
 
@@ -86,8 +85,8 @@ def _builder(draw: Drawings):
 
         def make() -> Built:
             rays = slab(draw.rays(ring_r), socket.height - socket.rim, bevel).translate((0, 0, socket.rim))
-            hole = parts.hang_hole(hang_at, env["cord_hole"] / 2, bevel, outline, edge, slope,
-                                   2 * socket.height)
+            hole = hang_hole(hang_at, env["cord_hole"] / 2, bevel, outline, edge, slope,
+                             2 * socket.height)
             return Built(
                 sun=parts.sun(socket.ball_r, socket.foot, env["pin_hole_radius_mm"],
                               env["pin_length_mm"], _pin_deep(env), env["push_fit"], draw.band,
@@ -105,18 +104,12 @@ def _builder(draw: Drawings):
 # ------------------------------------------------------------------ what the rules measure
 
 def _cord_wall(env, b) -> float:
-    """From the hole's bevel to the flame's edge; below 0 where it breaks out."""
-    at = np.array([b.hang_at])
-    inside = 1 if within(at, b.flame_outline)[0] else -1
-    return inside * float(to_edge(at, b.flame_outline)[0]) - env["cord_hole"] / 2 - env["edge_bevel_mm"]
+    """From the hole's bevel to the flame's edge."""
+    return wall_round(b.hang_at, b.flame_outline, env["cord_hole"] / 2 + env["edge_bevel_mm"])
 
 
 def _tilt(env, b) -> float:
-    """Deg off upright, hung by the cord's hole."""
-    solids = [plate.from_manifold(m) for m in b.assembled().values()]
-    mass = np.array([plate.volume(p) for p in solids])
-    x, y, _ = mass @ np.array([plate.centre_of_mass(p) for p in solids]) / mass.sum()
-    return float(abs(np.degrees(np.arctan2(b.hang_at[0] - x, b.hang_at[1] - y))))
+    return hanging_tilt(b.assembled().values(), b.hang_at)
 
 
 def _stands_clear(env, b) -> list[str]:

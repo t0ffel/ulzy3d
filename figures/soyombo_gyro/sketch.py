@@ -6,7 +6,8 @@ Every ring is a slice of a ball, outside and inside, so it turns right over with
 same gap all the way. The pins are 45 deg cones in conical sockets: they print lying down without
 supports. All is worked out from the few numbers at the top.
 
-Run by `make sketch FIG=soyombo_gyro`. Writes build/soyombo_gyro/soyombo_gyro.png and .3mf.
+Run by `make sketch FIG=soyombo_gyro`. Writes build/soyombo_gyro/sketch.png and .3mf. The model is
+`model.py`; this stays as the first draft.
 """
 from itertools import combinations
 from pathlib import Path
@@ -180,8 +181,8 @@ def main():
         sheet.paste(s, (x, (sheet.height - s.height) // 2))
         x += s.width
     OUT.mkdir(parents=True, exist_ok=True)
-    sheet.save(OUT / f"{NAME}.png")
-    plate.export_3mf({NAME: [plate.from_manifold(m) for m in flat.values()]}, OUT / f"{NAME}.3mf")
+    sheet.save(OUT / "sketch.png")
+    plate.export_3mf({NAME: [plate.from_manifold(m) for m in flat.values()]}, OUT / "sketch.3mf")
     print("wrote", OUT)
 
 

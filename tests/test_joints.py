@@ -14,6 +14,7 @@ from ulzy3d.joints import (
     BayonetSocket,
     CantileverSnap,
     DiamondDetent,
+    GimbalRings,
     RampBarb,
     RevoluteHinge,
     PlanetaryGears,
@@ -776,3 +777,74 @@ def test_bayonet_socket_mechanics_catch_what_does_not_close_or_hold():
     assert "out of the front" in small and "out of the back" in small
     wart = (ball0 + Manifold.sphere(2.5, 24).translate((base.ball_r, 0, 0)).rotate((0, 0, 38))).translate(centre)
     assert "ball does not go in" in errors(ball=wart)
+
+
+# =============================== GimbalRings
+
+
+def gimbal_parts(g):
+    hoop, rings = g.build()
+    return {"hoop": hoop, **{f"ring{k + 1}": r for k, r in enumerate(rings)}}
+
+
+@pytest.mark.parametrize("change, error", [
+    ({"pin_gap": 0.1}, "pin gap"),
+    ({"wall": 3.0}, "wall behind a socket"),
+    ({"height": 6.0}, "ring over a socket"),
+    ({"edge": 1.0}, "innermost ring's edge"),
+    ({"gap": 0.4}, "rub before the pins"),
+    ({"pin": 1.2}, "pins reach only"),
+    ({"n_rings": 5}, "no open middle"),
+    ({"height": 15.0}, "overhangs"),
+    ({"n_rings": 0}, "no ring"),
+])
+def test_gimbal_rings_invariants_catch_bad_parameters(change, error):
+    assert GimbalRings().check_invariants() == []
+    assert any(error in e for e in GimbalRings(**change).check_invariants())
+
+
+def test_gimbal_rings_only_the_pins_touch():
+    """Pushed as far as the pins let them, the rings themselves are still apart."""
+    g = GimbalRings(n_rings=1)
+    hoop, (ring,) = g.build()
+    bare = ring ^ Manifold.sphere(g.balls[0] + 0.001, 256).translate((0, 0, g.height / 2))
+    for way in ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1)):
+        pushed = bare.translate(tuple(g.play * w for w in way))
+        assert pushed.min_gap(hoop, 1.0) >= g.gap - g.play - 0.02, way
+
+
+def test_gimbal_rings_tumble_free_of_each_other():
+    g = GimbalRings()
+    hoop, rings = g.build()
+    for degs in ([90, 90, 90], [35, 40, 30], [180, 0, 90]):
+        solids = [hoop, *g.tumbled(rings, degs)]
+        assert all((a ^ b).volume() < 1e-3 for i, a in enumerate(solids) for b in solids[i + 1:])
+
+
+def lump_in_the_way(g, parts):
+    lump = Manifold.sphere(1.0, 24).translate((g.cavities[0], 0, 1.0))
+    return {"hoop": parts["hoop"] + lump}
+
+
+def pins_cut_off(g, parts):
+    """Only the balls' slices hold it, later than the pins would."""
+    return {"ring1": parts["ring1"] ^ Manifold.sphere(g.balls[0], 160).translate((0, 0, g.height / 2))}
+
+
+def hoop_bored_out(g, parts):
+    return {"hoop": parts["hoop"] - Manifold.cylinder(99, g.cavities[0] + g.pin + 0.6, -1, 160, True)}
+
+
+def swollen(g, parts):
+    return {"ring1": parts["ring1"].scale((1.01, 1.01, 1))}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("spoil, error", [
+    (None, None), (lump_in_the_way, "ring1 jams"), (pins_cut_off, "ring1 moves"),
+    (hoop_bored_out, "ring1 falls out +z"), (swollen, "hoop to ring1 gap")])
+def test_gimbal_rings_mechanics_catch_what_jams_or_falls_out(spoil, error):
+    g = GimbalRings(n_rings=1)
+    parts = gimbal_parts(g)
+    errs = g.check_mechanics({**parts, **(spoil(g, parts) if spoil else {})})
+    assert any(error in e for e in errs) if spoil else errs == []

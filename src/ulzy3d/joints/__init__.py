@@ -21,6 +21,8 @@ Primitives:
   PlanetaryGears  -- flat herringbone planetary gear set with rolling & capture sweep
   BayonetSocket   -- ring round a loose ball, closed by a bayonet cap, with
                      assembly, click & capture sweep
+  GimbalRings     -- rings one inside the other, each on two cone pins square to the
+                     last, with full-turn & capture sweep
 
 One module per mechanism, all on manifold3d (the boxy, flat ones through `solids`).
 `beam` and `base` use no CAD. The limits are the whole package's (ulzy3d.limits).
@@ -32,6 +34,7 @@ from ..limits import DEFAULT_LIMITS, PrintLimits
 from .base import BoundJoint, BoundMechanism, Joint, Mechanism, verify_all
 from .bayonet import BayonetSocket
 from .beam import cantilever_strain, max_cantilever_deflection
+from .gimbal import GimbalRings
 from .planetary import PlanetaryGears
 from .roller import RollerBearing
 from .lattice import ScrewLattice
@@ -50,6 +53,7 @@ __all__ = [
     "CantileverSnap",
     "DEFAULT_LIMITS",
     "DiamondDetent",
+    "GimbalRings",
     "Joint",
     "Mechanism",
     "Motion",

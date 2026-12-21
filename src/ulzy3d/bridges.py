@@ -1,12 +1,12 @@
-"""What holds the ball Soyombo's parts on: the low bridges from the ring to moon and flame, and
-how strong they are. Knows sizes and places, no drawing and no part. mm, N, MPa."""
+"""What holds a flat Soyombo's moon and flame on: the low bridges to them from the ring round the
+sun, and how strong they are. Knows sizes and places, no drawing and no part. mm, N, MPa."""
 from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
 from manifold3d import CrossSection, Manifold
 
-from ulzy3d.emblem import disc
+from .emblem import disc
 
 INTO_RING, INTO_MOON = 0.5, 1.5     # mm, how far a bridge runs into what it joins
 WIDEST = 1000.0                     # mm, no bridge is looked for beyond

@@ -1,5 +1,5 @@
 """The ball Soyombo's four parts, each a function of explicit numbers: sun, ring, moon, flame.
-Lengths in mm. None knows of the connectors that hold them together."""
+Lengths in mm. None knows of the bridges that hold them together."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -9,7 +9,6 @@ from ulzy3d.band import Band, band_ground_over
 from ulzy3d.emblem import SEGMENTS
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.lathe import lathe
-from ulzy3d.relief import to_edge
 
 
 # ------------------------------------------------------------------ the sun
@@ -61,18 +60,3 @@ def ring(socket: BayonetSocket, rays: Manifold, halo_r, halo_d) -> Ring:
                  SEGMENTS)
     inside = Manifold.cylinder(2 * h, halo_r + halo_d + 0.2, -1, SEGMENTS)
     return Ring(socket.hoop(), socket.cap() - halo + (rays - inside))
-
-
-# ------------------------------------------------------------------ flame and moon
-
-def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold:
-    """What to cut from the flame to hang it by, `height` tall at least. Its front bevel follows
-    the faces, as deep on the ridge as beside it."""
-    over = 0.2
-
-    def on_faces(q):
-        return np.c_[q[:, :2], q[:, 2] + edge + slope * to_edge(q[:, :2], outline)]
-    front = Manifold.cylinder(bevel + over, r, r + bevel + over, 48).translate((*at, -bevel))
-    back = Manifold.cylinder(bevel + 1, r + bevel + 1, r, 48).translate((*at, -1))
-    return (Manifold.cylinder(height + 1, r, r, 48).translate((*at, -1)) + back
-            + front.refine_to_length(0.2).warp_batch(on_faces))
