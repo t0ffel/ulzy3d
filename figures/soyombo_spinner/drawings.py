@@ -1,0 +1,25 @@
+"""What the spinner draws, in one record, so that any of it can be swapped. The outlines are the
+engine's (`ulzy3d.drawings`), as files to be redrawn; `parts` and `connectors` size and place them."""
+from dataclasses import dataclass, fields
+
+from ulzy3d.drawings import Drawing, fingerprint
+from ulzy3d.emblem import FLAME, MOON
+
+
+@dataclass(frozen=True)
+class Drawings:
+    flame: Drawing = FLAME
+    moon: Drawing = MOON        # not built from: the moon made of circles must look like it
+
+    @property
+    def sources(self) -> tuple[Drawing, ...]:
+        """All of them, for what each must keep."""
+        return tuple(getattr(self, k.name) for k in fields(self))
+
+    def hashes(self) -> dict[str, str]:
+        """A short hash of each, for the lock: the same on any machine, another if redrawn."""
+        return {d.name: fingerprint(d.outline, *([*m.at, m.r] for _, m in sorted(d.marks.items())))
+                for d in self.sources}
+
+
+DRAWINGS = Drawings()
