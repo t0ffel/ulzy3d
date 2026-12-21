@@ -1,5 +1,5 @@
-"""Sketch: the gyroscopic Soyombo. The sun hangs in two rings, one inside the other, each turning
-on two pins square to the last one's, so that it tumbles any way. Prints flat and in place, in one
+"""Sketch: the gyroscopic Soyombo. The sun is three rings, one inside the other, each turning on two
+pins square to the last one's, the middle left open. Prints flat and in place, in one
 go: nothing to put together, unlike soyombo_ball.
 
 Every ring is a slice of a ball, outside and inside, so it turns right over within the next at the
@@ -26,8 +26,10 @@ OUT = Path(__file__).resolve().parents[2] / "build" / NAME
 
 # picked
 RING_R = 22.0           # the fixed hoop, outside: sizes flame, moon and rays
-HEIGHT = 7.0            # of hoop and rings
-RINGS = 2               # that turn, between hoop and sun
+HEIGHT = 8.0            # of hoop and rings
+RINGS = 3               # that turn
+SKIN = 2.0              # what is left of a ring behind a socket: 1.2 is the least that prints
+EDGE = 2.0              # the innermost ring's wall at its edges: it holds no socket, so can be thinner
 PIN = 2.0               # a pin's cone: how far it stands out, and its radius at the foot
 PIN_GAP = 0.3           # square to the cone's face
 SPARE = 0.1             # the rings' gap over the pins' play, so that only the pins ever touch
@@ -38,23 +40,22 @@ MOON_BRIDGE, FLAME_BRIDGE = 16.0, 8.0
 # worked out
 PLAY = PIN_GAP * np.sqrt(2)     # how far a 45 deg cone moves, along its axis or across it
 GAP = PLAY + SPARE              # between the balls' faces
-WALL = PIN + PLAY - GAP + LIMITS.min_xy_wall        # a socket's depth and what is left behind it
+WALL = PIN + PLAY - GAP + SKIN      # a socket's depth and what is left behind it
 FOOT = LIMITS.elephant_foot
 MID = HEIGHT / 2
-CAVITIES = [RING_R - WALL - k * (WALL + GAP) for k in range(RINGS + 1)]
-BALLS = [c - GAP for c in CAVITIES]                 # the last is the sun
+CAVITIES = [RING_R - WALL - k * (WALL + GAP) for k in range(RINGS)]
+BALLS = [c - GAP for c in CAVITIES]
+BORE = np.sqrt(BALLS[-1] ** 2 - MID ** 2) - EDGE    # the open middle's radius: straight, so it prints
 
 
-def ball(r, foot, dome=False) -> Manifold:
+def ball(r, foot) -> Manifold:
     """A ball's slice, HEIGHT high about the origin, its edge on the bed set back by `foot`
-    (out for a cavity, as a negative one). dome: whole above."""
+    (out for a cavity, as a negative one)."""
     low = np.arcsin(-MID / r)
-    top = np.pi / 2 if dome else -low
-    a = np.linspace(low, top, 65)
-    side = [(r * np.cos(t) if not (dome and t == top) else 0.0, r * np.sin(t)) for t in a]
+    side = [(r * np.cos(t), r * np.sin(t)) for t in np.linspace(low, -low, 65)]
     z = side[0][1] + abs(foot)
     side = [(side[0][0] - foot, -MID), (np.sqrt(r * r - z * z), z), *(p for p in side if p[1] > z)]
-    return lathe([(0, -MID), *side, *([] if dome else [(0, MID)])], SEGMENTS)
+    return lathe([(0, -MID), *side, (0, MID)], SEGMENTS)
 
 
 def cones(r, axis, gap=0.0) -> Manifold:
@@ -72,9 +73,11 @@ def axis_of(k) -> str:
 
 
 def mechanism() -> list[Manifold]:
-    """Hoop, rings, sun, about the origin."""
+    """Hoop and rings, about the origin."""
     hoop = Manifold.cylinder(HEIGHT, RING_R, RING_R, SEGMENTS).translate((0, 0, -MID))
-    parts = [hoop, *(ball(r, FOOT) for r in BALLS[:-1]), ball(BALLS[-1], FOOT, dome=True)]
+    parts = [hoop, *(ball(r, FOOT) for r in BALLS)]
+    parts[-1] -= (Manifold.cylinder(2 * HEIGHT, BORE, BORE, SEGMENTS).translate((0, 0, -HEIGHT))
+                  + Manifold.cylinder(2 * FOOT, BORE + 2 * FOOT, BORE, SEGMENTS).translate((0, 0, -MID - FOOT)))
     for k, r in enumerate(BALLS):
         axis = axis_of(k)
         parts[k] = parts[k] - ball_cavity(CAVITIES[k]) - cones(r, axis, PIN_GAP)
@@ -122,7 +125,7 @@ def hits(a, b) -> bool:
 
 
 def report(parts, whole):
-    print(f"walls {WALL:.2f}, gap {GAP:.2f}, balls' radii {[round(float(r), 1) for r in BALLS]}")
+    print(f"walls {WALL:.2f}, open middle {2 * BORE:.1f} across, gap {GAP:.2f}, balls' radii {[round(float(r), 1) for r in BALLS]}")
     for k, (outer, inner) in enumerate(zip(parts, parts[1:])):
         axis = np.array([1, 0, 0] if axis_of(k) == "x" else [0, 1, 0])
         stuck = [d for d in range(0, 360, 5)
@@ -154,22 +157,22 @@ GOLD, SILVER, STEEL, FIRE = (226, 170, 60), (196, 206, 220), (120, 140, 170), (2
 
 def main():
     parts = mechanism()
-    names = ["body", *(f"ring{k + 1}" for k in range(RINGS)), "sun"]
+    names = ["body", *(f"ring{k + 1}" for k in range(RINGS))]
     fixed = body(parts[0])
 
     def at(angles):
         return {n: fixed if n == "body" else m.translate((0, 0, MID))
                 for n, m in zip(names, posed(parts, angles))}
-    flat = at([0] * (RINGS + 1))
+    flat = at([0] * RINGS)
     report(parts, flat)
 
-    colours = [GOLD, *([SILVER, STEEL] * RINGS)[:RINGS], FIRE]
+    colours = [GOLD, *([SILVER, STEEL] * RINGS)[:RINGS - 1], FIRE]
     # cut from top to bottom through the first and third pins, seen from the side
     half = Manifold.cylinder(60, RING_R, RING_R, 96) ^ Manifold.cube((50, 100, 60)).translate((-50, -50, 0))
     section = {n: (m ^ half).rotate((0, 0, -90)).rotate((-90, 0, 0))
                for n, m in flat.items()}
     shots = [render.picture([plate.from_manifold(m) for m in s.values()], size=800, tilt=t, colours=colours)
-             for s, t in ((flat, 0), (at([35, 40, 30][:RINGS + 1]), 40),
+             for s, t in ((flat, 0), (at([35, 40, 30][:RINGS]), 40),
                           (section, 0))]
     sheet = Image.new("RGB", (sum(s.width for s in shots), max(s.height for s in shots)), render.PAPER)
     x = 0
