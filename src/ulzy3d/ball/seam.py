@@ -38,6 +38,9 @@ class Seam:
                             travel=2 * R + 1.0, wall=self.wall)
 
     def _unwarp(self, cs: CrossSection) -> CrossSection:
+        """The section to extrude for the sign `cs` to be seen on top. A point of it is seen where
+        the ball's top is above it, and there the screw has turned by a known angle; turned back
+        by as much here, it shows exactly where it was drawn, but near the rim (see `charts`)."""
         t = self.top
         R, edge = t.sphere.radius, t.edge
         out = []

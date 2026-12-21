@@ -22,10 +22,16 @@ Bracelets and `soyombo_twist` still read their meander from the text grid in `or
    keep the two ends alike: they meet. In the naslakh, keep the black ring's two edges circles
    about the centre of `ring`: how far out they are is measured on them.
 2. `uv run pytest tests/test_drawings.py`: is it still what the figures need? If not, it says what
-   is missing or in the wrong place.
+   is missing or in the wrong place. For the naslakh also `uv run pytest tests/test_naslakh.py`: it
+   records how far out the ring's two edges are, 0.85 and 0.95 of `ring`, so a ring drawn wider,
+   narrower or elsewhere fails there.
 3. `make solve FIG=soyombo_ball`, or whichever figure uses it: its lock is stale. What follows
    from the drawing is worked out again; a rule that fails is named.
-4. `make test FIG=soyombo_ball`, the same figure. Only the recorded volumes and areas, `SHAPES`
-   (on the naslakh ball its mesh hashes too), may fail: look at the figure, then record the new ones.
+4. `make test FIG=soyombo_ball`, the same figure. Only recorded numbers may fail: look at the
+   figure, then record the new ones. On `soyombo_ball` they are the volumes and areas, `SHAPES`. On
+   `naslakh_ball_twist` they are the volumes, areas and mesh hashes; and, where a ring or a weight of
+   line drawn otherwise moves them, also the ring's width (0.10), what is solved (the twist, 76, first
+   of all), the hoop's thickness and the room at the notch. Record those of `tests/test_naslakh.py`
+   again too.
 5. For the flame also `make test FIG=soyombo_spinner`. The ornament engraved in the spinner's flame
    is drawn for this one, in code: if it no longer fits, the tests say so, and it needs redrawing too.

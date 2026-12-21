@@ -1,6 +1,6 @@
 # Shared parts in the engine, and the naslakh ball brought level: design
 
-Status: approved. Nothing is built yet.
+Status: built, on the branch `worktree-engine-shared-parts`.
 
 ## Intent
 

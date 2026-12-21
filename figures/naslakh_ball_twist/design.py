@@ -115,7 +115,8 @@ def _flat_above_bed(env, b, ring_in: float) -> float:
 
 def _notch_room(env, b, ring_in: float, ring_out: float) -> float:
     """mm left between the notch's top and the hoop's lower ledge, both above the ring's flat.
-    Where the hoop's ledge would be off the ball, how far off, below 0: there is no room."""
+    Where the hoop's ledge would be off the ball, how far off, below 0: there is no ledge to
+    measure to."""
     # as far out as `flat_depth` puts the hoop's ledge
     off = b.top.seam_r(ring_out) + b.seam.lattice.xy_gap + env["hoop_ledge_mm"] - b.sphere.radius
     if off > 0:
@@ -136,7 +137,9 @@ def _pulled_ring(env, b, ring_in: float) -> tuple[float, float]:
 
 def design(search: str = "twist_deg", *, choices: Mapping[str, float] = {},
            draw: Drawings = Drawings()) -> Design:
-    """`choices`: other values for what is picked, by name; `draw`: other drawings."""
+    """`choices`: other values for what is picked, by name; `draw`: other drawings. With the
+    radius searched and either given, their twist is solved first, here: about 10 s, and
+    `Infeasible` where no twist holds."""
     if search not in ("twist_deg", "ball_radius_mm"):
         raise ValueError(f"search is 'twist_deg' or 'ball_radius_mm', not {search!r}")
 

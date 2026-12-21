@@ -146,8 +146,9 @@ class Design:
 
         Where the searched variable has no value, its own or in `override`, it is solved first,
         up to the sections' rules, with what is in `override` standing; the rules up to `upto`
-        are then asked at that value, which is what `solve` would lock. Where none will do, what
-        stands against the last value tried, asked as if it were given."""
+        are then asked at that value. It is what the sections' rules give: where one of the built
+        piece's refuses it, `solve` goes further. Where none will do, what stands against the
+        last value tried, asked as if it were given."""
         v = self._searched()
         if v is not None and v.value is None and v.name not in override:
             try:

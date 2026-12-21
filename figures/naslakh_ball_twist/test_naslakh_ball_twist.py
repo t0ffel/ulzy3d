@@ -446,7 +446,7 @@ OVAL = Drawings(sign=replace(SIGN, outline=SIGN.outline.scale((1.05, 1))))
 
 SPOILED = [     # what a user can do: set a choice, or redraw
     ({"sign_in_balls": 1.0}, "ground widths"),
-    ({"strip_width_mm": 2.2}, "ink widths"),                # the ring is 1.98 wide
+    ({"strip_width_mm": 2.2}, "ink widths"),                # the ring, 1.98 wide, too; narrower strokes from 1.7
     ({"ring_ledge_mm": 1.2}, "ring behind notch"),
     ({"foot_radius_mm": 3.0}, "stands without a brim"),
     ({"ring_ledge_mm": 0.1}, "ring ledges"),

@@ -61,8 +61,8 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   for a finger to catch and pull the black part out by while the other hand holds the white
   hoop; the top keeps the ball's curve. Both parts' edges are bevelled 0.3 mm at the foot,
   so the first layer's squish does not catch. Its sketch,
-  `make sketch FIG=naslakh_ball_twist`, is the same design without twist, `naslakh_ball_straight`:
-  it slides straight, the sign exact from both ends.
+  `make sketch FIG=naslakh_ball_twist`, is the same design without twist, `naslakh_ball_straight`,
+  written to `build/naslakh_ball_straight/`: it slides straight, the sign exact from both ends.
 
 ## Adding a figure
 
@@ -101,7 +101,6 @@ it). What a second figure needs moves into the engine.
 ## Layout
 
 ```
-assets/                 reference images of the ornaments
 figures/NAME/           sketch.py, model.py, design.py, solved.lock (the last two optional),
                         test_NAME.py
 src/ulzy3d/             the engine
