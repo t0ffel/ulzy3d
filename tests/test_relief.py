@@ -15,7 +15,7 @@ from ulzy3d.pattern import (
     Stroke,
     StrokePath,
 )
-from ulzy3d.relief import along, normal_raise, ridge, stroke_section, wrap_relief
+from ulzy3d.relief import along, normal_raise, ridge, rounded, stroke_section, wrap_relief
 from printing import LAYER, MIN_XY_WALL
 
 
@@ -122,3 +122,10 @@ TWO = CrossSection.circle(1) + CrossSection.circle(1).translate((5, 0))
 def test_along_takes_one_outline_without_holes(section):
     with pytest.raises(ValueError, match="one outline"):
         along(section)
+
+
+def test_rounded_takes_points_off_and_leaves_straight_edges():
+    sq = CrossSection.square((10, 10), True)
+    got = rounded(sq, 1.0)
+    assert sq.area() - got.area() == pytest.approx(4 - np.pi, rel=0.02)
+    assert np.allclose(np.ravel(got.bounds()), np.ravel(sq.bounds()), atol=0.01)

@@ -5,6 +5,7 @@ that gives its scale. Named circles in it, its marks, are places others rely on.
 must keep is asked for in code, where a drawing is loaded, and `Drawing.check` sees to it.
 How to redraw one: README.md.
 """
+import hashlib
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
@@ -14,6 +15,7 @@ from typing import Literal
 
 import numpy as np
 from manifold3d import CrossSection, JoinType
+from numpy.typing import ArrayLike
 
 from ..relief import to_edge, within
 
@@ -304,3 +306,27 @@ def _even_odd(contours: list[np.ndarray]) -> CrossSection:
         c = CrossSection([p if area > 0 else p[::-1]])
         out = (out - c) + (c - out)
     return out
+
+
+# ------------------------------------------------------------------ what a lock holds
+
+def fingerprint(*items: CrossSection | ArrayLike) -> str:
+    """A short hash of shapes and numbers, for a lock: the same on any machine, another if one is
+    redrawn. Numbers count to 1e-4 mm, a shape's points from its lowest on, its outlines in order."""
+    kept = [_outlines(i) if isinstance(i, CrossSection) else _to_1e4(i) for i in items]
+    return hashlib.sha256(repr(kept).encode()).hexdigest()[:12]
+
+
+def _to_1e4(p: ArrayLike) -> list:
+    """To 1e-4 mm. The sum makes one zero of -0.0 and 0.0."""
+    return (np.round(np.asarray(p, float), 4) + 0.0).tolist()
+
+
+def _outlines(section: CrossSection) -> list:
+    """The outlines' points, each from its lowest on, in order."""
+    out = []
+    for p in section.to_polygons():
+        q = _to_1e4(p)
+        k = q.index(min(q))
+        out.append(q[k:] + q[:k])
+    return sorted(out)

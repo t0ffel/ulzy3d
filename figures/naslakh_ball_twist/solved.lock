@@ -5,11 +5,12 @@
   ],
   "solved_for": {
    "drawn": {
-    "band": "('#......#....', '#.####.#.##.', '#.#..#.#..#.', '#.##.#.####.', '#....#......')",
+    "band": "'1d23e889ccf5'",
+    "band_turn": "0.041666666666666664",
     "chart": "Orthographic(steep=1.0)",
     "divisions": "120",
-    "ring_in": "0.85",
-    "segments": "192"
+    "segments": "192",
+    "sign": "'969454fe8611'"
    },
    "limits": {
     "bead": 0.4,
@@ -34,6 +35,7 @@
    },
    "rules": {
     "behind meander": "mesh > 1.36",
+    "drawings keep what they must": "algebra",
     "finger catch": "mesh >= 0.98",
     "flat above the bed": "section > 0",
     "foot edges": "mesh >= 0.28",
@@ -44,39 +46,46 @@
     "ink one piece": "mesh",
     "ink widths": "section",
     "joint invariants": "section",
-    "lip holds a pull": "algebra lip >= 0.6",
+    "lip holds a pull": "algebra lip_mm >= 0.6",
+    "meander lines": "section",
+    "meander meets": "algebra",
     "moves": "mesh",
+    "notch clear of the hoop": "section >= 0",
     "prints without supports above the middle": "mesh",
     "ring behind notch": "mesh >= -0.02",
-    "ring ledges": "algebra ring_end >= 0.8",
+    "ring ledges": "algebra ring_ledge_mm >= 0.8",
     "stands without a brim": "section < 5"
    },
    "search": {
     "from": 0,
-    "goal": "maximize twist",
+    "goal": "maximize twist_deg",
     "step": 1.0,
     "to": 120
    },
    "values": {
-    "R": 22.5,
-    "band_depth": 0.7,
-    "band_n": 6,
-    "band_wall": 50.0,
-    "bevel": 0.3,
-    "foot_r": 11.0,
-    "gap": 0.2,
-    "hoop_end": 1.2,
-    "inset": 0.88,
+    "ball_radius_mm": 22.5,
+    "bead": 0.4,
+    "elephant_foot": 0.3,
+    "finger_catch": 1.0,
+    "foot_bevel_mm": 0.3,
+    "foot_radius_mm": 11.0,
+    "hoop_ledge_mm": 1.2,
     "layer": 0.2,
-    "lip": 1.5,
-    "notch": 1.0,
-    "ring_end": 0.8,
-    "ring_out": 0.95,
-    "sweep": 0.1,
-    "wall": 1.6
+    "lip_mm": 1.5,
+    "load_z_wall": 0.6,
+    "meander_depth_mm": 0.7,
+    "meander_repeats": 6,
+    "meander_wall_deg": 50.0,
+    "min_gap": 0.2,
+    "min_xy_wall": 1.2,
+    "notch_mm": 1.0,
+    "ring_ledge_mm": 0.8,
+    "sign_in_balls": 0.88,
+    "strip_width_mm": 1.6,
+    "sweep_mm": 0.1
    }
   },
-  "twist": 76.0,
-  "twist_max": 76.0
+  "twist_deg": 76.0,
+  "twist_deg_max": 76.0
  }
 }

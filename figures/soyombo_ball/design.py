@@ -10,13 +10,15 @@ from pathlib import Path
 import numpy as np
 
 from ulzy3d import plate
-from ulzy3d.design import Constraint, Design, Measure, calc, choice, derived, limit, minimize
+from ulzy3d.band import band_thin
+from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit,
+                           minimize)
+from ulzy3d.design.rules import prints
 from ulzy3d.emblem import SEGMENTS, slab
 from ulzy3d.joints import BayonetSocket
 from ulzy3d.joints.bayonet import height_to_hold
 from ulzy3d.limits import DEFAULT_LIMITS
-from ulzy3d.printcheck import check_piece
-from ulzy3d.relief import along, ridge, to_edge, within
+from ulzy3d.relief import along, ridge, rounded, to_edge, within
 
 from . import parts
 from .connectors import Bridges
@@ -75,8 +77,8 @@ def _builder(draw: Drawings):
         edge, slope, bevel = env["relief_edge_height_mm"], env["relief_slope"], env["edge_bevel_mm"]
         moon = draw.moon(ring_r, env["moon_size"])
         x0, _, x1, _ = moon.bounds()
-        outline = along(parts.rounded(draw.flame(ring_r, env["flame_size"]),
-                                      env["tip_rounding_mm"]))
+        outline = along(rounded(draw.flame(ring_r, env["flame_size"]),
+                                env["tip_rounding_mm"]))
         hang_at = draw.cord(ring_r, env["flame_size"])
         bridges = Bridges(ring_r, env["moon_distance_mm"], env["flame_distance_mm"],
                           env["bridge_thickness_mm"], env["moon_bridge_width_mm"] / 2,
@@ -92,7 +94,7 @@ def _builder(draw: Drawings):
                               env["meander_repeats"], env["meander_depth_mm"],
                               env["meander_wall_deg"]),
                 ring=parts.ring(socket, rays, env["halo_radius_mm"], env["halo_depth_mm"]),
-                moon=ridge(along(parts.rounded(moon, env["tip_rounding_mm"])), edge, slope),
+                moon=ridge(along(rounded(moon, env["tip_rounding_mm"])), edge, slope),
                 flame=ridge(outline, edge, slope) - hole,
                 bridges=bridges)
         return BallSoyombo(socket, make, pin_l=env["pin_length_mm"], moon_d=x1 - x0,
@@ -170,10 +172,6 @@ def _apart(env, b) -> list[str]:
 
 def _turns(env, b) -> list[str]:
     return [e for j in b.joints() for e in j.check_mechanics(LIMITS)]
-
-
-def _prints(env, b) -> list[str]:
-    return [f"{part}: {e}" for part, errs in check_piece(b, LIMITS).items() for e in errs]
 
 
 # ------------------------------------------------------------------ the design
@@ -310,11 +308,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
     v = {**given, **{k: x for title, group in sections.items() if title != "Limits"
                      for k, x in group.items()}}
 
-    for k, x in choices.items():
-        if k not in v or v[k].source != "choice":
-            raise ValueError(f"{NAME}: {k!r} is no choice; those are "
-                             f"{[n for n, u in v.items() if u.source == 'choice']}")
-        v[k].lo = v[k].hi = v[k].value = x
+    choose(NAME, v, choices)
 
     # ---- RULES -----------------------------------------------------------------------------
     wanted = [
@@ -327,7 +321,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         Constraint("socket invariants", "section",
                    lambda env, b: b.socket.check_invariants(LIMITS),
                    "the lock's walls, skins, clearances and click within the print limits"),
-        Constraint("meander lines", "section", lambda env, b: parts.band_thin(
+        Constraint("meander lines", "section", lambda env, b: band_thin(
             env["sun_radius_mm"], draw.band, env["meander_repeats"], LIMITS.min_xy_wall),
             "lines and grooves, where they are narrowest, nearest the poles; this is what stops the "
             "repeats"),
@@ -336,7 +330,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
          ).because("what is left over the hole's roof, under the meander's ground"),
         (Measure("wall round the cord", "section", _cord_wall) >= LIMITS.min_xy_wall).because(
             "it hangs by it; a smaller figure needs a larger flame_size"),
-        Constraint("prints without supports", "mesh", _prints, "slopes, shelves and islands"),
+        Constraint("prints without supports", "mesh", prints(LIMITS), "slopes, shelves and islands"),
     ]
     evidence = [
         (gap > STUCK_GAP).named("gap that rolls").because(

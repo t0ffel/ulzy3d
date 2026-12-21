@@ -3,17 +3,13 @@ Lengths in mm. None knows of the connectors that hold them together."""
 from dataclasses import dataclass
 
 import numpy as np
-from manifold3d import CrossSection, JoinType, Manifold, OpType
+from manifold3d import Manifold
 
+from ulzy3d.band import Band, band_ground_over
 from ulzy3d.emblem import SEGMENTS
 from ulzy3d.joints import BayonetSocket
-from ulzy3d.joints.lattice import narrow
 from ulzy3d.joints.lathe import lathe
 from ulzy3d.relief import to_edge
-
-Band = tuple[CrossSection, float]   # ground and height of a band round the sun, for a repeat 1 long, about y = 0
-BAND_STEP = 1 / 48                  # of a repeat, the sides it is bent in
-BAND_OVER = 1 / 600                 # of a repeat, how much wider the square cut is than the slanting one
 
 
 # ------------------------------------------------------------------ the sun
@@ -28,54 +24,9 @@ def sun(ball_r, foot, pin_r, pin_l, pin_deep, pin_play, band: Band, band_n, band
     """pin_r: the six-sided hole's, to its corners; pin_deep: its depth, up to its pointed roof;
     pin_play: pin to hole; band_n: repeats round the ball; band_wall: deg from flat."""
     return Sun(_dome(ball_r, foot, pin_r, pin_deep)
-               - band_ground(ball_r, band, int(band_n), band_cut, band_wall),
+               - band_ground_over(ball_r, band, int(band_n), band_cut, band_wall,
+                                  segments=SEGMENTS),
                _pin(pin_r - pin_play, pin_l))
-
-
-def band_thin(ball_r, band: Band, n: int, wall) -> list[str]:
-    """Where a line of the band, or a groove beside it, is narrower than `wall`: three repeats as
-    they are at the band's edge, nearest the poles and so smallest."""
-    ground, height = band
-    angle = 2 * np.pi / n
-    scale = ball_r * angle / np.cosh(height / 2 * angle)
-    grooves = _repeated(ground, 0, 3)
-    # what they leave of a block larger all round: neither the plain ball nor the cut ends are thin
-    lines = CrossSection.square((4, height + 1)).translate((-0.5, -(height + 1) / 2)) - grooves
-    return [f"{what}: {e}" for what, section in (("line", lines), ("groove", grooves))
-            for e in narrow(section.scale((scale, scale)), wall)]
-
-
-def _repeated(ground: CrossSection, first: int, last: int) -> CrossSection:
-    return CrossSection.batch_boolean([ground.translate((k, 0)) for k in range(first, last)],
-                                      OpType.Add)
-
-
-def band_ground(ball_r, band: Band, n: int, cut, wall) -> Manifold:
-    """What to cut from a dome to leave its half of the band, which runs over the top from edge
-    to edge. Laid out flat, Mercator fashion, so that it keeps its right angles.
-
-    Cut square to the ball, walls would overhang low on the dome; cut at a slant, the lips below
-    them would be thin as a knife. What both cuts have in common has neither fault."""
-    angle = 2 * np.pi / n               # rad round the ball, a repeat
-    below, above = cut + 0.5, 0.6       # mm, how far the cut's body goes, past ground and ball
-    # the repeats joined while flat, so that no skin is left where the ground runs on from one to
-    # the next; and a little past the dome's edges, where the first and the last would end
-    ground, height = band
-    dome = CrossSection.square((n // 2 + 0.02, 2 * height)).translate((-0.01, -height))
-    plan = _repeated(ground, -1, n // 2 + 1) ^ dome
-
-    def wrapped(section, steepest):
-        def wrap(q):
-            a, lat = q[:, 0] * angle, np.arctan(np.sinh(q[:, 1] * angle))
-            n = np.c_[np.cos(lat) * np.cos(a), -np.sin(lat), np.cos(lat) * np.sin(a)]
-            up = np.maximum(np.arcsin(np.clip(n[:, 2], -1, 1)), steepest)
-            flat = n[:, :2] / np.maximum(np.hypot(n[:, 0], n[:, 1]), 1e-9)[:, None]
-            way = np.c_[flat * np.cos(up)[:, None], np.sin(up)]
-            return ball_r * n + (-below + (below + above) * q[:, 2:] / BAND_STEP) * way
-        return section.extrude(BAND_STEP).refine_to_length(BAND_STEP).warp_batch(wrap)
-    wide = plan.offset(BAND_OVER, JoinType.Miter)
-    return ((wrapped(wide, -np.pi / 2) ^ wrapped(plan, np.radians(wall)))
-            - Manifold.sphere(ball_r - cut, SEGMENTS))
 
 
 def _dome(ball_r, foot, pin_r, pin_deep) -> Manifold:
@@ -113,12 +64,6 @@ def ring(socket: BayonetSocket, rays: Manifold, halo_r, halo_d) -> Ring:
 
 
 # ------------------------------------------------------------------ flame and moon
-
-def rounded(section: CrossSection, r) -> CrossSection:
-    """Sharp points rounded for the fingers."""
-    core = section.offset(-r, JoinType.Round, 2, 48)
-    return core.offset(r, JoinType.Round, 2, 48).simplify(0.005)
-
 
 def hang_hole(at, r, bevel, outline: np.ndarray, edge, slope, height) -> Manifold:
     """What to cut from the flame to hang it by, `height` tall at least. Its front bevel follows

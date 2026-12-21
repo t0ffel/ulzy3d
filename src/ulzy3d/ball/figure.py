@@ -6,10 +6,9 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Callable
 
-import numpy as np
 from manifold3d import Manifold
 
-from .. import plate
+from ..piece import LoosePiece
 
 if TYPE_CHECKING:
     from .screw import Screw
@@ -53,7 +52,7 @@ class Part:
 
 
 @dataclass(frozen=True, eq=False)
-class BallFigure:
+class BallFigure(LoosePiece):
     """A ball of parts that screw together: the steps it was built from, and `make`, which
     returns its parts and its features by name (for constraints to read). The parts are made
     when first asked for: a check of the sections alone needs only the steps. `make` is a closure
@@ -66,8 +65,6 @@ class BallFigure:
     seam: Seam
     make: Callable[[], tuple[list[Part], dict[str, Any]]] = field(repr=False)
     summary_text: str = ""
-
-    loose = True
 
     @cached_property
     def _made(self) -> tuple[list[Part], dict[str, Any]]:
@@ -114,15 +111,6 @@ class BallFigure:
     def supported_below(self) -> float:
         """mm above the bed up to which the slicer's supports hold the parts: the equator."""
         return self.sphere.supported_below
-
-    def part_names(self) -> list[str]:
-        return list(self._solids)
-
-    def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._solids.values()]
-
-    def assembled_parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._assembled.values()]
 
     def joints(self):
         def resolve():

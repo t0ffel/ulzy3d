@@ -35,7 +35,12 @@ DRIFT = 1e-5        # of a derived value: what another machine's rounding may ch
 
 
 class Infeasible(Exception):
-    """No value of the searched variable meets every constraint."""
+    """No value of the searched variable meets every constraint. `errors`: what stands against
+    it, each "rule: error"."""
+
+    def __init__(self, message: str, errors: Iterable[str] = ()) -> None:
+        super().__init__(message)
+        self.errors = list(errors)
 
 
 def maximize(v: Var) -> tuple[str, Var]:
@@ -137,7 +142,22 @@ class Design:
     def refused(self, upto: Tier = "mesh", **override: float) -> list[str]:
         """What stands against these numbers, as "rule: error", empty when nothing does. Asked
         tier by tier, and the first tier that fails ends it, so that nothing is built from
-        numbers already refused. What cannot be worked out or built is an entry too."""
+        numbers already refused. What cannot be worked out or built is an entry too.
+
+        Where the searched variable has no value, its own or in `override`, it is solved first,
+        up to the sections' rules, with what is in `override` standing; the rules up to `upto`
+        are then asked at that value. It is what the sections' rules give: where one of the built
+        piece's refuses it, `solve` goes further. Where none will do, what stands against the
+        last value tried, asked as if it were given."""
+        v = self._searched()
+        if v is not None and v.value is None and v.name not in override:
+            try:
+                x, _ = self._walk(v, min(upto, "section", key=TIERS.index), override)
+            except Infeasible:
+                # the last value tried, the range's far end, answered as if it were given
+                last = v.lo if self.objective[0] == "maximize" else v.hi
+                return self._refused(upto, {**override, v.name: last}, [])
+            override = {**override, v.name: x}
         return self._refused(upto, override, [])
 
     def _refused(self, upto: Tier, override: Env, built: list) -> list[str]:
@@ -168,22 +188,54 @@ class Design:
             built: list = []
             errs = self._refused(upto, {}, built)
             if errs:
-                raise Infeasible(f"{self.name}: " + "; ".join(errs))
+                raise Infeasible(f"{self.name}: " + "; ".join(errs), errs)
             return self._solution(self._env(), {}, [], upto, built)
 
         sense = self.objective[0]
-        step = v.step or (v.hi - v.lo) / 1000
         sign = 1 if sense == "maximize" else -1
         edge_name = f"{v.name}_{'max' if sign == 1 else 'min'}"
+        fails, binds, steps, along = self._probe(v, upto, {})
+
+        if v.value is None:
+            x, binding = self._walk(v, upto, {})
+            return self._solution(self._env(**{v.name: x}), {edge_name: x}, binding, upto)
+
+        # pinned: it must hold as it stands, then outward, step by step, to the first that fails
+        edge, errs = v.value, fails(v.value)
+        if errs:
+            said = [f"{n}: {e}" for n, e in errs]
+            raise Infeasible(f"{self.name}: {v.name} = {edge:g} fails: " + "; ".join(said), said)
+        binding: list[str] = []
+        for k in range(1, steps + 1):
+            x = along(v.value, sign, k)
+            if x == edge:
+                break
+            errs = fails(x)
+            if errs:
+                binding = binds(edge, x, errs)
+                break
+            edge = x
+        return self._solution(self._env(), {edge_name: edge}, binding, upto)
+
+    def _probe(self, v: Var, upto: Tier, override: Env) -> tuple[Callable, Callable, int, Callable]:
+        """What the search of `v` is made of: `fails(x)`, the (rule, error) pairs of a value up
+        to `upto`, a value that cannot be built failing as "cannot be built" (the pieces of
+        `override` stand); `binds(good, bad, errs)`, what fails just past the edge between a
+        value that passes and one that fails; the number of steps in its range; and `along`."""
+        step = v.step or (v.hi - v.lo) / 1000
+        sign = 1 if self.objective[0] == "maximize" else -1
         steps = max(0, math.ceil((v.hi - v.lo) / step - 1e-9))
 
         def along(start: float, way: int, k: int) -> float:
             return min(max(start + way * k * step, v.lo), v.hi)
 
         def fails(x: float) -> list[tuple[str, str]]:
-            env, piece = self._env(**{v.name: x}), []
-            errs = self._errors(env, min(upto, "section", key=TIERS.index), piece)
-            return errs if errs or upto != "mesh" else self._errors(env, upto, piece)
+            try:
+                env, piece = self._env(**{**override, v.name: x}), []
+                errs = self._errors(env, min(upto, "section", key=TIERS.index), piece)
+                return errs if errs or upto != "mesh" else self._errors(env, upto, piece)
+            except (ValueError, ArithmeticError) as e:
+                return self._unbuilt({**override, v.name: x}, e)
 
         def binds(good: float, bad: float, errs: list[tuple[str, str]]) -> list[str]:
             """What fails just past the edge between `good`, which passes, and `bad`, which
@@ -197,37 +249,34 @@ class Design:
                     good = mid
             return list(dict.fromkeys(name for name, _ in errs))
 
-        if v.value is None:
-            # free: from the best end of its range to the first value that passes
-            start = v.hi if sign == 1 else v.lo
-            past: tuple[float, list[tuple[str, str]]] | None = None
-            for k in range(steps + 1):
-                x = along(start, -sign, k)
-                errs = fails(x)
-                if not errs:
-                    return self._solution(self._env(**{v.name: x}), {edge_name: x},
-                                          binds(x, *past) if past else [], upto)
-                past = x, errs
-            x, errs = past
-            raise Infeasible(f"{self.name}: no {v.name} in {v.lo:g}-{v.hi:g} (step {step:g}) "
-                             f"passes; at {x:g}: " + "; ".join(f"{n}: {e}" for n, e in errs))
+        return fails, binds, steps, along
 
-        # pinned: it must hold as it stands, then outward, step by step, to the first that fails
-        edge, errs = v.value, fails(v.value)
-        if errs:
-            raise Infeasible(f"{self.name}: {v.name} = {edge:g} fails: "
-                             + "; ".join(f"{n}: {e}" for n, e in errs))
-        binding: list[str] = []
-        for k in range(1, steps + 1):
-            x = along(v.value, sign, k)
-            if x == edge:
-                break
+    def _unbuilt(self, override: Env, error: Exception) -> list[tuple[str, str]]:
+        """The (rule, error) pairs of numbers whose build raised `error`: the algebra rules that
+        refuse them, not the build they broke; where none does, "cannot be built"."""
+        try:
+            errs = self._errors(self._env(**override), "algebra")
+        except (ValueError, ArithmeticError):
+            errs = []
+        return errs or [("cannot be built", str(error))]
+
+    def _walk(self, v: Var, upto: Tier, override: Env) -> tuple[float, list[str]]:
+        """The free `v` solved up to `upto`: its value and what binds, or Infeasible."""
+        sign = 1 if self.objective[0] == "maximize" else -1
+        fails, binds, steps, along = self._probe(v, upto, override)
+        start = v.hi if sign == 1 else v.lo
+        past: tuple[float, list[tuple[str, str]]] | None = None
+        for k in range(steps + 1):
+            x = along(start, -sign, k)
             errs = fails(x)
-            if errs:
-                binding = binds(edge, x, errs)
-                break
-            edge = x
-        return self._solution(self._env(), {edge_name: edge}, binding, upto)
+            if not errs:
+                return x, binds(x, *past) if past else []
+            past = x, errs
+        x, errs = past
+        step = v.step or (v.hi - v.lo) / 1000
+        said = [f"{n}: {e}" for n, e in errs]
+        raise Infeasible(f"{self.name}: no {v.name} in {v.lo:g}-{v.hi:g} (step {step:g}) "
+                         f"passes; at {x:g}: " + "; ".join(said), said)
 
     def _solution(self, env: dict[str, float], headroom: dict[str, float],
                   binding: list[str], upto: Tier, built: list | None = None) -> Solution:
@@ -311,10 +360,11 @@ class Solution:
         a step of its own goes by whole steps. Only the rules up to `upto` are asked: the built
         piece may stop it sooner. `names`: of these alone."""
         def fails(k: str, x: float) -> list[str]:
+            override = {**solved, k: x}
             try:
-                errs = self.design._errors(self.design._env(**{**solved, k: x}), upto)
-            except (ValueError, ArithmeticError):
-                return ["cannot be built"]
+                errs = self.design._errors(self.design._env(**override), upto)
+            except (ValueError, ArithmeticError) as e:
+                errs = self.design._unbuilt(override, e)
             return list(dict.fromkeys(name for name, _ in errs))
 
         def edge(k: str, at: float, way: int) -> tuple[float | None, list[str]]:

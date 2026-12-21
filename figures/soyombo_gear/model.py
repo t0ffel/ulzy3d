@@ -11,9 +11,9 @@ from functools import cached_property
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
-from ulzy3d import plate
 from ulzy3d.emblem import BULB, disc, moon_circles, slab
 from ulzy3d.joints import PlanetaryGears
+from ulzy3d.piece import SolidPiece
 
 # No carrier holds the planets, so the play is all the gears': with the defaults one could tilt
 # 4 deg and float 0.4 mm toward a neighbour, ride over the teeth and jam. No room below the tips
@@ -114,7 +114,7 @@ def webs() -> Manifold:
     return (moon + flame - disc(0, R - 0.5)).extrude(WEB_H)
 
 
-class GearSoyombo:
+class GearSoyombo(SolidPiece):
     """Ring gear with flame and moon, hub, planets."""
     name = "soyombo_gear"
     gears = GEARS
@@ -134,9 +134,6 @@ class GearSoyombo:
 
     def part_names(self) -> list[str]:
         return ["body", "hub", *(f"planet{k}" for k in range(self.gears.n_planets))]
-
-    def parts(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        return [plate.from_manifold(m) for m in self._solids.values()]
 
     def joints(self):
         def resolve():

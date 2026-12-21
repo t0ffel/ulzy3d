@@ -6,8 +6,8 @@ from dataclasses import replace
 
 import pytest
 
-from ulzy3d.design import (Constraint, Measure, calc, choice, derived, fixed, free, limit, override,
-                           pinned)
+from ulzy3d.design import (Constraint, Measure, calc, choice, choose, derived, fixed, free, limit,
+                           override, pinned, rules)
 from ulzy3d.limits import DEFAULT_LIMITS
 
 
@@ -353,6 +353,14 @@ def test_room_with_none_left_is_the_value_itself():
     assert (r.lo, r.hi, r.below, r.above) == (1.0, 1.0, ["floor"], ["top"])
 
 
+def test_room_names_the_algebra_rule_where_what_it_refuses_cannot_be_built():
+    n = choice(6, step=1)
+    d = Design("n", {"n": n}, minimize(n), lambda d, e: 1 / e["n"],
+               [Constraint("slice", "section", lambda e, b: []), (n >= 1).named("whole")])
+    r = d.solve().room()["n"]
+    assert (r.lo, r.below) == (1, ["whole"])
+
+
 def test_explain_shows_room_only_when_asked():
     s = roomy().solve()
     assert "ROOM" not in s.explain()
@@ -447,6 +455,78 @@ def test_what_cannot_be_built_is_one_refusal_not_an_error():
     assert refusing().refused(a=-1.0)[0].startswith("cannot be built: ")     # in the env already
 
 
+def searching(build=lambda d, e: e["x"], top=6.0, mesh_top=99.0):
+    x, a = free(0, 10, step=1.0), choice(1.0)
+    return Design("q", {"x": x, "a": a}, maximize(x), build,
+                  [Constraint("narrow", "section", lambda e, b: ["thin"] if b * e["a"] > top else []),
+                   Constraint("whole", "mesh", lambda e, b: ["in two"] if b > mesh_top else [])])
+
+
+def test_refused_solves_what_is_searched_first():
+    assert searching().refused() == []                              # 10 fails, 6 holds
+    assert searching().refused(a=2.0) == []                         # 3 does
+    assert searching(top=-1.0).refused() == ["narrow: thin"]        # none does
+    assert searching(mesh_top=5.0).refused() == ["whole: in two"]   # at the 6 the sections give
+    assert searching(mesh_top=5.0).refused("section") == []
+
+
+def test_refused_takes_a_given_value_as_it_is():
+    assert searching().refused(x=7.0) == ["narrow: thin"]
+
+
+def test_a_value_that_cannot_be_built_is_one_that_fails():
+    def build(d, e):
+        if e["x"] > 4:
+            raise ValueError("no size")
+        return e["x"]
+    s = searching(build).solve()
+    assert s.env["x"] == 4 and s.binding == ["cannot be built"]
+
+    def never(d, e):
+        raise ZeroDivisionError("no size")
+    assert searching(never).refused() == ["cannot be built: no size"]
+    with pytest.raises(Infeasible, match="cannot be built: no size") as e:
+        searching(never).solve()
+    assert e.value.errors == ["cannot be built: no size"]
+
+
+def capped(build):
+    x, a = free(0, 10, step=1.0), choice(1.0)
+    return Design("c", {"x": x, "a": a}, maximize(x), build,
+                  [(a <= 9).named("cap"), Constraint("slice", "section", lambda e, b: [])])
+
+
+def test_an_algebra_rule_is_named_though_the_build_it_stopped_would_raise():
+    def build(d, e):
+        if e["a"] > 9:
+            raise ValueError("math domain error")
+        return e["x"]
+    d = capped(build)
+    assert d.refused(a=20.0) == d.refused(a=20.0, x=0.0) == ["cap: 20.00 > 9.00"]
+
+
+def test_solve_names_the_algebra_rule_where_the_build_it_stopped_raises():
+    x = free(0, 10, step=1.0)
+
+    def build(d, e):
+        if e["x"] > 4:
+            raise ValueError("no size")
+        return e["x"]
+    d = Design("c", {"x": x}, maximize(x), build,
+               [(x <= 4).named("cap"), Constraint("slice", "section", lambda e, b: [])])
+    assert d.solve().binding == ["cap"]
+    never = Design("n", {"x": (y := free(0, 10, step=1.0))}, maximize(y), build,
+                   [(y <= -1).named("cap"), Constraint("slice", "section", lambda e, b: [])])
+    with pytest.raises(Infeasible, match="cap: 0.00 > -1.00") as e:
+        never.solve()
+    assert e.value.errors == ["cap: 0.00 > -1.00"]
+
+
+def test_a_failing_algebra_rule_is_the_same_answer_found_or_given():
+    d = capped(lambda d, e: e["x"])
+    assert d.refused(a=20.0) == d.refused(a=20.0, x=0.0) == ["cap: 20.00 > 9.00"]
+
+
 def test_a_lock_bears_another_machines_rounding_of_what_is_derived_only(tmp_path):
     f = tmp_path / "solved.lock"
     refusing(lock_file=f).solve().write_lock()
@@ -460,3 +540,23 @@ def test_a_lock_bears_another_machines_rounding_of_what_is_derived_only(tmp_path
     for name, by in (("root", 1e-3), ("a", 1e-9)):
         with pytest.raises(ValueError, match="stale lock"):
             off(name, by)
+
+
+def test_choose_sets_what_was_picked_and_refuses_the_rest_by_name():
+    v = {"a": choice(1.0), "b": override(2.0, 1.2), "c": derived(3.0), "l": limit(DEFAULT_LIMITS, "layer")}
+    choose("toy", v, {"a": 5.0, "b": 6.0})
+    assert [(v[k].lo, v[k].hi, v[k].value) for k in "ab"] == [(5.0,) * 3, (6.0,) * 3]
+    for k in ("c", "l", "nope"):
+        with pytest.raises(ValueError, match=rf"toy: '{k}' is no choice; those are \['a', 'b'\]"):
+            choose("toy", v, {k: 1.0})
+
+
+def test_prints_names_the_part(monkeypatch):
+    asked, strict = [], replace(DEFAULT_LIMITS, max_slope_deg=20)
+
+    def check_piece(built, limits):
+        asked.append(limits)
+        return {"lid": ["steep"], "box": []}
+    monkeypatch.setattr(rules, "check_piece", check_piece)
+    assert rules.prints(strict)({}, None) == ["lid: steep"]
+    assert asked == [strict]

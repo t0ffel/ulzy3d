@@ -11,7 +11,7 @@ from ulzy3d.grid import col_runs
 from ulzy3d.joints import ScrewSlideJoint
 from ulzy3d.ornaments import ORNAMENT1
 from ulzy3d.pattern import RevolvedSurface, Stroke, uulen_scroll
-from ulzy3d.relief import normal_raise, stroke_discs, stroke_section, wrap_relief
+from ulzy3d.relief import normal_raise, rounded, stroke_discs, stroke_section, wrap_relief
 
 # Silhouette, (r, z), bottom to the sun's pole, in pieces that meet at sharp corners: the
 # moon's horn tip, the moon's floor and a short stem carrying the sun clear of the moon. Moon, sun and flame get similar weight, as in the emblem.
@@ -90,7 +90,7 @@ def flame_section() -> CrossSection:
                          FLAME_BULB * np.column_stack([np.cos(a), np.sin(a)])])
     sec = CrossSection([outline[::-1] * (FLAME_SCALE, FLAME_SCALE * FLAME_STRETCH)
                         + (0, SUN_TOP + FLAME_C)])
-    sec = sec.offset(-FLAME_TIP, JoinType.Round, 2, 48).offset(FLAME_TIP, JoinType.Round, 2, 48)
+    sec = rounded(sec, FLAME_TIP, tidy=0)
     floor = SUN_TOP - FLAME_FLOOR
     return sec ^ CrossSection.square((4 * POST_R, 99)).translate((-2 * POST_R, floor))
 
