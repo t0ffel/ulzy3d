@@ -3,8 +3,10 @@
   "binding": [],
   "solved_for": {
    "drawn": {
-    "flame": "'519591f763ab'",
-    "moon": "'bc0c8f735e72'",
+    "flame": "'01a469c1f76a'",
+    "flame_cloud": "'07369909b5bf'",
+    "moon": "'de02724be841'",
+    "moon_cloud": "'110972442892'",
     "segments": "160"
    },
    "limits": {

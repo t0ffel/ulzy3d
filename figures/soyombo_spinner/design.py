@@ -66,7 +66,7 @@ def _outlines(draw: Drawings, env, scroll: CrossSection | None = None) -> Outlin
             width=env["lick_width_mm"], end=env["lick_end_mm"]),
         scroll=scroll or parts.moon_scroll(sun_r),
         eye=parts.eye_section(y + env["cord_height_in_flame"] * scale, env["cord_hole"] / 2),
-        clouds=connectors.clouds(sun_r, y, parts.bulb(draw.flame)[1] * scale))
+        clouds=(connectors.cloud(draw.flame_cloud, sun_r), connectors.cloud(draw.moon_cloud, sun_r)))
 
 
 def _flame(draw: Drawings, env, o: Outlines) -> Manifold:
@@ -316,7 +316,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
                    "it is made of two circles, as the scroll is bent round them; a moon redrawn "
                    "otherwise is not followed"),
         Constraint("whole numbers", "algebra", _whole, "no half rollers, no half layers"),
-        Constraint("webs join", "mesh", _joined, "race, flame and moon are one body"),
+        Constraint("webs join", "mesh", _joined, "race, flame and moon are one body: each cloud is drawn long enough for its gap"),
         (Measure("balanced", "mesh", _off_axis) < MOST_OFF).because(
             "it spins about the sun, and hangs upright"),
         Constraint("bearing works", "mesh", _turns,

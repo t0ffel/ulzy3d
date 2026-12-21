@@ -10,7 +10,7 @@ from figures.soyombo_spinner import model as f
 from figures.soyombo_spinner.design import DESIGN, design
 from figures.soyombo_spinner.drawings import DRAWINGS, Drawings
 from ulzy3d import plate
-from ulzy3d.emblem import FLAME, MOON, moon_circles
+from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, moon_circles
 from ulzy3d.limits import DEFAULT_LIMITS
 
 E = DESIGN.lock().env
@@ -154,6 +154,18 @@ def shifted(d, by):
     return replace(d, outline=d.outline.translate(by))
 
 
+def shorter(cloud):
+    """Cut off 0.5 mm from the race."""
+    near = CrossSection.circle(cloud.marks["ring"].r * (1 + 0.5 / R), 160)
+    return replace(cloud, outline=cloud.outline ^ near, engraving=cloud.engraving ^ near)
+
+
+def narrow(cloud):
+    """Its middle 4 mm alone."""
+    strip = CrossSection.square((4 * 100 / R, 999), True)
+    return replace(cloud, outline=cloud.outline ^ strip, engraving=cloud.engraving ^ strip)
+
+
 # what a user can do, a setting or a redrawing; the rule it breaks; the tier to ask up to
 SPOILED = [
     (dict(roller_radius_mm=3.3), "bearing invariants", "section"),     # no wall left
@@ -168,11 +180,16 @@ SPOILED = [
     (dict(roller_radius_mm=2.0), "no roller-wide hole", "section"),
     (dict(flame_distance_mm=-0.5), "apart on the front", "mesh"),
     (dict(roller_step_mm=1.7), "prints without supports", "mesh"),
+    (Drawings(flame_cloud=narrow(FLAME_CLOUD)), "webs wide enough", "section"),
+    (Drawings(moon_cloud=narrow(MOON_CLOUD)), "webs wide enough", "section"),
+    (Drawings(flame_cloud=shorter(FLAME_CLOUD)), "webs join", "mesh"),
+    (Drawings(moon_cloud=shorter(MOON_CLOUD)), "webs join", "mesh"),
+    (dict(flame_distance_mm=6.0), "webs join", "mesh"),     # too far for its cloud
     (dict(most_lean_deg=5), "bearing works", "mesh"),
     (Drawings(moon=replace(MOON, outline=MOON.outline.scale((1.05, 1)))), "moon as drawn", "algebra"),
     (Drawings(flame=shifted(FLAME, (0, 3))), "drawings keep what they must", "algebra"),
 ]
-ONLY_CODE = {"balanced", "webs join", "webs wide enough"}       # nothing a user can set breaks these
+ONLY_CODE = {"balanced"}       # nothing a user can set breaks these
 
 
 def refusals(change, upto):

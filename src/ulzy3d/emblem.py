@@ -17,6 +17,8 @@ BULB = 62.0         # flame units, radius of the flame's round bulb
 FLAME = svg_drawing(FOLDER / "flame.svg", needs={"foot": "edge", "cord": "inside"})
 MOON = svg_drawing(FOLDER / "moon.svg", needs={"cradle": "edge"})
 RAYS = svg_drawing(FOLDER / "rays.svg", needs={"halo": "circle"}, pieces=None)
+MOON_CLOUD = svg_drawing(FOLDER / "moon_cloud.svg", engraved=True)      # webs, for flat figures
+FLAME_CLOUD = svg_drawing(FOLDER / "flame_cloud.svg", engraved=True)
 
 
 def disc(y: float, r: float) -> CrossSection:

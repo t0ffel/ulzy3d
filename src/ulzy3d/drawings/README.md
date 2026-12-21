@@ -1,14 +1,16 @@
 # Drawings
 
 Flat shapes, one SVG file each, that can be redrawn without touching code. A drawing has no size:
-the circle `ring` or the rectangle `tile` in it is what it is drawn against, and the figure that
-uses it says how large that is.
+the circle `ring` or the rectangle `tile` or `strip` in it is what it is drawn against, and the
+figure that uses it says how large that is. A path `engraving`, where there is one, is what is cut
+into the `outline`.
 
 | File | What | Used by |
 |---|---|---|
 | `flame.svg` | the Soyombo's flame | `soyombo_ball`, `soyombo_spinner` |
 | `moon.svg` | its moon | `soyombo_ball` |
 | `rays.svg` | the sun's rays, and where the groove inside them runs | `soyombo_ball` |
+| `flame_cloud.svg`, `moon_cloud.svg` | the webs that hold flame and moon to a flat figure's sun, and the curls cut into them | `soyombo_spinner` |
 | `meander.svg` | one repeat of the band round the ball | `soyombo_ball`, `naslakh_ball_twist` |
 | `naslakh.svg` | the түмэн наслах, the round longevity sign | `naslakh_ball_twist` |
 
