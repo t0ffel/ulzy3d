@@ -21,9 +21,10 @@ R, OUT = E["sun_radius_mm"], f.PIECE.outlines
 # 8237.621932), inner (1880.824144, 1942.670574). And again when the cord's hole became 3 mm across,
 # every figure's, for 2.5, and the flame 0.204 to make up for it: body (10555.660986, 8237.971214).
 # And when the scroll was read from its drawing and bent, its grooves' edges a little other: body
-# (10555.054831, 8245.358743).
+# (10555.054831, 8245.358743). And when the licks were made to follow the flame's outline: body
+# (10555.759533, 8245.205216).
 SHAPES = {
-    "body": (10555.759533, 8245.205216),
+    "body": (10557.347568, 8243.377594),
     "inner": (1879.46006, 1942.439552),
     "roller0": (142.112464, 202.910164),
 }
@@ -126,6 +127,27 @@ def test_moon_chart_spans_the_moon():
         assert np.hypot(p[:, 0], p[:, 1] - y) == pytest.approx(r)
 
 
+def test_licks_run_where_they_were_drawn_by_hand():
+    left, right, middle = parts.licks(FLAME, narrowest=16, above=77)
+    for line, points in ((left, [(-46, -6), (-46, 16), (-38, 35), (-41, 48)]),
+                         (middle, [(4, 80), (3, 90), (-2, 100)])):
+        for p in points:
+            assert np.hypot(*(line - p).T).min() < 2.5, p
+    assert right == pytest.approx(left * (-1, 1), abs=1.0)
+    assert left[0, 1] < left[-1, 1] and middle[0, 1] >= 76
+
+
+def test_a_flame_drawn_elsewhere_is_the_same_spinner():
+    by = (30, -20)
+    moved = replace(FLAME, outline=FLAME.outline.translate(by),
+                    marks={k: replace(m, at=tuple(np.add(m.at, by))) for k, m in FLAME.marks.items()})
+    d = design(draw=Drawings(flame=moved))
+    assert d._env()["flame_scale"] == E["flame_scale"]
+    a, b = d.build(d, d._env()).outlines, OUT
+    for one, other in ((a.flame, b.flame), (a.flame_ornament, b.flame_ornament)):
+        assert (one - other).area() + (other - one).area() < 0.05
+
+
 def test_bent_follows_the_moon_and_is_even():
     bar = CrossSection.square((3, 1)).translate((0, -0.5))      # the strip's full height
     got = parts.bent(bar, R)
@@ -177,6 +199,8 @@ def narrow(cloud):
     return replace(cloud, outline=cloud.outline ^ strip, engraving=cloud.engraving ^ strip)
 
 
+TWO_TONGUES = replace(FLAME, outline=FLAME.outline - CrossSection.square((40, 200)).translate((-68, 10)))
+
 # what a user can do, a setting or a redrawing; the rule it breaks; the tier to ask up to
 SPOILED = [
     (dict(roller_radius_mm=3.3), "bearing invariants", "section"),     # no wall left
@@ -198,6 +222,7 @@ SPOILED = [
     (Drawings(moon_cloud=narrow(MOON_CLOUD)), "webs wide enough", "section"),
     (Drawings(flame_cloud=shorter(FLAME_CLOUD)), "webs join", "mesh"),
     (Drawings(moon_cloud=shorter(MOON_CLOUD)), "webs join", "mesh"),
+    (Drawings(flame=TWO_TONGUES), "flame has three tongues", "algebra"),
     (dict(flame_distance_mm=6.0), "webs join", "mesh"),     # too far for its cloud
     (dict(most_lean_deg=5), "bearing works", "mesh"),
     (Drawings(moon=replace(MOON, outline=MOON.outline.scale((1.05, 1)))), "moon as drawn", "algebra"),

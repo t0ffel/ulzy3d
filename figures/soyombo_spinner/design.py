@@ -28,12 +28,13 @@ LIMITS = DEFAULT_LIMITS
 LINE = 0.42             # mm, a line of plastic as sliced
 SLIVER = 0.15           # mm^2, of a wedge's tip between two grooves, too thin to print: let pass
 GROOVE = 0.6            # mm, an engraved line at least: narrower, it closes up
+LICK_SPARE = 0.4        # mm, a tongue is wider than its lick needs where that ends: it leans there
 MOST_OFF = 0.3          # mm, centre of mass to the axis
 MOON_OFF = 1 / 720      # of its area, how far the moon of circles may differ from the drawing
 
 # what moon and flame weigh depends on
 WEIGHS = ("sun_radius_mm", "flat_thickness_mm", "flame_distance_mm", "edge_bevel_mm",
-          "cord_height_in_flame", "cord_bevel_mm", "cord_hole", "small_flame_size", "small_flame_drop",
+          "cord_height_in_flame", "cord_bevel_mm", "cord_hole", "min_xy_wall", "small_flame_size", "small_flame_drop",
           "lick_width_mm", "lick_end_mm", "engraving_depth_mm", "web_height_mm")
 
 
@@ -55,6 +56,17 @@ def _bearing(env) -> RollerBearing:
         max_lean=int(env["most_lean_deg"]), segments=SEGMENTS)
 
 
+def _licks(draw: Drawings, env) -> list[np.ndarray]:
+    """Their lines: each ends where its tongue leaves a line of plastic either side of it, and
+    LICK_SPARE; the middle one begins a wall over the cord's hole."""
+    end, scale = env["lick_end_mm"], env["flame_scale"]
+    tip, up = parts.EYE_TIP
+    narrowest = end + 2 * (env["edge_bevel_mm"] + LINE) + LICK_SPARE
+    over = up + tip + env["cord_bevel_mm"] + env["min_xy_wall"] + end / 2
+    return parts.licks(draw.flame, narrowest=narrowest / scale,
+                       above=env["cord_height_in_flame"] + over / scale)
+
+
 def _outlines(draw: Drawings, env, scroll: CrossSection | None = None) -> Outlines:
     """`scroll`: where it is made already; the flame's scale does not change it."""
     sun_r, scale = env["sun_radius_mm"], env["flame_scale"]
@@ -63,7 +75,7 @@ def _outlines(draw: Drawings, env, scroll: CrossSection | None = None) -> Outlin
     return Outlines(
         flame=flame, moon=parts.moon_section(sun_r),
         flame_ornament=parts.flame_ornament(
-            flame, scale, y, size=env["small_flame_size"], drop=env["small_flame_drop"],
+            flame, scale, y, _licks(draw, env), size=env["small_flame_size"], drop=env["small_flame_drop"],
             width=env["lick_width_mm"], end=env["lick_end_mm"]),
         scroll=scroll or parts.bent(draw.moon_scroll.on_strip(), sun_r),
         eye=parts.eye_section(y + env["cord_height_in_flame"] * scale, env["cord_hole"] / 2),
@@ -326,6 +338,9 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         Constraint("drawings keep what they must", "algebra",
                    lambda env, b: [e for d in draw.sources for e in d.check()],
                    "their marks, strips and engravings where others look for them"),
+        Constraint("flame has three tongues", "algebra",
+                   lambda env, b: [] if (n := parts.tongues(draw.flame)) == 3 else [f"{n}"],
+                   "a lick runs up each, and the cord's hole is in the middle one"),
         Constraint("moon as drawn", "algebra", _moon_as_drawn(draw),
                    "it is made of two circles, as the scroll is bent round them; a moon redrawn "
                    "otherwise is not followed"),
@@ -341,7 +356,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         ("function", works)) for c in rules]
     return Design(NAME, v, minimize(bearing["race_wall_mm"]), _builder(draw), cons,
                   lock_file=Path(__file__).with_name("solved.lock"),
-                  drawn={**draw.hashes(), "segments": SEGMENTS},
+                  drawn={**draw.hashes(), "joint": repr(RollerBearing()), "segments": SEGMENTS},
                   limits=LIMITS, sections={k: tuple(g) for k, g in sections.items()})
 
 

@@ -7,14 +7,13 @@ from manifold3d import CrossSection, JoinType, Manifold, OpType
 
 from ulzy3d.drawings import Drawing
 from ulzy3d.emblem import disc, moon_circles
-from ulzy3d.fidget import spline
 from ulzy3d.relief import disc_chain
 
 BENT_STEP = 0.02        # of the moon's thickness, the straight sides a bent line is made of
 EYE_TIP = (0.35, 2.9)   # mm, the cord's hole is a drop: radius of its tip, and how far up that is
 
-LICK_SIDE = [(-37, -27), (-46, -6), (-46, 16), (-38, 35), (-41, 48)]    # flame units, root -> tip
-LICK_MID = [(4, 80), (3, 90), (-2, 100), (-4, 108)]
+LICK_CUT = 2.0          # flame units between the cuts across a tongue that a lick's line is found by
+LICK_TAIL = 30          # deg a side lick goes on round the bulb, below where its tongue parts
 
 
 def mirrored(section: CrossSection) -> CrossSection:
@@ -81,17 +80,72 @@ def flame_section(flame: Drawing, scale: float, y: float) -> CrossSection:
     return flame.place(scale, (-x0, y - y0))
 
 
-def flame_ornament(outline: CrossSection, scale: float, y: float, *, size: float, drop: float,
-                   width: float, end: float) -> CrossSection:
-    """The small flame, `size` times the flame and `drop` flame units down, and the licks, `width`
-    wide and `end` at their ends: to engrave."""
+def _cut(flame: Drawing, up: float) -> list[tuple[float, float]]:
+    """(left, right) of each piece of the flame `up` over the bulb's centre, from that centre."""
+    x, y = bulb(flame)[0]
+    line = CrossSection.square((1e4, 0.02), True).translate((x, y + up))
+    return sorted((c.bounds()[0] - x, c.bounds()[2] - x)
+                  for c in (flame.outline ^ line).decompose())
+
+
+def tongues(flame: Drawing) -> int:
+    return len(_cut(flame, 0.4 * bulb(flame)[1]))
+
+
+def licks(flame: Drawing, *, narrowest: float, above: float) -> list[np.ndarray]:
+    """The lines the licks run along, left, right, middle, from the lower end up: midway between
+    their tongue's edges, as far as it is `narrowest` wide, the middle one from `above` on. Flame
+    units about the bulb's centre. None on a flame without three tongues."""
+    r = bulb(flame)[1]
+    if tongues(flame) != 3:
+        return []
+    top = flame.outline.bounds()[3] - bulb(flame)[0][1]
+    cuts = [(up, _cut(flame, up)) for up in np.arange(-r / 2, top, LICK_CUT)]
+    parted = next(up for up, c in cuts if len(c) == 3) + 3 * LICK_CUT      # clear of the bulb
+    lines = []
+    for side in (0, -1):
+        line = []
+        for up, c in cuts:
+            if up < parted:
+                continue
+            x0, x1 = c[side]
+            if len(c) < 3 or x1 - x0 < narrowest:
+                break
+            line.append(((x0 + x1) / 2, up))
+        if not line:
+            return []
+        far, at = np.hypot(*line[0]), np.arctan2(*line[0][::-1])
+        down = at + np.radians(np.arange(LICK_TAIL, 0, -3)) * (1 if side == 0 else -1)
+        lines.append(np.vstack([far * np.c_[np.cos(down), np.sin(down)], line]))
+    line = []
+    for up in np.arange(above, top, LICK_CUT):
+        x0, x1 = min(_cut(flame, up), key=lambda c: abs(c[0] + c[1]))
+        if x1 - x0 < narrowest:
+            break
+        line.append(((x0 + x1) / 2, up))
+    return [_smooth(q) for q in (*lines, line) if len(q) > 1]
+
+
+def _smooth(line) -> np.ndarray:
+    """80 points along it, evenly, each the mean of the 9 about it; its ends stay."""
+    p = np.asarray(line)
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    at = np.linspace(0, s[-1], 80)
+    even = np.pad(np.c_[np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])], ((4, 4), (0, 0)),
+                  mode="reflect", reflect_type="odd")
+    return np.column_stack([np.convolve(q, np.full(9, 1 / 9), "valid") for q in even.T])
+
+
+def flame_ornament(outline: CrossSection, scale: float, y: float, lines: list[np.ndarray], *,
+                   size: float, drop: float, width: float, end: float) -> CrossSection:
+    """The small flame, `size` times the flame and `drop` flame units down, and the licks along
+    `lines`, `width` wide and `end` at their ends: to engrave."""
     small = outline.translate((0, -y)).scale((size, size)).translate((0, y - drop * scale))
 
-    def lick(pts):
-        p = spline(pts, 12) * scale + (0, y)
-        swell = np.sin(np.pi * np.linspace(0, 1, len(p)) ** 0.7)    # widest below the middle
-        return disc_chain(p, (end + (width - end) * swell) / 2)
-    return small + mirrored(lick(LICK_SIDE)) + lick(LICK_MID)
+    def lick(line):
+        swell = np.sin(np.pi * np.linspace(0, 1, len(line)) ** 0.7)     # widest below the middle
+        return disc_chain(line * scale + (0, y), (end + (width - end) * swell) / 2)
+    return CrossSection.batch_boolean([small, *map(lick, lines)], OpType.Add)
 
 
 def balanced_scale(offset: Callable[[float], float], start: tuple[float, float]) -> float:

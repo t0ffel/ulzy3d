@@ -5,6 +5,7 @@
    "drawn": {
     "flame": "'01a469c1f76a'",
     "flame_cloud": "'07369909b5bf'",
+    "joint": "'RollerBearing(height=8.0, n_rollers=18, r_mid=1.8, r_end=2.9, end=1.6, flank=1.2, gap=0.3, lip=0.0, between=0.4, wall=2.25, foot=0.3, max_play=1.0, max_lean=22, segments=160)'",
     "moon": "'de02724be841'",
     "moon_cloud": "'110972442892'",
     "moon_scroll": "'80a351a8c611'",
@@ -39,6 +40,7 @@
     "drawings keep what they must": "algebra",
     "engraving leaves a rim": "section",
     "engraving leaves no slivers": "section",
+    "flame has three tongues": "algebra",
     "grooves wide enough": "section",
     "moon as drawn": "algebra",
     "no roller-wide hole": "section < 0",

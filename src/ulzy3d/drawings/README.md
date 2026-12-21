@@ -37,5 +37,10 @@ are still what `moon.svg` shows.
    line drawn otherwise moves them, also the ring's width (0.10), what is solved (the twist, 76, first
    of all), the hoop's thickness and the room at the notch. Record those of `tests/test_naslakh.py`
    again too.
-5. For the flame also `make test FIG=soyombo_spinner`. The ornament engraved in the spinner's flame
-   is drawn for this one, in code: if it no longer fits, the tests say so, and it needs redrawing too.
+5. The flame is the spinner's too: do 3 and 4 for `soyombo_spinner` as well. The small flame and the
+   licks engraved in it, and its balance with the moon, follow the outline; it must keep its three
+   tongues.
+
+Of the spinner's own: `moon_scroll.svg` is bent round the moon and shrinks with it towards the
+horns, to half at the last curl, so draw the grooves wider there. Draw the clouds longer than their
+gaps at both ends; what reaches into flame, moon and race is hidden or cut off.

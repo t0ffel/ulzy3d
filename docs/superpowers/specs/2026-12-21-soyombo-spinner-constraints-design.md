@@ -1,6 +1,6 @@
 # The Soyombo spinner as constraints and drawings: design
 
-Status: draft, for review.
+Status: built, on the branch `soyombo-spinner-constraints`.
 
 ## Intent
 
@@ -65,7 +65,7 @@ have a design with variables, rules and a lock, and drawings that can be redrawn
 | `roller_waist_mm` | radius less step | 1.885 |
 | `roller_spacing_mm` | `min_gap` + 0.03: the first layer of the rollers' upper ends prints 0.03 mm wider | 0.23 |
 | `rail_lip_mm` | two layers, or the flat steps fuse | 0.4 |
-| `flame_scale` | balance, below | 0.2036 |
+| `flame_scale` | balance, below | 0.204; 0.2036 before the wider cord hole |
 | `engraving_depth_mm` | layers | 0.8 |
 | `web_height_mm` | half the thickness | 3.0 |
 
@@ -111,8 +111,8 @@ it only where it would reach through the race to the rollers. The clouds scale w
 - The middle one starts a wall above the cord's hole and ends by the same rule.
 - The bulb's radius is half the outline's greatest width, its centre that far above `foot`.
 
-Tried: the midpoints are today's hand-set points within 2.5 flame units, 0.5 mm, and side by side the two look alike. Two things were just over today's tests and must be put
-right: 0.06 mm^2 of lick in the rim at the tips, and a sliver of 0.20 mm^2 where 0.15 is allowed. The tests stay as they are; the ends give way.
+Tried: the midpoints are today's hand-set points within 2.5 flame units, 0.5 mm, and side by side the two look alike. Two things were just over today's tests, and are put
+right by ending each lick 0.4 mm of tongue sooner: 0.06 mm^2 of lick in the rim at the tips, and a sliver of 0.20 mm^2 where 0.15 is allowed. The tests stay as they are; the ends give way.
 
 A flame without three tongues is refused by a rule of its own.
 
