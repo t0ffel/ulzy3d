@@ -1,7 +1,7 @@
 """Flat drawings, each an SVG file beside this one, that can be redrawn without touching code.
 
-A drawing has no size. It is drawn against something, a circle `ring` or a rectangle `tile`, and
-that gives its scale. Named circles in it, its marks, are places others rely on. What a redrawing
+A drawing has no size. It is drawn against something, a circle `ring` or a rectangle, `tile` or
+`strip`, and that gives its scale. Beside its outline it may have an engraving, to cut into it. Named circles in it, its marks, are places others rely on. What a redrawing
 must keep is asked for in code, where a drawing is loaded, and `Drawing.check` sees to it.
 How to redraw one: README.md.
 """
@@ -28,6 +28,7 @@ SLICE = 1e-4            # of the tile's length, how much of either end is compar
 # edge: on the outline, and on the ring's middle line; inside: inside the outline; circle: about
 # the ring's centre, its radius counts
 Where = Literal["edge", "inside", "circle"]
+Against = Literal["ring", "tile", "strip"]
 
 
 @dataclass(frozen=True)
@@ -46,8 +47,12 @@ class Drawing:
     needs: Mapping[str, Where] = field(default_factory=dict)    # as asked for
     pieces: int | None = 1              # None: any number but 0
     holes: bool = False                 # allowed
-    against: Literal["ring", "tile"] = "ring"
-    tile: tuple[float, float, float, float] | None = None       # x0, y0, x1, y1
+    against: Against = "ring"
+    tile: tuple[float, float, float, float] | None = None       # x0, y0, x1, y1: it repeats
+    strip: tuple[float, float, float, float] | None = None      # the same: half of what is drawn,
+                                                                # its left edge the mirror
+    engraving: CrossSection | None = None
+    engraved: bool = False              # asked for
 
     # -- what it must keep --------------------------------------------------------------
 
@@ -58,7 +63,9 @@ class Drawing:
             errs.append(f"{n} outlines, not {self.pieces or 'any'}")
         if not self.holes and self.outline.num_contour() > n:
             errs.append("a hole in it")
-        errs += self._check_ring() if self.against == "ring" else self._check_tile()
+        errs += {"ring": self._check_ring, "tile": self._check_tile,
+                 "strip": self._check_strip}[self.against]()
+        errs += self._check_engraving()
         errs += [f"a circle {k!r} that nothing asks for" for k in self.marks
                  if k != "ring" and k not in self.needs]
         return [f"{self.name}: {e}" for e in errs]
@@ -109,6 +116,25 @@ class Drawing:
             errs.append("its two ends do not join")
         return errs
 
+    def _check_strip(self) -> list[str]:
+        if self.strip is None:
+            return ["no strip"]
+        x0, y0, x1, y1 = self.strip
+        if not (x1 > x0 and y1 > y0):
+            return ["strip without a size"]
+        tol, left = TOL * (y1 - y0), min(x0, self.outline.bounds()[0])
+        beyond = (self.outline - _box(left - tol, y0 - tol, x1 + tol, y1 + tol)).area() > 0
+        return ["drawn beyond its strip, elsewhere than over its left edge"] if beyond else []
+
+    def _check_engraving(self) -> list[str]:
+        if self.engraving is None:
+            return ["no engraving"] if self.engraved else []
+        if not self.engraved:
+            return ["an engraving that nothing asks for"]
+        x0, _, x1, _ = self.outline.bounds()
+        out = self.engraving - self.outline.offset(TOL * (x1 - x0), JoinType.Miter)
+        return ["engraving outside the outline"] if out.area() > 0 else []
+
     # -- its use ------------------------------------------------------------------------
 
     def _mark(self, k: str) -> Mark:
@@ -119,6 +145,20 @@ class Drawing:
     def place(self, scale: float, at: Sequence[float] = (0, 0)) -> CrossSection:
         """The outline in mm: scaled, then moved."""
         return self.outline.scale((scale, scale)).translate(tuple(at))
+
+    def place_engraving(self, scale: float, at: Sequence[float] = (0, 0)) -> CrossSection:
+        """The engraving, where `place` puts the outline."""
+        if self.engraving is None:
+            raise ValueError(f"{self.name}: no engraving in the drawing")
+        return self.engraving.scale((scale, scale)).translate(tuple(at))
+
+    def on_strip(self) -> CrossSection:
+        """The outline, for a strip 1 high: x from its left edge, y from its middle."""
+        if self.strip is None:
+            raise ValueError(f"{self.name}: no strip in the drawing")
+        x0, y0, _, y1 = self.strip
+        k = 1 / (y1 - y0)
+        return self.outline.translate((-x0, -(y0 + y1) / 2)).scale((k, k))
 
     def spot(self, mark: str, scale: float, at: Sequence[float] = (0, 0)) -> np.ndarray:
         """Where `place` puts a mark."""
@@ -160,9 +200,9 @@ MOVES = ("transform", "clip-path", "mask")      # attributes that change what is
 
 
 def svg_drawing(path: Path, needs: Mapping[str, Where] = {}, pieces: int | None = 1,
-                holes: bool = False, against: Literal["ring", "tile"] = "ring") -> Drawing:
-    """The drawing in an SVG file: the path with id "outline", the rectangle with id "tile" if
-    there is one, and circles with other ids, its marks. Layers, notes and an editor's own
+                holes: bool = False, against: Against = "ring", engraved: bool = False) -> Drawing:
+    """The drawing in an SVG file: the path with id "outline", the path "engraving" and the
+    rectangle "tile" or "strip" if there is one, and circles with other ids, its marks. Layers, notes and an editor's own
     elements are read through. Anything else that draws, or moves what is drawn, raises: half
     read, a drawing would print wrong. What it must keep is not asked here but by its `check`."""
     path = Path(path)
@@ -172,12 +212,14 @@ def svg_drawing(path: Path, needs: Mapping[str, Where] = {}, pieces: int | None 
         contours = _contours(found.pop("outline", ""))
         if not contours:
             raise ValueError("no outline")
+        cut = _contours(found.pop("engraving", ""))
     except ET.ParseError as e:
         raise ValueError(f"{path.name}: not XML: {e}") from e
     except ValueError as e:
         raise ValueError(f"{path.name}: {e}") from e
-    tile = found.pop("tile", None)
-    return Drawing(path.stem, _even_odd(contours), found, needs, pieces, holes, against, tile)
+    tile, strip = found.pop("tile", None), found.pop("strip", None)
+    return Drawing(path.stem, _even_odd(contours), found, needs, pieces, holes, against, tile, strip,
+                   _even_odd(cut) if cut else None, engraved)
 
 
 def _read(e: ET.Element, found: dict, root: bool = False) -> None:
@@ -202,10 +244,11 @@ def _read(e: ET.Element, found: dict, root: bool = False) -> None:
         except ValueError:
             raise ValueError(f"{name}={e.get(name)!r} of {k!r} is no plain number") from None
     if tag == "path":
-        if k != "outline":
-            raise ValueError(f"a path {k!r}: all of a drawing is one path, 'outline'")
+        if k not in ("outline", "engraving"):
+            raise ValueError(f"a path {k!r}: all of a drawing is one path, 'outline', and what is "
+                             "cut into it another, 'engraving'")
         what = e.get("d", "")
-    elif tag == "rect" and k == "tile":
+    elif tag == "rect" and k in ("tile", "strip"):
         x, y, w, h = map(number, ("x", "y", "width", "height"))
         what = (x, -y - h, x + w, -y)
     elif tag == "circle" and k:

@@ -8,11 +8,11 @@ from manifold3d import CrossSection
 
 from ulzy3d import drawings
 from ulzy3d.drawings import Drawing, Mark, fingerprint, svg_drawing
-from ulzy3d.emblem import FLAME, MOON, RAYS
+from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL, RAYS
 from ulzy3d.naslakh import NASLAKH, sign_errors
 from ulzy3d.ornaments import MEANDER
 
-ALL = (FLAME, MOON, RAYS, MEANDER, NASLAKH)
+ALL = (FLAME, MOON, RAYS, MEANDER, NASLAKH, MOON_CLOUD, FLAME_CLOUD, MOON_SCROLL)
 
 
 # ------------------------------------------------------------------ what each must keep
@@ -75,6 +75,46 @@ def test_a_mark_that_is_not_there_is_asked_for_by_name():
 def test_a_halo_off_the_rings_centre_is_named(halo):
     errs = replace(RAYS, marks={"ring": Mark((0, 0), 112.0), "halo": halo}).check()
     assert errs and errs[0].startswith("rays") and "halo" in errs[0]
+
+
+# ------------------------------------------------------------------ an engraving, a strip
+
+SQ = CrossSection.square
+
+
+def cloud(**change):
+    return replace(Drawing("cloud", SQ((10, 10)), {"ring": Mark((5, -20), 20.0)},
+                           engraving=SQ((2, 2)).translate((4, 4)), engraved=True), **change)
+
+
+def test_an_engraving_keeps_inside_its_outline_and_is_there_when_asked_for():
+    assert cloud().check() == []
+    assert "engraving" in cloud(engraving=SQ((2, 2)).translate((9, 4))).check()[0]
+    assert "no engraving" in cloud(engraving=None).check()[0]
+    assert "nothing asks for" in cloud(engraved=False).check()[0]
+    assert np.ravel(cloud().place_engraving(2.0, (1, 0)).bounds()) == pytest.approx((9, 8, 13, 12))
+
+
+def test_a_strip_may_be_crossed_only_at_the_middle():
+    s = Drawing("scroll", SQ((20, 4)).translate((-1, 3)), against="strip", strip=(0, 0, 30, 10))
+    assert s.check() == []
+    assert np.ravel(s.on_strip().bounds()) == pytest.approx((-0.1, -0.2, 1.9, 0.2))
+    for by in ((0, 5), (0, -4), (12, 0)):
+        assert "beyond its strip" in replace(s, outline=s.outline.translate(by)).check()[0]
+    assert "no strip" in replace(s, strip=None).check()[0]
+    assert "without a size" in replace(s, strip=(0, 0, 30, 0)).check()[0]
+    with pytest.raises(ValueError, match="scroll: no strip"):
+        replace(s, strip=None).on_strip()
+
+
+def test_the_file_gives_both_paths_and_the_strip(tmp_path):
+    p = tmp_path / "x.svg"
+    p.write_text('<svg xmlns="http://www.w3.org/2000/svg"><rect id="strip" x="0" y="-10" width="30" height="10"/>'
+                 '<path id="outline" d="M1,-1 L9,-1 L9,-9 L1,-9 Z"/><path id="engraving" d="M3,-3 L5,-3 L5,-5 L3,-5 Z"/></svg>')
+    d = svg_drawing(p, against="strip", engraved=True)
+    assert d.check() == [] and d.strip == (0, 0, 30, 10)
+    assert d.engraving.area() == pytest.approx(4)
+    assert svg_drawing(p, against="strip").check() == ["x: an engraving that nothing asks for"]
 
 
 # ------------------------------------------------------------------ a band
