@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from manifold3d import CrossSection, Manifold
 
-from ..limits import DEFAULT_LIMITS, PrintLimits
+from ..limits import DEFAULT_LIMITS, SLICER_FOOT, PrintLimits
 from .base import Mechanism
 from .beam import cantilever_strain
 from .lathe import lathe
@@ -45,7 +45,7 @@ class ClickRing(Mechanism):
     shoulder: float = 0.8           # how far the face reaches out over the body
     catch: float = 0.6              # how far the ridge reaches under the ring's edges
     chamfer: float = 0.4            # of the face's edges
-    foot: float = 0.2               # the first layers' edges are drawn back this much ...
+    foot: float = 0.2               # the first layers' edges, but the fingers', are drawn back this much ...
     foot_h: float = 0.3             # ... so high up, so that squashed first layers do not weld
     max_play: float = 0.6           # most the ring may shift along the axis
     segments: int = 160
@@ -154,7 +154,8 @@ class ClickRing(Mechanism):
         return arc + (root ^ self._circle(self.finger_r)) + tip
 
     def _standing(self, s: CrossSection, height: float) -> Manifold:
-        """From the bed, its first layers drawn back."""
+        """From the bed, its first layers drawn back. Not for fingers: the slicer draws those back as well,
+        and the outer lines of the next layer would lie on air."""
         return (s.offset(-self.foot).extrude(self.foot_h)
                 + s.extrude(height - self.foot_h).translate((0, 0, self.foot_h)))
 
@@ -169,7 +170,7 @@ class ClickRing(Mechanism):
                        (self.bore_r, top - c)], self.segments)
         s, far = self.slot_r, self.outer_r
         under = lathe([(s - 1, h - 1), (far, h - 1), (far, h + far - s), (s, h)], self.segments)
-        return self._standing(low, h) + (upper - (self._windows(self.outer_r).extrude(top) ^ under))
+        return self._standing(low, h) + fingers.extrude(h) + (upper - (self._windows(self.outer_r).extrude(top) ^ under))
 
     def ring(self) -> Manifold:
         h, z, g = self.finger_h, self.ridge_z, self.gap
@@ -189,7 +190,7 @@ class ClickRing(Mechanism):
     def bent(self, hub: Manifold, bend: float) -> Manifold:
         """`hub`, whatever is on it, its fingers bent in."""
         room = self._windows(self.outer_r).extrude(self.finger_h)
-        return (hub - room) + self._standing(self._round(self._finger(bend)), self.finger_h)
+        return (hub - room) + self._round(self._finger(bend)).extrude(self.finger_h)
 
     # ------------------------------------------------------ verification
 
@@ -205,7 +206,7 @@ class ClickRing(Mechanism):
         least("tips to the ring's edge over them", self.face_r + self.gap - self.tip_at - self.tip_r,
               "min_gap", limits.min_gap)
         least("fingers", self.finger, "min_xy_wall", limits.min_xy_wall)
-        least("fingers' feet", self.finger - 2 * self.foot, "min_bed_contact", limits.min_bed_contact)
+        least("fingers' feet", self.finger - 2 * SLICER_FOOT, "min_bed_contact", limits.min_bed_contact)
         least("ring behind the teeth", self.ring_wall, "min_xy_wall", limits.min_xy_wall)
         least("ring behind the ridge", self.outer_r - self.ridge_r - self.gap, "min_xy_wall",
               limits.min_xy_wall)

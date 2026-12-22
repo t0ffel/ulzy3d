@@ -61,7 +61,7 @@ naslakh_ball_twist, put together by hand, are one object per part. No supports, 
   until it snaps. To open it, lift the lid with a fingernail in the notch at the bottom. No glue. For letters in a second colour print the wheel on
   a plate of its own and change filament at 2.4 mm; for the moon, the lid likewise, at 2.8 mm. For a softer or
   harder click set `finger_lines` in its `design.py` to 3 or 5, for the lid's snap `tab_lines`, likewise (at 5 it is hard to open by hand); then
-  `make solve FIG=soyombo_mantra`. Slice it in plain PLA. Not test printed yet, and **have a reader of
+  `make solve FIG=soyombo_mantra`. Slice it in plain PLA. Printed once and mended since, not printed again yet, and **have a reader of
   Tibetan check the lettering first**. The hole in the flame takes a cord.
 - **gyro_ball_meander** is a gyroscope in a 50 mm ball, levelled top and bottom: two rings that
   tumble any way round an open middle, a meander round the ball and round each ring. Its joints are

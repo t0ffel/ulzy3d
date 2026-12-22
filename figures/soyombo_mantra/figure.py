@@ -51,9 +51,10 @@ class Sizes:
     bevel: float                            # of the window's edge
     cord_r: float
     cord_bevel: float
-    scallops: int                           # round the dial's edge
+    scallops: int                           # hollows round the dial, for the fingertips
     scallop_r: float
     scallop_in: float
+    scallop_round: float                    # of the lobes' corners between them
     pit_r: float
     pit_at: float                           # from the dial's middle
 
@@ -80,13 +81,26 @@ class SoyomboMantra(LoosePiece):
         g = self.geneva
         return g.wheel() + raised(self.outlines.letters, g.wheel_z - 0.1, g.wheel_z + self.sizes.letter)
 
-    def _dial(self) -> Manifold:
-        """Scallops round its edge to pinch it by, and a pit for a fingertip, over the pin."""
+    def knob(self, less: float = 0.0) -> CrossSection:
+        """The dial's outline over the lid, about its middle, a lobe over the pin; its hollows
+        `less` mm shallower than they are."""
         g, s = self.geneva, self.sizes
-        low, at = g.top + 0.4, g.sun_r + s.scallop_r - s.scallop_in
-        cut = (Manifold.cylinder(s.scallop_in, s.scallop_r - s.scallop_in, s.scallop_r, 48)      # 45 deg below
-               + Manifold.cylinder(g.height, s.scallop_r, -1, 48).translate((0, 0, s.scallop_in)))
-        cuts = [cut.translate((at, 0, low)).rotate((0, 0, (k + 0.5) * 360 / s.scallops)) for k in range(s.scallops)]
+        hollow = CrossSection.circle(max(s.scallop_r - less, 0.0), 64).translate(
+            (g.sun_r + s.scallop_r - s.scallop_in, 0))
+        step = 360 / s.scallops
+        hollows = [hollow.rotate(90 + (k + 0.5) * step) for k in range(s.scallops)]
+        lobed = g.circle(g.sun_r) - CrossSection.batch_boolean(hollows, OpType.Add)
+        r = s.scallop_round
+        return lobed.offset(-r, JoinType.Round, 2, 48).offset(r, JoinType.Round, 2, 48)
+
+    def _dial(self) -> Manifold:
+        """A handle of lobes for the fingertips to push against, and a pit for one alone, over the pin."""
+        g, s = self.geneva, self.sizes
+        low, around, c = g.top + 0.4, g.circle(g.sun_r + 1), g.chamfer
+        cuts = [raised(around - self.knob(s.scallop_in - t), low + t, g.height + 1)         # 45 deg below
+                for t in np.arange(BEVEL_STEP, s.scallop_in + 1e-9, BEVEL_STEP).tolist()]
+        cuts += [raised(around - self.knob().offset(-t, JoinType.Round, 2, 48), g.height - c + t - BEVEL_STEP,
+                        g.height + 1) for t in np.arange(BEVEL_STEP, c + 1e-9, BEVEL_STEP).tolist()]
         cuts.append(Manifold.cylinder(s.pit_r, 0, s.pit_r, 64).translate((0, s.pit_at, g.height - s.pit_r + 0.01)))
         return g.dial() - Manifold.batch_boolean(cuts, OpType.Add).translate((0, -g.centre, 0))
 

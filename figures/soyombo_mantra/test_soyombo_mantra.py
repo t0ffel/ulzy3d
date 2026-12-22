@@ -61,7 +61,7 @@ def test_names_match_the_solids():
 def test_size():
     x0, y0, z0, x1, y1, z1 = f.PIECE.assembled()["case"].bounding_box()
     assert (x1 - x0, y1 - y0) == (pytest.approx(83.2, abs=0.1), pytest.approx(114.9, abs=0.3))
-    assert f.PIECE.assembled()["dial"].bounding_box()[5] - z0 == pytest.approx(10.6)
+    assert f.PIECE.assembled()["dial"].bounding_box()[5] - z0 == pytest.approx(15.6)
 
 
 def test_parts_lie_apart_on_the_bed():
@@ -145,8 +145,10 @@ SPOILED = [     # only what a user can do: set a choice, or redraw
     ({"cord_hole_bevel_mm": 1.2}, "wall round the cord"),
     ({"flame_overlap_mm": 16.0}, "cord clear of the case"),
     ({"line_gap_mm": 0.5}, "lines apart"),
-    ({"scallop_depth_mm": 2.4}, "scallops open out"),
+    ({"scallop_depth_mm": 4.4}, "scallops open out"),
     ({"pit_from_middle_mm": 7.0}, "dial's grip"),
+    ({"sun_stands_out_mm": 3.0}, "dial's grip"),
+    ({"scallops": 12, "scallop_radius_mm": 2.0, "scallop_depth_mm": 1.0}, "dial's grip"),
     ({"sun_radius_mm": 16.0}, "prints without supports"),
     ({"finger_lines": 3.5}, "whole numbers"),
     (moved("foot", (0, 0.05)), "drawings keep what they must"),
