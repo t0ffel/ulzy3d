@@ -32,15 +32,17 @@
     "meander lines": "section",
     "prints without supports": "mesh",
     "ring invariants": "section",
-    "rings turn": "mesh"
+    "rings turn": "mesh",
+    "wall under the grooves": "algebra wall_behind_socket_mm >= min_xy_wall"
    },
    "search": {},
    "values": {
     "ball_radius_mm": 25.0,
     "elephant_foot": 0.3,
-    "height_mm": 20.904372260139567,
+    "height_mm": 21.99726547895302,
+    "inner_meander_height_mm": 6.681228004529436,
     "inner_ring_edge_mm": 1.6,
-    "inner_ring_radius_mm": 14.781623381592643,
+    "inner_ring_radius_mm": 15.55441558772843,
     "max_slope_deg": 45.0,
     "meander_depth_mm": 0.7,
     "meander_height_mm": 10.738474819009841,
@@ -48,16 +50,18 @@
     "meander_wall_deg": 50.0,
     "min_gap": 0.2,
     "min_xy_wall": 1.2,
-    "open_middle_mm": 17.704372260139568,
+    "open_middle_mm": 18.797265478953022,
     "pin_gap_mm": 0.3,
-    "pin_grip_mm": 0.6,
-    "pin_length_mm": 1.548528137423857,
+    "pin_grip_mm": 1.05,
+    "pin_length_mm": 1.998528137423857,
+    "pin_pad_mm": 0.8,
     "pin_play_mm": 0.4242640687119285,
-    "plain_edge_mm": 5.082948720564863,
-    "ring_count": 3,
+    "plain_edge_mm": 5.62939532997159,
+    "ring_count": 2,
     "ring_gap_mm": 0.5242640687119285,
     "ring_gap_spare_mm": 0.1,
-    "ring_wall_mm": 2.648528137423857
+    "ring_wall_mm": 4.198528137423857,
+    "wall_behind_socket_mm": 1.6
    }
   }
  }

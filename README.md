@@ -63,10 +63,11 @@ naslakh_ball_twist, put together by hand, are one object per part. No supports, 
   harder click set `finger_lines` in its `design.py` to 3 or 5, for the lid's snap `tab_lines`, likewise (at 5 it is hard to open by hand); then
   `make solve FIG=soyombo_mantra`. Slice it in plain PLA. Not test printed yet, and **have a reader of
   Tibetan check the lettering first**. The hole in the flame takes a cord.
-- **gyro_ball_meander** is a gyroscope in a 50 mm ball, levelled top and bottom, the meander round
-  its equator: three thin rings that tumble any way round an open middle. Prints flat, in place, in
-  one go. Work the rings loose by hand first. If one sticks, raise `pin_gap_mm` in its `design.py`;
-  if one pops out, raise `pin_grip_mm`; then `make solve FIG=gyro_ball_meander`.
+- **gyro_ball_meander** is a gyroscope in a 50 mm ball, levelled top and bottom: two rings that
+  tumble any way round an open middle, a meander round the ball and round each ring. Its joints are
+  soyombo_gyro's. Prints flat, in place, in one go. Work the rings loose by hand first. If one
+  sticks, raise `pin_gap_mm` in its `design.py`, if they are loose, lower it; if one pops out, raise
+  `pin_grip_mm`; then `make solve FIG=gyro_ball_meander`.
 - **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
   sign: the black part is its strokes, the white part its ground, a hoop round the middle,

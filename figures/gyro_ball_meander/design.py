@@ -47,12 +47,13 @@ def _builder(meander: Drawing):
 
     def build(d, env) -> GyroBall:
         rings = GimbalRings(
-            outer_r=env["ball_radius_mm"] - env["meander_depth_mm"], height=env["height_mm"],
+            outer_r=env["ball_radius_mm"], height=env["height_mm"],
             n_rings=int(env["ring_count"]), wall=env["ring_wall_mm"],
             edge=env["inner_ring_edge_mm"], pin=env["pin_length_mm"], pin_gap=env["pin_gap_mm"],
             gap=env["ring_gap_mm"], foot=env["elephant_foot"], segments=SEGMENTS)
         return GyroBall(rings, env["ball_radius_mm"], Meander(
-            band, int(env["meander_repeats"]), env["meander_depth_mm"], env["meander_wall_deg"]))
+            band, int(env["meander_repeats"]), env["meander_depth_mm"], env["meander_wall_deg"],
+            env["pin_pad_mm"]))
     return build
 
 
@@ -82,19 +83,23 @@ def design(*, choices: Mapping[str, float] = {}, meander: Drawing = MEANDER) -> 
     # ---- YOURS: decided on purpose, free to change -----------------------------------------
     looks = {
         "ball_radius_mm": choice(25.0, "mm", "a handful"),
-        "ring_count": choice(3, "", "rings that tumble. Two turn any way already and leave the ball "
-                                    "4.5 mm taller; the third is for the look. Four make it a disc",
+        "ring_count": choice(2, "", "rings that tumble, so three shells with the ball. Two turn any way "
+                                    "already; each one more makes the ball flatter",
                              step=1),
-        "meander_repeats": choice(6, "", "times it runs round, as on soyombo_ball: fewer are bolder, "
-                                         "but hardly two are seen at once", step=1),
-        "meander_depth_mm": choice(0.7, "mm", "how deep the ground lies, as on soyombo_ball"),
+        "meander_repeats": choice(6, "", "times it runs round every shell, as on soyombo_ball: fewer "
+                                         "are bolder, but hardly two are seen at once", step=1),
+        "meander_depth_mm": choice(0.7, "mm", "how deep the ground lies, on the ball and on the rings, as on "
+                                          "soyombo_ball"),
     }
     feel = {
         "pin_gap_mm": choice(0.3, "mm", "pin to socket: raise it if a printed ring sticks, lower it "
-                                        "if loose. Not printed yet; soyombo_ball's sun rolls at 0.3"),
-        "pin_grip_mm": choice(0.6, "mm", "how far a pin still reaches into its socket when its ring "
-                                         "is pushed off it: raise it if a ring pops out. Not printed "
-                                         "yet. Longer pins thicken all shells"),
+                                        "if loose. Printed at 0.3 on soyombo_gyro it feels just right"),
+        "pin_grip_mm": choice(1.05, "mm", "how far a pin still reaches into its socket when its ring "
+                                          "is pushed off it: as on soyombo_gyro. Printed at 0.6 the "
+                                          "shells felt loose. Longer pins thicken all shells"),
+        "wall_behind_socket_mm": choice(1.6, "mm", "what is left behind a socket's point, under the "
+                                                   "meander's ground: as on soyombo_gyro, so that "
+                                                   "the shells give no more than there"),
     }
     # ---- SETTLED: picked, and any of a range would do --------------------------------------
     settled = {
@@ -102,6 +107,8 @@ def design(*, choices: Mapping[str, float] = {}, meander: Drawing = MEANDER) -> 
                                                "stopped them"),
         "inner_ring_edge_mm": choice(1.6, "mm", "the innermost ring's wall at its two ends, four beads"),
         "meander_wall_deg": choice(50.0, "deg", "the grooves' sides, from flat: steep enough to print"),
+        "pin_pad_mm": choice(0.8, "mm", "plain ring left round a pin's foot, two beads: no groove "
+                                        "undercuts it"),
     }
     # ---- WORKED OUT ------------------------------------------------------------------------
     play = derived(calc(cone_play, feel["pin_gap_mm"]), "mm",
@@ -111,14 +118,15 @@ def design(*, choices: Mapping[str, float] = {}, meander: Drawing = MEANDER) -> 
     pin = derived(feel["pin_grip_mm"] + gap + play, "mm",
                   "how far a pin's cone stands out, and its radius at the foot: across the gap, and "
                   "its grip is left when pushed off by the play")
-    wall = derived(pin + play - gap + given["min_xy_wall"], "mm",
-                   "of every shell, from the centre outward: a socket's depth and the least that "
-                   "prints behind it. The outermost has the meander on top")
-    inner = derived(looks["ball_radius_mm"] - looks["meander_depth_mm"]
-                    - looks["ring_count"] * (wall + gap), "mm", "the innermost ring, outside")
+    wall = derived(pin + play - gap + feel["wall_behind_socket_mm"] + looks["meander_depth_mm"], "mm",
+                   "of every shell, from the centre outward: a socket's depth, the wall behind it, "
+                   "and the meander on top")
+    inner = derived(looks["ball_radius_mm"] - looks["ring_count"] * (wall + gap), "mm", "the innermost ring, outside")
     height = derived(calc(tallest_slice, inner, given["max_slope_deg"]), "mm",
                      "of all shells, as all stand on the bed: the tallest, and so the most like a "
                      "ball, that the innermost can be without supports")
+    inner_tall = derived(calc(meander_height, inner, looks["meander_repeats"]), "mm",
+                         "top to bottom, on the innermost ring: smaller in step with it")
     tall = derived(calc(meander_height, looks["ball_radius_mm"], looks["meander_repeats"]), "mm",
                    "top to bottom, as drawn, for its repeats")
     rings = {
@@ -129,6 +137,7 @@ def design(*, choices: Mapping[str, float] = {}, meander: Drawing = MEANDER) -> 
     }
     outside = {
         "meander_height_mm": tall,
+        "inner_meander_height_mm": inner_tall,
         "plain_edge_mm": derived((height - tall) / 2, "mm", "plain ball over and under the meander"),
     }
     sections = {"Yours: size and looks": looks, "Yours: feel": feel, "Settled": settled,
@@ -141,12 +150,14 @@ def design(*, choices: Mapping[str, float] = {}, meander: Drawing = MEANDER) -> 
     # ---- RULES -----------------------------------------------------------------------------
     physical = [
         (outside["plain_edge_mm"] >= given["min_xy_wall"]).named("meander fits").because(
-            "it is framed by plain ball, its outermost lines whole"),
+            "it is framed by plain ball, its outermost lines whole; on the rings it is lower still"),
+        (feel["wall_behind_socket_mm"] >= given["min_xy_wall"]).named("wall under the grooves").because(
+            "a groove may run right behind a socket"),
         Constraint("ring invariants", "section", lambda env, b: b.rings.check_invariants(LIMITS),
                    "walls, gaps, overhang and the pins' reach within the print limits"),
         Constraint("meander lines", "section", lambda env, b: band_thin(
-            env["ball_radius_mm"], band, int(env["meander_repeats"]), LIMITS.min_xy_wall),
-            "lines and grooves, where they are narrowest, farthest from the equator"),
+            env["inner_ring_radius_mm"], band, int(env["meander_repeats"]), LIMITS.min_xy_wall),
+            "lines and grooves, where they are narrowest: on the innermost ring, farthest from the equator"),
         Constraint("prints without supports", "mesh", prints(LIMITS), "slopes, shelves and islands"),
     ]
     works = [
