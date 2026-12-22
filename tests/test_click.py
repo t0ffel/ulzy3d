@@ -3,11 +3,13 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from manifold3d import Manifold
+from manifold3d import JoinType, Manifold
 
 from ulzy3d import plate, printcheck
 from ulzy3d.joints import ClickRing
 from ulzy3d.joints.motion import run_motion
+from ulzy3d.limits import DEFAULT_LIMITS as LIMITS
+from ulzy3d.limits import SLICER_FOOT
 
 BASE = ClickRing()
 
@@ -63,6 +65,14 @@ def test_the_front_is_closed():
     assert (disc - seen).area() < 0.01
 
 
+def test_fingers_stand_on_a_whole_first_layer():
+    """Drawn back by the slicer alone, at least half of the next layer's outer line lies on plastic."""
+    first = BASE.hub().slice(0.1).offset(-SLICER_FOOT, JoinType.Round, 2, 32)
+    arms = BASE._round(BASE._finger(0.0))
+    line = arms - arms.offset(-LIMITS.bead, JoinType.Round, 2, 32)
+    assert (line ^ first).area() > 0.5 * line.area()
+
+
 def test_all_stands_on_the_bed_and_prints_without_supports():
     for m in BASE.build():
         lo, hi = m.bounding_box()[2], m.bounding_box()[5]
@@ -73,7 +83,7 @@ def test_all_stands_on_the_bed_and_prints_without_supports():
 
 @pytest.mark.parametrize("change, message", [
     (dict(gap=0.15), "gap 0.15"), (dict(rest_gap=0.1), "gap at the tips"),
-    (dict(n_teeth=18), "edge over them"), (dict(finger=1.0), "fingers 1.00"), (dict(foot=0.4), "fingers' feet"),
+    (dict(n_teeth=18), "edge over them"), (dict(finger=1.0), "fingers 1.00"), (dict(finger=1.0), "fingers' feet"),
     (dict(ring_wall=1.0), "behind the teeth"), (dict(ring_wall=1.6), "behind the ridge"),
     (dict(bore_r=15.5), "hub behind"), (dict(finger_deg=112), "hub between"),
     (dict(n_teeth=35), "35 teeth"), (dict(tooth=0.5), "too little to click"),
