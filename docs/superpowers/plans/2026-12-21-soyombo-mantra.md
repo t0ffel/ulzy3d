@@ -25,7 +25,8 @@ reinvent it.
 
 ## Review Focus
 
-- Turned backwards, or by many turns, it steps back and never jams (task 1).
+- Turned backwards from any point it stops, at the last syllable at the latest; by many turns forward it
+  never jams (task 1).
 - A wheel a full step off, or a dial put in at another angle, is the same mechanism (task 1).
 - The syllables come in reading order when the dial turns clockwise, not backwards (task 3).
 - A redrawn syllable too wide for the window, or too thin to print, is refused by name (tasks 2, 3).
@@ -40,7 +41,8 @@ docstring); test `tests/test_geneva.py`.
 - `GenevaRing(Mechanism)`, a frozen dataclass whose fields are the sketch's picked numbers for the
   mechanism, by the same names in lower case and with the same values: `centre, pin_r, slot_gap, gap, wall,
   slot_spare, rail, rail_h, rail_gap, rim_gap, floor, plate, dot, lid_gap, lid, sun_r, flange, flange_low,
-  dial_gap, stands_out, ledge, lug, lug_low, lid_fit, lug_deg, entry_deg, turn_deg, bite`; and `n_slots=6,
+  dial_gap, stands_out, ledge, lug, lug_low, lid_fit, lug_deg, entry_deg, turn_deg, bite,
+  fingers, notches, finger, finger_deg, tooth_deg, catch, notch_gap, slack_deg`; and `n_slots=6,
   wheel_r=37.4, max_play=0.8, max_twist=3.0, segments=160`
 - properties `crank`, `lock_r`, `mouth_r` (= centre cos(pi/n)), `bore_r` (= mouth_r + gap), `case_r`, `lid_z`, `height`
 - `wheel_turn(q: float) -> float`: deg the wheel has turned clockwise for a dial turned `q` deg
@@ -83,10 +85,12 @@ def test_pin_reaches_through_the_wheel_when_it_is_lifted():
   `gap=0.05` → "gap"; `wall=0.8` → "between lock and slot"; `slot_spare=0` → "slot ends";
   `wheel_r=28` → "rail"; `bite=1.0` → "strain"; `lug_low=0.1` → "lugs"; dial without its lock → "wheel is
   not held at rest"; lid without its cone → "lid_on" collides; hole of `sun_r + 2` →
-  "dial comes off up"; case without bumps → "lid does not click"; lid without lugs → "lid comes off up".
+  "dial comes off up"; case without bumps → "lid does not click"; case without notches → "wheel turns back";
+  `finger=4.0` → "strain"; lid without lugs → "lid comes off up".
 - [ ] **Step 2:** `uv run pytest tests/test_geneva.py -q`: fails on the import.
 - [ ] **Step 3: implement.** `lock() -> CrossSection` is public. Motions named as in the spec's table.
-  `turn` samples -360 to 360 by 3 deg. `hold_*` use twist as the sample, 0.25 to 6 deg, once per dial
+  `turn` samples 0 to 360 by 3 deg, `click` has
+  the fingers' bend as its slack (`search="min"`, as `ClickRing`), `turn_back` turns the wheel alone. `hold_*` use twist as the sample, 0.25 to 6 deg, once per dial
   angle, -58 to 58 by 4: the worst is near 50, not at the ends (names `hold_on_-58` and so on). Overlap that counts: 1e-3 mm³. Override
   `rest_gaps`: wheel to case and dial to lid at `turn_fit`; the parts are not printed together.
 - [ ] **Step 4:** same command passes; `uv run pytest tests/test_joints.py tests/test_motion.py -q`

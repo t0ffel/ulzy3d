@@ -13,10 +13,10 @@ this one was picked to plan.
 A flat case 84.5 mm across with the flame on top, 116 mm high in all, 7.6 mm thick, the dial 3 more. On its front the
 sun, a dial to turn with a thumb, lies in its moon; above them is a window. One turn of the sun brings
 the next of six syllables into the window: 240 deg of the turn move it, 120 deg hold it still. Sun and
-syllables both turn clockwise, as a prayer wheel should, thanks to an internal Geneva. Turned back, it
-steps back. A hole in the flame takes a cord.
+syllables both turn clockwise, as a prayer wheel should, thanks to an internal Geneva. It turns
+clockwise only, and clicks as each syllable lands. A hole in the flame takes a cord.
 
-Not wanted: glue, supports, bought parts; a click; a stop against turning back.
+Not wanted: glue, supports, bought parts.
 
 ## It is put together by hand
 
@@ -67,14 +67,23 @@ by 0.6: that is where they would break.
 The lock is a disc less everything the wheel sweeps, grown by the gap, as seen from the dial. So it is
 right by construction, and the motions check it on the solids.
 
-Measured on the sketch's solids: all four parts clear for a whole turn either way; the lock 11.1 mm²; at
+**One way only.** Three springy fingers, cut in the wheel's rim between syllables, trail behind it and
+drop into six notches of the case's wall. 34 deg long, 1.68 thick (four lines), their teeth stand 0.8 in
+the notches; they bend 0.8 to pass, strain 0.5%, about 0.8 N each. They land 2 deg before a rest, so before
+the pin lets go. Turned back, the wheel stops after 2.1 deg; the dial itself rocks freely during a rest,
+and a step half done can be undone. The ratchet works against the case, not the lid, so it also keeps the
+lid shut: to open it, turn the dial on by about 160 deg while turning the lid back.
+
+Measured on the sketch's solids: all four parts clear for a whole turn clockwise; the lock 11.1 mm²; at
 rest the wheel can be twisted by 2.4 deg at most, near either end of the rest and not at it, and by
 4.9 deg if wheel and dial are pushed together by all their play; the lid goes on, turns and holds.
 
 | Motion | Must |
 |---|---|
-| `turn` | stay clear for a whole turn of the dial, the wheel following by the formula |
+| `turn` | stay clear for a whole turn of the dial clockwise, the fingers bent, the wheel following by the formula |
 | `hold_on`, `hold_back` | be blocked within 3 deg, the dial every 4 deg of its rest from -58 to 58 |
+| `click` | need the fingers bent between rests, and not at one |
+| `turn_back` | be blocked within 3 deg of the wheel |
 | `lid_on`, `lid_shut` | come down clear, then turn shut touching only the bumps |
 | `lid_up`, `lid_past` | be blocked within 0.8 mm up and 1 deg past shut |
 | `wheel_up`, `dial_up` | be blocked by the lid within 0.6 mm |
@@ -110,6 +119,8 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
 ## Known risks, for the test print
 
 - The lid's click may be too weak or too stiff: change the bite.
-- Open: a click at each rest, so that the thumb feels it. Not in the sketch.
+- The ratchet's click may be too soft: the fingers' thickness, in whole lines, sets it.
+- Forced backwards, the dial loads its 3 mm pin across the layers. By estimate it takes a firm pinch, some
+  25 N at the dial's edge, no more.
 - The syllables' lettering must be checked by a reader of Tibetan before it is printed.
 - How the turning feels: the pin enters each slot along it, so without a knock, but not yet felt.

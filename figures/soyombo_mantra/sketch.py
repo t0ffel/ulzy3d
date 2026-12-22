@@ -6,6 +6,10 @@ An internal Geneva does it: a pin under the dial runs in the slots of a ring rou
 turns the same way; between steps the lock, a crescent beside the pin, stands in a hollow of the ring.
 Four flat parts, put together by hand: wheel in the case, dial in the wheel, lid over it, turned clockwise
 under the case's rim till it clicks, as the ball's cap does. Turning the dial clockwise tightens it.
+
+It turns one way only. Three springy fingers in the wheel's rim trail behind it and drop into notches of
+the case, six of them, one a syllable: that clicks as a syllable lands, and stops the wheel turning back.
+So the lid stays shut too: to open it, turn the dial on, clockwise, while turning the lid back.
 All is worked out from the few numbers at the top.
 
 Run by `make sketch FIG=soyombo_mantra`. Writes build/soyombo_mantra/sketch.png, .gif and .3mf.
@@ -44,6 +48,9 @@ LETTER_H, LATIN_H, BETWEEN = 10.4, 3.4, 1.0         # Tibetan, lowest to highest
 ROUND, BEVEL = 0.8, 1.2                             # what the window leaves round them; its edge
 LEDGE, LUG, LUG_LOW, LID_FIT = 1.5, 1.2, 0.4, 0.2   # lid on the wall; its lugs under the rim, 45 deg on top
 LUG_DEG, ENTRY_DEG, TURN_DEG, BITE = 16.0, 19.0, 24.0, 0.12     # they squeeze past a bump by the bite
+FINGERS, NOTCHES, FINGER = 3, 6, 4 * 0.42             # the ratchet; the fingers' thickness, whole lines
+FINGER_DEG, TOOTH_DEG = 34.0, 4.5                   # root to tip, and of that the tooth's slope
+CATCH, NOTCH_GAP, SLACK_DEG = 0.8, 0.25, 2.0        # how far it stands in its notch; what it may turn back
 FLAME_SCALE, FLAME_IN = 0.19, 4.0
 MOON_H = 0.8
 
@@ -70,6 +77,7 @@ WINDOW_AT = LOW - ROUND + WINDOW_H / 2
 WHEEL_R = float(np.ceil(10 * np.hypot(WINDOW_W / 2, WINDOW_AT + WINDOW_H / 2) + 4) / 10)    # past its corners
 WALL_R = WHEEL_R + RIM_GAP
 LID_R = WALL_R + LEDGE
+BEND = CATCH + 0.1                  # of a finger's tip, to pass from notch to notch
 CASE_R = LID_R + LID_FIT + LUG + 0.25 + WALL
 
 
@@ -114,6 +122,43 @@ def lock_outline(wheel: CrossSection) -> CrossSection:
     return max(lock.decompose(), key=lambda p: p.area())
 
 
+def polar(r, deg) -> np.ndarray:
+    a = np.radians(deg)
+    return np.c_[r * np.cos(a), r * np.sin(a)]
+
+
+def rim(outline: CrossSection, bend=0.0) -> CrossSection:
+    """The wheel's outline with its fingers, their tips `bend` in: bent as beams held at the root. They
+    lie between syllables; the wheel turns clockwise, tips behind."""
+    a0, a1 = -FINGER_DEG / 2, FINGER_DEG / 2
+    deg = np.linspace(a0, a1, 60)
+    u = (deg - a0) / FINGER_DEG
+    out = WHEEL_R - bend * (3 * u ** 2 - u ** 3) / 2
+    tooth = (RIM_GAP + CATCH) * np.clip((deg - a1) / TOOTH_DEG + 1, 0, 1)
+    finger = CrossSection([np.vstack([polar(out + tooth, deg), polar(out - FINGER, deg)[::-1]])])
+    room = np.linspace(a0, a1 + 2, 60)
+    back = WHEEL_R - FINGER - BEND - 0.3
+    cut = CrossSection([np.vstack([polar(WHEEL_R + 3, room), polar(back, room)[::-1]])])
+    cut = cut.offset(-0.6, JoinType.Round, 2, 32).offset(0.6, JoinType.Round, 2, 32)        # no sharp root
+    return outline - around(cut, FINGERS) + around(finger, FINGERS)
+
+
+def notches() -> CrossSection:
+    """In the case's wall: a slope to ride out by, clockwise, and a face that stops the tip."""
+    a1, deep = FINGER_DEG / 2, WALL_R + CATCH + NOTCH_GAP
+    face = a1 + SLACK_DEG
+    deg = np.array([a1 - TOOTH_DEG - 1, a1 - 0.5, face])
+    return around(CrossSection([np.vstack([polar(np.array([WALL_R - 0.1, deep, deep]), deg),
+                                           polar(WALL_R - 1, face)])]), NOTCHES)
+
+
+def bend_at(turn) -> float | None:
+    """How far the fingers must bend with the wheel turned `turn` deg clockwise from a rest."""
+    wall = at(CASE_R) - at(WALL_R) - notches()
+    return next((float(b) for b in np.arange(0, BEND + 0.01, 0.05)
+                 if (wall ^ rim(at(WHEEL_R), b).rotate(-turn)).area() < 1e-3), None)
+
+
 def letters() -> CrossSection:
     placed = [(s.place(*s.on_ring(LETTER_H / 2)).translate((0, LETTERS_AT))
                + u.place(*u.on_ring(LATIN_H / 2)).translate((0, LOW + LATIN_H / 2))).rotate(STEP * k)
@@ -149,7 +194,7 @@ def thirds(deg0, deg1) -> CrossSection:
 
 def case_wall() -> Manifold:
     """With the way the lugs go: down a slot, then clockwise under the rim, past a bump, to a stop."""
-    wall = raised(at(CASE_R) - at(LID_R + LID_FIT), Z_LID, TOP) + raised(at(CASE_R) - at(WALL_R), 0, Z_LID)
+    wall = raised(at(CASE_R) - at(LID_R + LID_FIT), Z_LID, TOP) + raised(at(CASE_R) - at(WALL_R) - notches(), 0, Z_LID)
     half, spare = LUG_DEG / 2, 0.4
     reach = LID_R + LUG + 0.25
     way = lug(0.25, 0.25) ^ raised(thirds(-half - spare, TURN_DEG + ENTRY_DEG / 2), Z_LID, TOP + 1)
@@ -189,7 +234,8 @@ def lid() -> Manifold:
     return body
 
 
-def build() -> dict[str, dict[str, Manifold]]:
+def build(bend=0.0) -> dict[str, dict[str, Manifold]]:
+    """`bend`: of the wheel's fingers."""
     y = CASE_R + 62 * FLAME_SCALE - FLAME_IN
     cord = FLAME.spot("cord", FLAME_SCALE, (0, y))
     flame = slab(FLAME.place(FLAME_SCALE, (0, y)), TOP, 0.6)        # as high as the rim: no step
@@ -198,8 +244,8 @@ def build() -> dict[str, dict[str, Manifold]]:
     rail = at(RAIL_R + RAIL) - at(RAIL_R)
     case = raised(at(CASE_R), 0, FLOOR) + case_wall() + raised(rail, 0, FLOOR + RAIL_H)
     groove = at(RAIL_R + RAIL + RAIL_GAP) - at(RAIL_R - RAIL_GAP)
-    wheel = raised(wheel_outline(), FLOOR, Z_WHEEL) - raised(groove, 0, FLOOR + RAIL_H + 0.2)
-    dots = around(at(1.2, WHEEL_R - 3.5))
+    wheel = raised(rim(wheel_outline(), bend), FLOOR, Z_WHEEL) - raised(groove, 0, FLOOR + RAIL_H + 0.2)
+    dots = around(at(1.2, WHEEL_R - FINGER - BEND - 2.2))
     (oy, r), (iy, _) = moon_circles(SUN_R)
     moon = disc(oy - CENTRE, r) - disc(iy - CENTRE, r)
     return {"case": {"case": case, "flame": flame},
@@ -261,10 +307,21 @@ def report(parts):
     print(f"case radius {CASE_R:.2f}, wheel {WHEEL_R:.1f}, lid {LID_R:.1f}, rail from {RAIL_R:.2f}; "
           f"lock {lock_outline(wheel_outline()).area():.1f} mm^2; window {WINDOW_W:.1f} x {WINDOW_H:.1f}")
     print("pieces per part:", {k: len(m.decompose()) for k, m in s.items()})
-    jams = {(a, b) for q in np.arange(-360, 361, 5)
-            for t in [{**s, "wheel": spin(s["wheel"], -wheel_turn(q)), "dial": dial_at(s["dial"], q)}]
+    # clockwise only; between rests the fingers are bent
+    bent = whole(build(BEND)["wheel"])
+    jams = {(a, b) for q in np.arange(0, 361, 5)
+            for t in [{**s, "wheel": spin(bent if wheel_turn(q) % STEP else s["wheel"], -wheel_turn(q)),
+                       "dial": dial_at(s["dial"], q)}]
             for i, a in enumerate(names) for b in names[i + 1:] if (a, b) != ("case", "lid") and hits(t[a], t[b])}
-    print("a turn either way:", f"JAMS {jams}" if jams else "clear, all parts")
+    print("a turn clockwise:", f"JAMS {jams}" if jams else "clear, all parts")
+    bends = {float(x): bend_at(x) for x in np.arange(0, STEP + 0.1, 1.0)}
+    lever = np.radians(FINGER_DEG) * (WHEEL_R - FINGER / 2)
+    push = 3000 * PLATE * FINGER ** 3 * BEND / (4 * lever ** 3)
+    print(f"ratchet: {'JAMS' if None in bends.values() else 'passes'}, bends {max(b or 0 for b in bends.values()):.2f} mm, "
+          f"at rest {bends[0.0]:.2f} and {bends[60.0]:.2f}, lands from {max(x for x, b in bends.items() if b) + 1:.0f} deg on; "
+          f"strain {1.5 * FINGER * BEND / lever ** 2:.2%}, {push:.1f} N a finger")
+    back = next(d for d in np.arange(0.1, 10, 0.1) if hits(s["case"], spin(s["wheel"], d)))
+    print(f"turned back: stops after {back:.1f} deg")
     print(f"twist at rest: at most {most_twist():.1f} deg, {most_twist(RAIL_GAP + DIAL_GAP):.1f} with all play taken up")
     lifts = [next((d for d in np.arange(0.1, 3, 0.1) if hits(s["lid"], s[k].translate((0, 0, d)))), None)
              for k in ("wheel", "dial")]
@@ -276,13 +333,22 @@ def report(parts):
     turning = [(float(a), (case ^ spin(lid_, a)).volume()) for a in np.arange(0, TURN_DEG + 0.1, 0.5)]
     touch = [a for a, v in turning if v > 1e-3]
     rubs = [a for a, _ in turning if hits(case - bumps(), spin(lid_, a))]
-    carried = [a for a in np.arange(0, TURN_DEG + 1, 4) if hits(case, spin(s["wheel"] + s["dial"], a))]
+    carried = [a for a in np.arange(0, TURN_DEG + 1, 4) if hits(case, spin(bent + s["dial"], a))]
+    # to open it the wheel stays, in its notches, and the dial turns on
+    dial_for = {a: float(np.interp(a, [wheel_turn(q) for q in range(60, 301)], range(60, 301)))
+                for a in np.arange(0, TURN_DEG + 1, 2)}
+    opens = [a for a, q in dial_for.items() for d in [spin(dial_at(s["dial"], q), a)]
+             if hits(d, s["wheel"]) or hits(d, case) or hits(d, spin(lid_, a))]
+    alone = next(a for a in np.arange(back, 60, 0.5)
+                 if hits(spin(s["dial"], a), spin(s["wheel"], back)))
     off = next((d for d in np.arange(0.05, 3, 0.05) if hits(case, lid_.translate((0, 0, d)))), None)
     stop = next((a for a in np.arange(0.1, 5, 0.1) if hits(case, spin(lid_, -a))), None)
     print(f"lid: goes down {'HITS' if down else 'clear'}, turns {'RUBBING' if rubs else 'clear but for the bumps'}, on them from "
           f"{touch[-1]:.1f} to {touch[0]:.1f} deg "
           f"(most {max(v for _, v in turning):.2f} mm^3), wheel and dial go with it {'HIT' if carried else 'clear'}, "
           f"shut lifts {off:.2f} mm, stops after {stop:.1f} deg; strain at the bumps {BITE / LID_R:.2%}")
+    print(f"opening it: {'HITS' if opens else 'clear'} with the dial turned on {dial_for[TURN_DEG]:.0f} deg; without, "
+          f"the ratchet stops it after {alone:.1f} deg, the bumps hold to {touch[-1]:.0f}")
     all_, line = letters(), 0.42
     wide = all_.offset(-line / 2, JoinType.Round, 2, 32).offset(line / 2 + 0.01, JoinType.Round, 2, 32)
     print(f"letters: {(all_ - wide).area() / all_.area():.1%} thinner than a line, "
@@ -300,6 +366,12 @@ def report(parts):
 
 COLOUR = {"case": (52, 96, 168), "flame": (232, 150, 40), "wheel": (240, 228, 200), "letters": (178, 38, 30),
           "dots": (178, 38, 30), "dial": (214, 60, 44), "lid": (70, 120, 196), "moon": (240, 232, 210)}
+
+
+def moving(parts, wheels, q):
+    """`posed`, its fingers bent as the case makes them."""
+    bend = bend_at(wheel_turn(q) % STEP)
+    return posed({**parts, "wheel": min(wheels.items(), key=lambda w: abs(w[0] - bend))[1]}, q)
 
 
 def shot(parts, tilt=0, size=800) -> Image.Image:
@@ -326,8 +398,10 @@ def main():
     report(parts)
     OUT.mkdir(parents=True, exist_ok=True)
 
+    wheels = {b: build(b)["wheel"] for b in (0.0, 0.3, 0.6, BEND)}
+
     def open_(q):
-        return {k: p for k, p in posed(parts, q).items() if k != "lid"}
+        return {k: p for k, p in moving(parts, wheels, q).items() if k != "lid"}
     row([shot(parts), shot(open_(150)), shot(lifted(parts), 62)]).save(OUT / "sketch.png")
     # one turn, a syllable, the lid on and off
     with ThreadPoolExecutor(4) as pool:
