@@ -535,7 +535,7 @@ class GenevaRing(Mechanism):
             return {**parts, "lid": bent(parts, "lid", bend).translate((0, 0, float(d)))}
 
         def tilt(parts: Parts, deg: float, bend: float) -> dict[str, Manifold]:
-            """Lifted at the nail's notch, it tips about the key's outer edge."""
+            """Lifted at the nail's notch, it tips about the key's outer edge, over a dial that stays put."""
             at = (0, self.lid_r + self.key, self.lid_z)
             up = bent(parts, "lid", bend).translate([-x for x in at]).rotate((-float(deg), 0, 0)).translate(at)
             return {**parts, "lid": up}
@@ -562,8 +562,8 @@ class GenevaRing(Mechanism):
             Motion("lid_on", np.append(np.arange(self.lid + 1, 0, -0.2), 0.0), press, hit_vol=HIT,
                    pairs=[("lid", "case"), ("lid", "wheel"), ("lid", "dial")], slack=bends(self.tab_bend),
                    search="min", require_peak_slack=True, require_slack_at_end=0.0),
-            Motion("lid_off", np.arange(0, 4.1, 0.25), tilt, pairs=lid_case, hit_vol=HIT, slack=bends(self.tab_bend),
-                   search="min"),
+            Motion("lid_off", np.arange(0, 4.1, 0.25), tilt, pairs=[("lid", "case"), ("lid", "dial")],
+                   hit_vol=HIT, slack=bends(self.tab_bend), search="min"),
             Motion("lid_up", ups, lift("lid"), kind="blocked", pairs=lid_case, hit_vol=HIT, max_travel=self.max_lift),
             *(Motion(f"{name}_up", ups, lift(name), kind="blocked", pairs=[(name, "lid")], hit_vol=HIT,
                      max_travel=self.max_lift) for name in ("wheel", "dial")),

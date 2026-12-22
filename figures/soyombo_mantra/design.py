@@ -151,7 +151,8 @@ def _aslant(env, b) -> float:
 
 
 def _cord_wall(env, b) -> float:
-    return wall_round(b.outlines.hang_at, along(b.outlines.flame), env["cord_hole"] / 2)
+    """Where it is least, at the hole's bevel."""
+    return wall_round(b.outlines.hang_at, along(b.outlines.flame), env["cord_hole"] / 2 + env["cord_hole_bevel_mm"])
 
 
 def _cord_over_case(env, b) -> float:

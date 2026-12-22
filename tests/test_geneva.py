@@ -155,6 +155,11 @@ def test_lid_is_the_same_left_and_right(parts):
     assert (lid - other).volume() < 0.5
 
 
+def test_a_thick_lid_that_would_catch_on_the_knob_is_noticed():
+    c = replace(BASE, lid=4.0)
+    assert "lid cannot be lifted" in complaint("lid_off", c.build(), c)
+
+
 def test_a_nail_gets_under_the_lid(parts):
     nail = Manifold.cube((8, 5, 0.9)).translate((-4, -BASE.lid_r - 4, BASE.lid_z - 0.95))
     assert (nail ^ parts["case"]).volume() < 1e-6 and (nail ^ parts["wheel"]).volume() < 1e-6
