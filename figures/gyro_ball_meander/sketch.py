@@ -27,7 +27,8 @@ OUT = Path(__file__).resolve().parents[2] / "build" / NAME
 
 # picked
 BALL_R = 25.0
-RINGS = 2               # that turn, in the hoop: enough to point the middle any way. More are flatter
+RINGS = 3               # that turn, in the hoop. Each one more makes the ball about 4.5 mm flatter
+GRIP = 0.6              # how far a pin still reaches into its socket, its ring pushed off it
 CUT = 0.7               # the meander's ground, below the ball: as on soyombo_ball
 WALL_DEG = 50.0         # its walls, from flat: as on soyombo_ball
 REPEATS = 6             # of the meander, as on soyombo_ball: 4 fit too, but then hardly two are seen at once
@@ -38,8 +39,11 @@ BAND = MEANDER.ground()
 
 
 def gimbal() -> GimbalRings:
-    """The hoop's sockets lie behind the meander's ground, so it is `CUT` smaller than the ball."""
+    """The hoop's sockets lie behind the meander's ground, so it is `CUT` smaller than the ball.
+    Pins as short as `GRIP` lets them be, and behind their sockets the least wall that prints."""
     g = GimbalRings(outer_r=BALL_R - CUT, n_rings=RINGS, segments=SEGMENTS)
+    pin = GRIP + g.gap + g.play
+    g = replace(g, pin=pin, wall=pin + g.play - g.gap + LIMITS.min_xy_wall)
     return replace(g, height=2 * g.balls[-1] * math.sin(math.radians(LIMITS.max_slope_deg)))
 
 
@@ -56,6 +60,8 @@ def ground() -> Manifold:
 def mechanism() -> dict[str, Manifold]:
     """Hoop and rings, standing on z = 0."""
     hoop, rings = G.build()
+    # hollowed to the others' wall; the straight bore stays at its ends, where a ball would overhang
+    rings[-1] -= Manifold.sphere(G.balls[-1] - G.wall, SEGMENTS).translate((0, 0, MID))
     inner = Manifold.cylinder(G.height, G.outer_r - 0.01, G.outer_r - 0.01, SEGMENTS)
     outer = Manifold.cylinder(G.height, BALL_R + 1, BALL_R + 1, SEGMENTS)
     ball = G._slice(BALL_R, G.foot)
@@ -68,7 +74,7 @@ def hits(a, b) -> bool:
 
 
 def report(parts):
-    print(f"ball {2 * BALL_R:.0f} mm, {G.height:.1f} tall, open middle {2 * G.bore_r:.1f}; "
+    print(f"ball {2 * BALL_R:.0f} mm, {G.height:.1f} tall, walls {G.wall:.2f}, open middle {2 * G.bore_r:.1f}; "
           f"meander {REPEATS} repeats, {2 * BAND_HALF:.1f} tall, "
           f"{MID - BAND_HALF:.1f} plain over and under")
     print("joint:", G.check_invariants() or "ok")
