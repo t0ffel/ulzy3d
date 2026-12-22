@@ -6,7 +6,6 @@ from manifold3d import Manifold
 
 from figures.gyro_ball_meander import model as f
 from figures.gyro_ball_meander.design import DESIGN, SEGMENTS, design
-from figures.soyombo_gyro import model as soyombo_gyro
 from ulzy3d.ornaments import MEANDER
 
 E = DESIGN.lock().env
@@ -62,13 +61,15 @@ def test_no_groove_thins_the_wall_behind_a_socket(k):
     assert socket.min_gap(f.PIECE.grooves(r), 5) >= E["wall_behind_socket_mm"] - 0.02
 
 
-def test_joint_is_soyombo_gyros():
-    """Its feel was found right in print, so pins, gaps and the walls behind them are the same."""
-    ours, its = f.PIECE.rings, soyombo_gyro.PIECE.rings
-    for what in ("pin_gap", "gap", "play"):
-        assert getattr(ours, what) == pytest.approx(getattr(its, what)), what
-    assert ours.grip == pytest.approx(its.grip, abs=0.01)
-    assert ours.skin - E["meander_depth_mm"] == pytest.approx(its.skin)
+def test_joint_is_the_one_found_right_in_print():
+    """That of soyombo_gyro as printed. In numbers, for a figure may not import another: if that one
+    changes, this one need not follow."""
+    g = f.PIECE.rings
+    assert g.pin_gap == pytest.approx(0.3)
+    assert g.play == pytest.approx(0.424, abs=1e-3)
+    assert g.gap == pytest.approx(0.524, abs=1e-3)
+    assert g.grip == pytest.approx(1.05, abs=0.01)
+    assert g.skin - E["meander_depth_mm"] == pytest.approx(1.6)     # wall behind a socket
 
 
 def test_innermost_ring_is_as_thin_as_the_others():
