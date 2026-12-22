@@ -7,7 +7,7 @@ from functools import lru_cache
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
-from ..limits import DEFAULT_LIMITS, PrintLimits
+from ..limits import DEFAULT_LIMITS, SLICER_FOOT, PrintLimits
 from .base import Mechanism
 from .beam import cantilever_strain
 from .lathe import lathe
@@ -116,7 +116,7 @@ class GenevaRing(Mechanism):
     pry: float = 1.0                # ... and how far under the lid it goes
     edge: float = 0.6               # bevel of the case's front edge ...
     edge_low: float = 0.4           # ... and of the one it lies on
-    foot: float = 0.2               # wheel's and lid's first layers are drawn back this much ...
+    foot: float = 0.2               # wheel's and lid's first layers are drawn back this much, but for arms ...
     foot_h: float = 0.2             # ... so high up, whole layers: squashed, they would close the gaps
     max_twist: float = 3.0          # deg, most the wheel may be twisted in a rest, or turned back
     max_lift: float = 0.6           # mm, most that lid, wheel and dial may rise
@@ -369,7 +369,8 @@ class GenevaRing(Mechanism):
     # ---------------------------------------------------------- parts
 
     def _standing(self, s: CrossSection, z0: float, z1: float) -> Manifold:
-        """Its first layers drawn back."""
+        """Its first layers drawn back. Not for fingers and tabs: the slicer draws those back as well, and
+        the outer lines of the next layer would lie on air. The gaps beside them are wide enough."""
         return raised(s.offset(-self.foot), z0, z0 + self.foot_h) + raised(s, z0 + self.foot_h, z1)
 
     def _snaps(self, more: float = 0.0, up: float = 0.0) -> Manifold:
@@ -386,7 +387,7 @@ class GenevaRing(Mechanism):
                                    np.linspace(end - self.tab_tooth_deg, end, 12)))
         k = 1 - bend / (self.lid_r + self.snap)         # the teeth go in as far as the tips
         teeth = (self._snaps() ^ raised(at, self.lid_z + self.foot_h, self.top)).scale((k, k, 1))
-        return self._standing(self._tabs(bend), self.lid_z, self.top) + teeth
+        return raised(self._tabs(bend), self.lid_z, self.top) + teeth
 
     def case(self) -> Manifold:
         out = self.circle(self.case_r)
@@ -408,9 +409,10 @@ class GenevaRing(Mechanism):
         groove = lathe([(g0 - f, z - 1), (g1 + f, z - 1), (g1 + f, low), (g1, low), (g1, z + z0),
                         (g1 - half, z + z1), (g0 + half, z + z1), (g0, z + z0), (g0, low), (g0 - f, low)],
                        self.segments)
-        s = self.wheel_outline() - self.finger_room() + self._fingers(0.0)
+        fingers = self._fingers(0.0)
+        s = self.wheel_outline() - self.finger_room() + fingers
         dots = raised(self.dots(), self.wheel_z - 0.1, self.wheel_z + self.dot)
-        return self._standing(s, z, self.wheel_z) - groove + dots
+        return self._standing(s, z, self.wheel_z) + raised(fingers, z, self.wheel_z) - groove + dots
 
     def dial(self) -> Manifold:
         z, r, c, top = self.shoulder_z, self.sun_r, self.chamfer, self.height
@@ -439,7 +441,7 @@ class GenevaRing(Mechanism):
     def bent_wheel(self, wheel: Manifold, bend: float) -> Manifold:
         """`wheel`, whatever is on it, its fingers bent in."""
         return ((wheel - raised(self.finger_room(), self.floor, self.wheel_z))
-                + self._standing(self._fingers(bend), self.floor, self.wheel_z))
+                + raised(self._fingers(bend), self.floor, self.wheel_z))
 
     def bent_lid(self, lid: Manifold, bend: float) -> Manifold:
         """`lid`, whatever is on it, its tabs bent in."""
@@ -468,7 +470,8 @@ class GenevaRing(Mechanism):
         least("case's floor", self.floor, "load_z_wall", limits.load_z_wall)
         least("fingers", self.finger, "min_xy_wall", wall)
         least("tabs", self.tab, "min_xy_wall", wall)
-        least("fingers' feet", self.finger - 2 * self.foot, "min_bed_contact", limits.min_bed_contact)
+        for what, thick in (("fingers'", self.finger), ("tabs'", self.tab)):
+            least(f"{what} feet", thick - 2 * SLICER_FOOT, "min_bed_contact", limits.min_bed_contact)
         least("rail", self.rail, "min_xy_wall", wall)
         least("case behind the lid's groove", self.case_r - self.lid_r - self.snap - self.snap_gap, "min_xy_wall", wall)
         least("case behind the notches", self.case_r - self.wall_r - self.catch - self.notch_gap, "min_xy_wall", wall)

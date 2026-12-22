@@ -34,3 +34,5 @@ class PrintLimits:
 
 
 DEFAULT_LIMITS = PrintLimits()
+
+SLICER_FOOT = 0.15      # mm, the P2S profile draws the first layer back so far by itself, on top of any `foot`

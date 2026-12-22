@@ -3,12 +3,14 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from manifold3d import Manifold
+from manifold3d import JoinType, Manifold
 
 from ulzy3d import plate, printcheck
 from ulzy3d.joints import GenevaRing
 from ulzy3d.joints.geneva import raised
 from ulzy3d.joints.motion import run_motion
+from ulzy3d.limits import DEFAULT_LIMITS as LIMITS
+from ulzy3d.limits import SLICER_FOOT
 
 BASE = GenevaRing()
 
@@ -100,11 +102,21 @@ def test_prints_flat_without_supports(parts, name):
     assert not printcheck.problems(printcheck.mesh_overhangs(part)) and not len(printcheck.floating(part))
 
 
+@pytest.mark.parametrize("name", ["wheel", "lid"])
+def test_springy_arms_stand_on_a_whole_first_layer(parts, name):
+    """The first print's did not: drawn back here and by the slicer too, their second layer's outer lines
+    lay on air and curled. At least half of such a line is to lie on plastic."""
+    z, arms = (BASE.floor, BASE._fingers(0.0)) if name == "wheel" else (BASE.lid_z, BASE._tabs(0.0))
+    first = parts[name].slice(z + 0.1).offset(-SLICER_FOOT, JoinType.Round, 2, 32)
+    line = arms - arms.offset(-LIMITS.bead, JoinType.Round, 2, 32)
+    assert (line ^ first).area() > 0.5 * line.area()
+
+
 def test_first_layers_are_drawn_back(parts):
-    """Squashed out, they would close the slots and the lid's fit."""
-    for name, z in (("wheel", BASE.floor), ("lid", BASE.lid_z)):
+    """Squashed out, they would close the slots and the lid's fit. The springy arms are not."""
+    for name, z, arms in (("wheel", BASE.floor, BASE._fingers(0.0)), ("lid", BASE.lid_z, BASE._tabs(0.0))):
         low, high = (parts[name].slice(z + h) for h in (0.1, BASE.foot_h + 0.05))
-        assert (low - high.offset(0.02 - BASE.foot)).area() < 0.05
+        assert (low - high.offset(0.02 - BASE.foot) - arms.offset(0.01)).area() < 0.05
         assert len(low.decompose()) == len(high.decompose())        # no tab or finger comes loose
 
 

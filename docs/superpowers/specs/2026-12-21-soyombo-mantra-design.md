@@ -1,6 +1,6 @@
 # soyombo_mantra: a Soyombo that turns the mantra, syllable by syllable: design
 
-Status: built, not yet printed. `make figure FIG=soyombo_mantra`.
+Status: printed once; fingers and tabs came out badly, see First print. The mend is not yet printed. `make figure FIG=soyombo_mantra`.
 
 ## Why
 
@@ -121,6 +121,14 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
 | Four parts, lid pressed on six pins | simplest | 2.8 mm deep holds by luck: loose, or it splits the wall |
 | Print in place, no lid | nothing to assemble | nothing can hold the dial; no window |
 | External Geneva | sturdier lock | turns sun and syllables opposite ways |
+
+## First print
+
+The lid's tabs were badly printed, the wheel's fingers bent. In the G-code their first layer was 1.0 wide under
+an arm of 1.68: drawn back 0.2 a side by us, and 0.15 more by the slicer's own elephant foot compensation. So the
+outer lines of the second layer lay on air, 15% of them on plastic, and the arms had little to hold them to the bed.
+Fingers and tabs are no longer drawn back by us: 60% rests on plastic, and the first layer is 40% bigger. The gaps
+beside them, 0.5 and more, or 0.2 at the lid's edge, bear what squash is left. All else is drawn back as before.
 
 ## Known risks, for the test print
 
