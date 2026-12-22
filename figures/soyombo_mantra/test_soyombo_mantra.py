@@ -118,7 +118,7 @@ def test_bigger_letters_make_a_bigger_disc():
 
 @pytest.mark.slow
 @pytest.mark.parametrize("choices", [{"letter_height_mm": 12.0}, {"sun_radius_mm": 12.6},
-                                     {"finger_lines": 3, "tab_lines": 4}, {"finger_lines": 5, "tab_lines": 6}], ids=str)
+                                     {"finger_lines": 3, "tab_lines": 3}, {"finger_lines": 5, "tab_lines": 5}], ids=str)
 def test_what_is_free_to_change_can_be_changed(choices):
     assert design(choices=choices).refused() == []
 
@@ -132,6 +132,7 @@ def moved(mark, by):
 SPOILED = [     # only what a user can do: set a choice, or redraw
     ({"window_spare_mm": 0.3}, "one syllable in the window"),
     ({"finger_deg": 50.0}, "one syllable in the window"),
+    ({"window_bevel_mm": 1.2}, "read aslant"),
     (moved("cord", (0.05, 0)), "hangs upright"),
     ({"letter_relief_mm": 0.8}, "dots over letters"),
     ({"floor_mm": 1.3}, "whole layers"),

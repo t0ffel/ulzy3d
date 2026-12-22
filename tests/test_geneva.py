@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from manifold3d import Manifold
 
 from ulzy3d import plate, printcheck
 from ulzy3d.joints import GenevaRing
@@ -118,7 +119,8 @@ def test_first_layers_are_drawn_back(parts):
     (dict(sun_r=20.0), "dial's shoulder"), (dict(sun_r=8.0), "round the pin"), (dict(snap=0.5), "teeth's hold"),
     (dict(pin_r=3.0), "lock thinner"), (dict(fingers=4), "do not land together"),
     (dict(pin_r=1.0), "across the layers"), (dict(floor=0.4), "case's floor"),
-    (dict(slack_deg=2.0), "stop short of their notches")])
+    (dict(snap_z=1.5), "over the lid's groove"), (dict(pry=0.5), "nail's notch under"), (dict(pry=1.4), "notch opens"),
+    (dict(tabs=8), "8 tabs"), (dict(slack_deg=2.0), "stop short of their notches")])
 def test_invariants_refuse(change, message):
     errs = replace(BASE, **change).check_invariants()
     assert any(message in e for e in errs), errs
@@ -136,14 +138,31 @@ def test_the_motions_notice_what_is_wrong(parts):
     rim = c.circle(c.shoulder_r + 1) - c.circle(c.sun_r + 0.1)
     narrow = lid + raised(rim.translate((0, -c.centre)), c.lid_z, c.top)
     stopped = case + raised(c.circle(1).translate((c.bore_r + 4, 0)) ^ everywhere, 0, c.lid_z)
+    over = case + raised(c.circle(c.case_r) - c.circle(c.lid_r - 2), c.top + 0.5, c.top + 2)
     for name, spoiled, message in (
             ("hold_on", {"dial": no_lock}, "not held at rest"), ("hold_back", {"dial": no_lock}, "not held at rest"),
             ("turn_back", {"case": smooth}, "turns back"), ("click", {"case": smooth}, "does not click"),
             ("click", {"case": notched}, "ratchet jams"), ("turn", {"case": stopped}, "jams with the dial"),
             ("lid_on", {"case": no_groove}, "lid does not"), ("lid_up", {"lid": bare}, "lid comes off"),
             ("lid_turn_on", {"lid": bare}, "lid turns"), ("dial_up", {"lid": wide}, "dial comes off"),
-            ("lid_on", {"lid": narrow}, "does not go on")):
+            ("lid_off", {"case": over}, "lid cannot be lifted"), ("lid_on", {"lid": narrow}, "does not go on")):
         assert message in complaint(name, {**parts, **spoiled}), (name, message)
+
+
+def test_lid_is_the_same_left_and_right(parts):
+    lid = parts["lid"]
+    other = lid.mirror((1, 0, 0))
+    assert (lid - other).volume() < 0.5
+
+
+def test_a_nail_gets_under_the_lid(parts):
+    nail = Manifold.cube((8, 5, 0.9)).translate((-4, -BASE.lid_r - 4, BASE.lid_z - 0.95))
+    assert (nail ^ parts["case"]).volume() < 1e-6 and (nail ^ parts["wheel"]).volume() < 1e-6
+    assert (nail.translate((0, 0, 0.2)) ^ parts["lid"]).volume() > 0.1
+
+
+def test_opening_is_within_a_nails_strength():
+    assert 5 < BASE.snap_force < 15
 
 
 def test_a_missing_part_is_named(parts):

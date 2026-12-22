@@ -82,7 +82,8 @@ def _builder(draw: Drawings):
     def build(d, env) -> SoyomboMantra:
         return SoyomboMantra(_geneva(env), _outlines(draw, env), Sizes(
             letter=env["letter_relief_mm"], moon=env["moon_relief_mm"], bevel=env["window_bevel_mm"],
-            cord_r=env["cord_hole"] / 2, scallops=int(env["scallops"]), scallop_r=env["scallop_radius_mm"],
+            cord_r=env["cord_hole"] / 2, cord_bevel=env["cord_hole_bevel_mm"],
+            scallops=int(env["scallops"]), scallop_r=env["scallop_radius_mm"],
             scallop_in=env["scallop_depth_mm"], pit_r=env["pit_radius_mm"], pit_at=env["pit_from_middle_mm"]))
     return build
 
@@ -140,6 +141,13 @@ def _on_lid(env, b) -> list[str]:
         if (over := (s.offset(wall, JoinType.Round, 2, 48) - of).area()) > SPECK:
             errs.append(f"{what} less than {wall:g} mm from an edge, {over:.2f} mm^2")
     return errs
+
+
+def _aslant(env, b) -> float:
+    """Deg off square at which the lid begins to hide the letters' lowest or highest edge."""
+    g, bevel, spare = b.geneva, env["window_bevel_mm"], env["window_spare_mm"]
+    deep = g.top - g.wheel_z - env["letter_relief_mm"]
+    return float(np.degrees(min(np.arctan2(spare, deep - bevel), np.arctan2(spare + bevel, deep))))
 
 
 def _cord_wall(env, b) -> float:
@@ -200,8 +208,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         """To the next 0.1 deg."""
         return float(np.ceil(10 * GenevaRing(centre=centre, slot_gap=slot_gap, dial_gap=dial_gap).lag_deg) / 10)
 
-    def case_radius(wheel, snap) -> float:
-        return GenevaRing(wheel_r=wheel, snap=snap).case_r
+    def case_radius(wheel, snap, wall) -> float:
+        return GenevaRing(wheel_r=wheel, snap=snap, wall=wall).case_r
 
     # ---- PHYSICAL LIMITS: print, material, hand; not ours to choose ------------------------
     given = {
@@ -221,7 +229,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         "letter_relief_mm": choice(0.6, "mm", "how far they stand out: raised, for a second colour, and as their lines "
                                               "are too thin to engrave", step=LIMITS.layer),
         "moon_relief_mm": choice(0.8, "mm", "how far it stands out", step=LIMITS.layer),
-        "window_bevel_mm": choice(1.2, "mm", "of its edge: so the letters are read aslant too"),
+        "window_bevel_mm": choice(2.0, "mm", "of its edge, most of the lid's thickness: so the letters are read aslant "
+                                             "too"),
         "scallops": choice(12, "", "round the dial's edge, as rays; whole", step=1),
     }
     feel = {
@@ -230,7 +239,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         "pit_from_middle_mm": choice(6.0, "mm", "the further out, the lighter it turns"),
         "finger_lines": choice(4, "", "how hard it clicks: thickness of the ratchet's fingers, in lines of plastic. "
                                       "3 is soft, 5 firm. Whole", step=1),
-        "tab_lines": choice(5, "", "how hard the lid snaps: thickness of its tabs, in lines. Whole", step=1),
+        "tab_lines": choice(4, "", "how hard the lid snaps: thickness of its tabs, in lines. Some 10 N to open; 5 "
+                                   "takes 20, too much for a nail. Whole", step=1),
     }
 
     # ---- SETTLED: picked, and any of a range would do --------------------------------------
@@ -253,6 +263,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         "window_spare_mm": choice(0.8, "mm", "what the window leaves round the widest and the highest"),
         "scallop_radius_mm": choice(2.0, "mm", "of the hollows in the dial's edge"),
         "scallop_depth_mm": choice(1.0, "mm", "how far they reach in"),
+        "cord_hole_bevel_mm": choice(0.4, "mm", "both its edges: they would wear the cord"),
         "flame_overlap_mm": choice(4.0, "mm", "how far its bulb reaches into the case"),
     }
 
@@ -281,7 +292,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         "lock_radius_mm": lock, "latin_low_edge_mm": low, "latin_from_middle_mm": latin,
         "letters_from_middle_mm": letters, "window_width_mm": width, "window_height_mm": height,
         "window_from_middle_mm": middle, "wheel_radius_mm": wheel,
-        "case_radius_mm": derived(calc(case_radius, wheel, s["snap_mm"]), "mm",
+        "case_radius_mm": derived(calc(case_radius, wheel, s["snap_mm"], given["min_xy_wall"]), "mm",
                                   "round the wheel, the lid's edge and its groove"),
     }
     sections = {"Yours: size and looks": looks, "Yours: feel": feel, "Settled": settled, "Worked out": worked,
@@ -293,6 +304,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
     # ---- RULES -----------------------------------------------------------------------------
     wanted = [
         Constraint("one syllable in the window", "section", _in_window, "whole, and nothing beside it, at each rest"),
+        (Measure("read aslant", "section", _aslant) >= 25.0).because(
+            "deg: held in the hand, it is seldom square to the eye"),
         (Measure("hangs upright", "mesh", _tilt) < MOST_TILT).because("by the cord's hole"),
         (looks["letter_relief_mm"] < settled["dot_height_mm"]).named("dots over letters").because(
             "they rub on the lid, so that the letters do not wear"),

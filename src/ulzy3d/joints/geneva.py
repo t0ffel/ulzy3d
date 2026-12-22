@@ -58,7 +58,8 @@ class GenevaRing(Mechanism):
 
     Springy fingers in the wheel's rim trail behind it and drop into notches of the case, one a step.
     That clicks, and stops it turning back. The lid's edge has springy tabs too, whose teeth snap into a
-    groove of the case; a key stops it turning. Pull the dial, and its shoulder lifts the lid.
+    groove of the case; a key at the top stops it turning. To open it, a fingernail goes under the lid's
+    edge in a notch of the case, across from the key; pulled, the dial's shoulder lifts the lid too.
 
     The front looks up, the wheel's middle is on the z axis, the dial's below it, at (0, -centre). As
     built it is in the middle of a rest, the pin above the dial's middle. Radii and heights follow from
@@ -103,16 +104,20 @@ class GenevaRing(Mechanism):
     ledge: float = 1.5              # of the case, under the lid's edge
     lid_fit: float = 0.2
     tabs: int = 6
-    tab: float = 2.1                # thickness: how hard the lid snaps
+    tab: float = 1.68               # thickness: how hard the lid snaps
     tab_deg: float = 28.0
     tab_tooth_deg: float = 6.0
     snap: float = 0.8               # how far the teeth stand out
-    snap_z: float = 1.4             # height of their middle in the lid
+    snap_z: float = 1.2             # height of their middle in the lid
     snap_gap: float = 0.2
     key_w: float = 4.0
     key: float = 0.8
+    pry_w: float = 12.0             # the notch for a fingernail ...
+    pry: float = 1.0                # ... and how far under the lid it goes
+    edge: float = 0.6               # bevel of the case's front edge ...
+    edge_low: float = 0.4           # ... and of the one it lies on
     foot: float = 0.2               # wheel's and lid's first layers are drawn back this much ...
-    foot_h: float = 0.3             # ... so high up: squashed, they would close the gaps
+    foot_h: float = 0.2             # ... so high up, whole layers: squashed, they would close the gaps
     max_twist: float = 3.0          # deg, most the wheel may be twisted in a rest, or turned back
     max_lift: float = 0.6           # mm, most that lid, wheel and dial may rise
     segments: int = 160
@@ -210,6 +215,11 @@ class GenevaRing(Mechanism):
     @property
     def case_r(self) -> float:
         return self.lid_r + self.snap + self.snap_gap + self.wall
+
+    @property
+    def lip(self) -> float:
+        """Of the case over the lid's groove, at its edge; behind it it is thicker, 45 deg."""
+        return self.lid - self.snap_z - 0.3 - (self.snap + self.snap_gap - self.lid_fit)
 
     @property
     def shoulder_r(self) -> float:
@@ -333,15 +343,23 @@ class GenevaRing(Mechanism):
                       np.array([tip - self.tooth_deg - 1, tip - 0.5, tip + self.slack_deg, tip + self.slack_deg]))
         return around(CrossSection([line]), self.n_slots)
 
+    def _all_tabs(self, one: CrossSection) -> CrossSection:
+        """The left a mirror of the right, all tips away from the key: whole beside what is up there, and
+        the lowest near the nail's notch. `one`, about 0 deg, has its tip on."""
+        back = one.mirror((0, 1))
+        turns = [k * 360 / self.tabs for k in range(self.tabs)]
+        right = CrossSection.batch_boolean([back.rotate(a) for a in turns if np.cos(np.radians(a)) > 1e-6], OpType.Add)
+        return right + right.mirror((1, 0))
+
     def tab_room(self) -> CrossSection:
         deg = np.linspace(-self.tab_deg / 2, self.tab_deg / 2 + 1.8, SIDES)
-        return around(_eased(_strip(self.lid_r + 3, self.tab_back_r, deg), 0.4), self.tabs)
+        return self._all_tabs(_eased(_strip(self.lid_r + 3, self.tab_back_r, deg), 0.4))
 
     def _tabs(self, bend: float) -> CrossSection:
         deg = np.linspace(-self.tab_deg / 2 - INTO, self.tab_deg / 2, SIDES)
         u = np.clip((deg - deg[0] - INTO) / self.tab_deg, 0, 1)
         out = self.lid_r - bend * (3 * u ** 2 - u ** 3) / 2
-        return around(_strip(out, out - self.tab, deg), self.tabs)
+        return self._all_tabs(_strip(out, out - self.tab, deg))
 
     def _key(self, more: float = 0.0) -> CrossSection:
         """At the top."""
@@ -364,8 +382,8 @@ class GenevaRing(Mechanism):
 
     def _bent_tabs(self, bend: float) -> Manifold:
         end = self.tab_deg / 2
-        at = around(_strip(self.lid_r + 3, self.lid_r - self.tab / 2,
-                           np.linspace(end - self.tab_tooth_deg, end, 12)), self.tabs)
+        at = self._all_tabs(_strip(self.lid_r + 3, self.lid_r - self.tab / 2,
+                                   np.linspace(end - self.tab_tooth_deg, end, 12)))
         k = 1 - bend / (self.lid_r + self.snap)         # the teeth go in as far as the tips
         teeth = (self._snaps() ^ raised(at, self.lid_z + self.foot_h, self.top)).scale((k, k, 1))
         return self._standing(self._tabs(bend), self.lid_z, self.top) + teeth
@@ -376,14 +394,20 @@ class GenevaRing(Mechanism):
         wall = (raised(out - self.circle(self.wall_r) - self._notches(), 0, self.lid_z)
                 + raised(out - self.circle(self.lid_r + self.lid_fit) - self._key(self.lid_fit), self.lid_z, self.top))
         groove = self._snaps(self.snap_gap, 0.1) ^ raised(out, self.lid_z, self.top)
-        return raised(out, 0, self.floor) + raised(rail, 0, self.floor + self.rail_h) + (wall - groove)
+        r, e, low = self.case_r, self.edge, self.edge_low
+        bevelled = lathe([(0, 0), (r - low, 0), (r, low), (r, self.top - e), (r - e, self.top), (0, self.top)],
+                         self.segments)
+        pry = CrossSection.square((self.pry_w, 10)).translate((-self.pry_w / 2, -self.wall_r - 9.5))
+        whole = raised(out, 0, self.floor) + raised(rail, 0, self.floor + self.rail_h) + (wall - groove)
+        return (whole ^ bevelled) - raised(pry, self.lid_z - self.pry, self.top + 1)
 
     def wheel(self) -> Manifold:
         z, f, (g0, g1), (z0, z1) = self.floor, self.foot, self.groove, self.groove_z
         half = z1 - z0
         low = z + self.foot_h
         groove = lathe([(g0 - f, z - 1), (g1 + f, z - 1), (g1 + f, low), (g1, low), (g1, z + z0),
-                        (g1 - half, z + z1), (g0 + half, z + z1), (g0, z + z0), (g0, low), (g0 - f, low)], self.segments)
+                        (g1 - half, z + z1), (g0 + half, z + z1), (g0, z + z0), (g0, low), (g0 - f, low)],
+                       self.segments)
         s = self.wheel_outline() - self.finger_room() + self._fingers(0.0)
         dots = raised(self.dots(), self.wheel_z - 0.1, self.wheel_z + self.dot)
         return self._standing(s, z, self.wheel_z) - groove + dots
@@ -452,6 +476,11 @@ class GenevaRing(Mechanism):
               self.tab_back_r - self.centre - self.shoulder_r - self.dial_gap, "min_xy_wall", wall)
         least("dial round the pin", self.shoulder_r - self.crank - self.pin_r, "the pin's root", ROOT)
         least("teeth's hold on the case", self.snap - self.lid_fit, "a line", limits.bead)
+        least("case over the lid's groove", self.lip, "min_z_wall", limits.min_z_wall)
+        least("nail's notch under the lid", self.pry, "finger_catch", limits.finger_catch)
+        least("lid over the wheel, where the nail's notch opens", self.dot + self.lid_gap, "the notch", self.pry)
+        if self.tabs % 4 != 2:
+            errs.append(f"{self.tabs} tabs: one would be under the key or in the nail's notch, or both sides differ")
         if self.lock_r <= 0 or self.lock.offset(-wall / 2).is_empty():
             errs.append(f"lock thinner than min_xy_wall {wall:.2f} mm")
         if self.slack_deg < self.lag_deg:
@@ -505,6 +534,12 @@ class GenevaRing(Mechanism):
         def press(parts: Parts, d: float, bend: float) -> dict[str, Manifold]:
             return {**parts, "lid": bent(parts, "lid", bend).translate((0, 0, float(d)))}
 
+        def tilt(parts: Parts, deg: float, bend: float) -> dict[str, Manifold]:
+            """Lifted at the nail's notch, it tips about the key's outer edge."""
+            at = (0, self.lid_r + self.key, self.lid_z)
+            up = bent(parts, "lid", bend).translate([-x for x in at]).rotate((-float(deg), 0, 0)).translate(at)
+            return {**parts, "lid": up}
+
         def spun(way: int):
             return lambda parts, deg, _: {**parts, "lid": turned(parts["lid"], way * deg)}
 
@@ -527,6 +562,8 @@ class GenevaRing(Mechanism):
             Motion("lid_on", np.append(np.arange(self.lid + 1, 0, -0.2), 0.0), press, hit_vol=HIT,
                    pairs=[("lid", "case"), ("lid", "wheel"), ("lid", "dial")], slack=bends(self.tab_bend),
                    search="min", require_peak_slack=True, require_slack_at_end=0.0),
+            Motion("lid_off", np.arange(0, 4.1, 0.25), tilt, pairs=lid_case, hit_vol=HIT, slack=bends(self.tab_bend),
+                   search="min"),
             Motion("lid_up", ups, lift("lid"), kind="blocked", pairs=lid_case, hit_vol=HIT, max_travel=self.max_lift),
             *(Motion(f"{name}_up", ups, lift(name), kind="blocked", pairs=[(name, "lid")], hit_vol=HIT,
                      max_travel=self.max_lift) for name in ("wheel", "dial")),
@@ -542,6 +579,8 @@ class GenevaRing(Mechanism):
             if result.fail_q is not None:
                 return [f"ratchet jams with the wheel turned {result.fail_q:.0f} deg"]
             return ["ratchet does not click: nothing bends the fingers"]
+        if name == "lid_off":
+            return [f"lid cannot be lifted by its edge: stuck {result.fail_q:.1f} deg up"]
         if name == "lid_on":
             if result.fail_q is not None:
                 return [f"lid does not go on: stuck {result.fail_q:.1f} mm up"]

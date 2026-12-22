@@ -9,6 +9,7 @@ from manifold3d import CrossSection, JoinType, Manifold, OpType
 from ulzy3d.emblem import slab
 from ulzy3d.joints import GenevaRing
 from ulzy3d.joints.geneva import raised
+from ulzy3d.joints.lathe import lathe
 from ulzy3d.piece import LoosePiece
 
 SPACE = 5.0             # mm, between parts on the plate
@@ -49,6 +50,7 @@ class Sizes:
     moon: float                             # and the moon
     bevel: float                            # of the window's edge
     cord_r: float
+    cord_bevel: float
     scallops: int                           # round the dial's edge
     scallop_r: float
     scallop_in: float
@@ -67,9 +69,11 @@ class SoyomboMantra(LoosePiece):
 
     def _case(self) -> Manifold:
         g, o = self.geneva, self.outlines
-        hole = Manifold.cylinder(3 * g.top, self.sizes.cord_r, -1, 48).translate((*map(float, o.hang_at), -g.top))
-        # as high as the case, and cut off where its wall begins
-        flame = slab(o.flame, g.top, 0.6) - hole - raised(g.circle(g.case_r - 0.05), -1, g.top + 1)
+        r, b, top = self.sizes.cord_r, self.sizes.cord_bevel, g.top
+        hole = lathe([(0, -1), (r + b + 1, -1), (r, b), (r, top - b), (r + b + 1, top + 1), (0, top + 1)], 48)
+        # as high as the case, and reaching in past its bevel
+        flame = (slab(o.flame, top, g.edge) - hole.translate((*map(float, o.hang_at), 0))
+                 - raised(g.circle(g.case_r - g.edge - 0.05), -1, top + 1))
         return g.case() + flame
 
     def _wheel(self) -> Manifold:
