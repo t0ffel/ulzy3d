@@ -34,10 +34,10 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   runs round the moon's outer dish, raised 0.8 mm, with one whole curl on every wedge. The flame is
   flat and rounded, the flat figures' flame, in one piece on a post through the middle; the
   other wedges slide round the post.
-- **soyombo_spinner**, on a roller bearing, prints flat. Hold the inner ring and flick the flame or
-  the moon round the sun, which is the hole. Clouds join the three, a cloud scroll is engraved
-  along the moon and a small flame in the flame. A drop-shaped hole in the flame takes a cord to
-  hang it by.
+- **soyombo_spinner**, on a caged roller bearing, prints flat, cage and all. Hold the inner ring and
+  flick the flame or the moon round the sun, which is the hole. Clouds join the three, a cloud
+  scroll is engraved along the moon and a small flame in the flame. A drop-shaped hole in the flame
+  takes a cord to hang it by.
 - **soyombo_gear**, that spinner as a machine, prints flat and in place. Hold the toothed hub, which
   is the sun, and turn flame and moon: six planet gears roll between. The moon is a piece of a cog
   wheel. The hex hole in the flame takes a cord.
@@ -128,6 +128,7 @@ src/ulzy3d/             the engine
     screw.py              ScrewSlideJoint
     lattice.py            ScrewLattice: a twisted extrusion of any section against its outside
     roller.py             RollerBearing
+    caged.py              CagedRollerBearing
     planetary.py          PlanetaryGears
     gimbal.py             GimbalRings
     bayonet.py            BayonetSocket
@@ -208,8 +209,8 @@ again in the mesh. Any other is judged more bluntly: nothing may slope more than
 vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
-`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `PlanetaryGears`,
-`GimbalRings` and `BayonetSocket`. Each carries closed-form
+`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `CagedRollerBearing`,
+`PlanetaryGears`, `GimbalRings` and `BayonetSocket`. Each carries closed-form
 clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any figure
 (or any custom assembly passed to `verify_all(piece)`) exposing bound joints from `.joints()`
 gets full mechanical simulation tests automatically.

@@ -15,7 +15,7 @@ from ulzy3d import plate
 from ulzy3d.design import (Constraint, Design, Measure, calc, choice, choose, derived, limit, minimize)
 from ulzy3d.design.rules import prints
 from ulzy3d.emblem import SEGMENTS, disc, slab
-from ulzy3d.joints import RollerBearing
+from ulzy3d.joints import CagedRollerBearing
 from ulzy3d.limits import DEFAULT_LIMITS
 
 from . import connectors, parts
@@ -29,6 +29,7 @@ LINE = 0.42             # mm, a line of plastic as sliced
 SLIVER = 0.15           # mm^2, of a wedge's tip between two grooves, too thin to print: let pass
 GROOVE = 0.6            # mm, an engraved line at least: narrower, it closes up
 LICK_SPARE = 0.05       # mm, more than a line of plastic round a lick's end
+LEAST_HOLD = 1.5        # mm, rollers' ends over the rails: half as much again as came loose
 MOST_OFF = 0.3          # mm, centre of mass to the axis
 MOON_OFF = 1 / 720      # of its area, how far the moon of circles may differ from the drawing
 
@@ -40,20 +41,22 @@ WEIGHS = ("sun_radius_mm", "flat_thickness_mm", "flame_distance_mm", "edge_bevel
 
 # ------------------------------------------------------------------ formulas
 
-def pitch_radius(roller_r, spacing, count) -> float:
-    """Of the circle through the rollers' axes."""
-    return RollerBearing(n_rollers=count, r_mid=roller_r, r_end=roller_r, between=spacing).pitch_r
+def bar_left(sun_r, wall, gap, roller_r, cage_gap, count) -> float:
+    """What two neighbouring rollers' ends leave between them, less the gap to either."""
+    pitch = sun_r - wall - gap - roller_r
+    return float(2 * pitch * np.sin(np.pi / count) - 2 * (roller_r + cage_gap))
 
 
 # ------------------------------------------------------------------ the piece
 
-def _bearing(env) -> RollerBearing:
-    return RollerBearing(
+def _bearing(env) -> CagedRollerBearing:
+    return CagedRollerBearing(
         height=env["bearing_height_mm"], n_rollers=int(env["roller_count"]),
         r_mid=env["roller_waist_mm"], r_end=env["roller_radius_mm"], end=env["roller_end_mm"],
-        flank=0.0, gap=env["roller_gap_mm"], lip=env["rail_lip_mm"],
-        between=env["roller_spacing_mm"], wall=env["race_wall_mm"], foot=env["elephant_foot"],
-        max_lean=int(env["most_lean_deg"]), segments=SEGMENTS)
+        gap=env["roller_gap_mm"], lip=env["rail_lip_mm"], cage_gap=env["cage_gap_mm"],
+        swell=env["cage_swell_mm"], ring=env["cage_ring_mm"], bar=env["cage_bar_mm"],
+        wall=env["race_wall_mm"], foot=env["elephant_foot"], max_lean=env["most_lean_deg"],
+        segments=SEGMENTS)
 
 
 def _licks(draw: Drawings, env) -> list[np.ndarray]:
@@ -256,18 +259,25 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         "engraving_layers": choice(4, "", "how deep all ornament is; whole", step=1),
     }
     feel = {
-        "roller_count": choice(18, "", "the sun's rays; whole", step=1),
+        "roller_count": choice(14, "", "the sun's rays; whole. Without a cage they were 18", step=1),
         "roller_radius_mm": choice(2.985, "mm", "at the rollers' ends"),
-        "roller_step_mm": choice(1.1, "mm", "how much slimmer they are at the waist, where the "
-                                            "races' rails run: it holds the races together"),
+        "roller_step_mm": choice(1.4, "mm", "how much slimmer they are at the waist, where the "
+                                            "races' rails run: it holds the races together, and "
+                                            "the rollers upright. Printed with 1.1, they felt "
+                                            "about to fall out"),
         "roller_gap_mm": choice(0.3, "mm", "roller to race"),
+        "cage_gap_mm": choice(0.25, "mm", "roller to the cage's bars: what lets a roller lean"),
     }
 
     # ---- SETTLED: picked, and any of a range would do --------------------------------------
     settled = {
         "roller_end_mm": choice(1.6, "mm", "height of either straight end of a roller"),
-        "most_lean_deg": choice(12, "deg", "a roller may lean along the ring. On sloped flanks they "
-                                           "leaned 21, on flat rails 11", step=1),
+        "race_wall_mm": choice(2.16, "mm", "of either race, where thinnest"),
+        "cage_swell_mm": choice(1.0, "mm", "how far the cage's bars reach into the rollers' waists, "
+                                           "which keep the cage in"),
+        "cage_ring_mm": choice(0.8, "mm", "thickness of the ring the bars hang from, over the rollers"),
+        "most_lean_deg": choice(5.0, "deg", "a roller may lean along the ring. With no cage they "
+                                            "leaned 11, and at 2 the ring can lock"),
         "cord_height_in_flame": choice(50.0, "", "flame units over the bulb's centre: where the "
                                                  "middle tongue is widest"),
         "cord_bevel_mm": choice(0.4, "mm", "at both ends of the hole, to spare the cord"),
@@ -279,17 +289,13 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
 
     # ---- WORKED OUT ------------------------------------------------------------------------
     sun_r, roller_r, gap = looks["sun_radius_mm"], feel["roller_radius_mm"], feel["roller_gap_mm"]
-    # The rollers can bunch up, and whatever room lies between them adds up into one hole: 0.4 mm
-    # between each left 7.0 mm, wider than a roller
-    spacing = derived(given["min_gap"] + 0.03, "mm", "roller to roller, the least: the first layer "
-                      "of their upper ends is printed with overhang beads, 0.03 mm wider")
     bearing = {
-        "roller_spacing_mm": spacing,
         "roller_waist_mm": derived(roller_r - feel["roller_step_mm"], "mm", "radius there"),
-        "race_wall_mm": derived(sun_r - calc(pitch_radius, roller_r, spacing, feel["roller_count"])
-                                - roller_r - gap, "mm", "of either race, where thinnest: what the "
-                                                        "rollers leave of the sun"),
-        "rail_lip_mm": derived(2 * layer, "mm", "empty above and below the flat rails, or they fuse"),
+        "cage_bar_mm": derived(calc(bar_left, sun_r, settled["race_wall_mm"], gap, roller_r,
+                                    feel["cage_gap_mm"], feel["roller_count"]), "mm",
+                               "the cage's bars, where thinnest: what the rollers leave of the ring"),
+        "rail_lip_mm": derived(2 * layer, "mm", "empty above and below whatever overhangs flat, or it "
+                                                "fuses"),
     }
     emblem = {
         "engraving_depth_mm": derived(looks["engraving_layers"] * layer, "mm", "of all ornament"),
@@ -321,6 +327,8 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
                    "slim enough at the waist to catch"),
         (Measure("wall round the cord", "section", _cord_wall) >= LIMITS.min_xy_wall).because(
             "it hangs by it; bevels aside, and clear of the ornament"),
+        (bearing["cage_bar_mm"] >= given["min_xy_wall"]).named("bars thick enough").because(
+            "more or fatter rollers leave the cage no bars between them"),
         Constraint("engraving leaves a rim", "section", _rim,
                    "a line of the front between the ornament and the bevel"),
         Constraint("engraving leaves no slivers", "section", _slivers,
@@ -335,8 +343,9 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         Constraint("prints without supports", "mesh", prints(LIMITS), "slopes, shelves and islands"),
     ]
     evidence = [
-        (Measure("no roller-wide hole", "section", lambda env, b: b.bearing.bunched_gap - 2 * b.bearing.r_max)
-         < 0).because("pushed together, the first printed rollers left 7.0 mm, room for one more"),
+        (Measure("races hold the rollers", "section", lambda env, b: b.bearing.hold) >= LEAST_HOLD).because(
+            "measured with the inner race slid aside: the first print, 0.96 mm, came apart, the "
+            "next, 0.97, felt about to"),
     ]
     works = [
         Constraint("drawings keep what they must", "algebra",
@@ -353,14 +362,15 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = DRAWINGS) -> D
         (Measure("balanced", "mesh", _off_axis) < MOST_OFF).because(
             "it spins about the sun, and hangs upright"),
         Constraint("bearing works", "mesh", _turns,
-                   "it turns, its rollers stay in and upright, and the races hold each other"),
+                   "it turns, its rollers and cage stay in, the rollers upright, and the races hold "
+                   "each other"),
     ]
     cons = [c.on(basis) for basis, rules in (
         ("design", wanted), ("physical", physical), ("evidence", evidence),
         ("function", works)) for c in rules]
-    return Design(NAME, v, minimize(bearing["race_wall_mm"]), _builder(draw), cons,
+    return Design(NAME, v, minimize(settled["race_wall_mm"]), _builder(draw), cons,
                   lock_file=Path(__file__).with_name("solved.lock"),
-                  drawn={**draw.hashes(), "joint": repr(RollerBearing()), "segments": SEGMENTS},
+                  drawn={**draw.hashes(), "joint": repr(CagedRollerBearing()), "segments": SEGMENTS},
                   limits=LIMITS, sections={k: tuple(g) for k, g in sections.items()})
 
 

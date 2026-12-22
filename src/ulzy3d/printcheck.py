@@ -42,6 +42,7 @@ from .limits import DEFAULT_LIMITS, PrintLimits
 
 FLAT_NZ = 0.999   # |normal.Z| above this = horizontal face
 STEP = 0.25       # mm, sampling resolution for spans
+STRAIGHT = -0.95  # cosine below which two directions make one line, to 18 deg
 SLOPE_TOL = 0.01  # deg, rounding allowed on a slope right at the limit
 SLIVER = 1e-3     # mm^2, smaller triangles (boolean slivers) have meaningless normals
 SPECK = 0.05      # mm^2, smaller islands (less than a dab of the nozzle) are not printed at all
@@ -229,7 +230,17 @@ def _flat_span(region, below):
         for d2, u2 in held[i + 1:]:
             if u1 @ u2 < -0.5:
                 return "bridge", float(d1 + d2)
-    return "cantilever", float(reach)
+    # Of a wall that curves round p, which point is nearest is chance. So it is a bridge as well if
+    # a straight line through p ends on two walls (across a corner that takes 1.41 x reach)
+    ends = []
+    for w in walls:
+        d = np.linalg.norm(w - p, axis=1)
+        near = d <= 1.25 * reach
+        ends.append((d[near], (w[near] - p) / np.maximum(d[near], 1e-9)[:, None]))
+    across = [float((d1[:, None] + d2)[u1 @ u2.T < STRAIGHT].min())
+              for i, (d1, u1) in enumerate(ends) for d2, u2 in ends[i + 1:]
+              if (u1 @ u2.T < STRAIGHT).any()]
+    return ("bridge", min(across)) if across else ("cantilever", float(reach))
 
 
 def _from_vertical(nz):

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from manifold3d import Manifold
+from manifold3d import Manifold, OpType
 
 from ulzy3d import plate
 from ulzy3d.chain import Chain
@@ -192,3 +192,24 @@ def test_supports_hold_what_lies_below_their_height():
 def test_above_the_supports_everything_is_still_checked():
     (bad,) = check_piece(Supported(supported_below=8.5, ledge=True)).values()
     assert any("cantilever" in p for p in bad)
+
+
+# ------------------------------------------------------------------ bridges between round walls
+
+def test_a_ring_over_round_openings_is_all_bridges():
+    """A bearing's cage: each worst point lies near the middle of its round opening, about as far
+    from the whole wall, so which point of it is nearest is chance."""
+    ring = lambda h: Manifold.cylinder(h, 19.4, 19.4, 160) - Manifold.cylinder(h, 16.3, 16.3, 160)
+    opening = Manifold.cylinder(7.2, 3.235, 3.235, 64).translate((17.85, 0, 0))
+    cage = ring(8.0) - Manifold.batch_boolean(
+        [opening.rotate((0, 0, k * 360 / 14)) for k in range(14)], OpType.Add)
+    found = [o for o in overhangs(plate.from_manifold(cage)) if o.kind != "slope"]
+    assert [o.kind for o in found] == ["bridge"] * 14
+    assert all(6.0 < o.span < 6.8 for o in found)
+
+
+def test_a_slab_in_a_corner_of_two_walls_is_no_bridge():
+    walls = (Manifold.cube((10, 1, 5)).translate((1.5, 0, 0)) + Manifold.cube((1, 10, 5)).translate((0, 1.5, 0)))
+    part = walls + Manifold.cube((8, 8, 1)).translate((0, 0, 5))
+    found = overhangs(plate.from_manifold(part))
+    assert [o.kind for o in found if o.kind != "slope"] == ["cantilever"]
