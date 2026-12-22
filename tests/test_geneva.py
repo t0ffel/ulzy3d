@@ -167,9 +167,16 @@ def test_lid_is_the_same_left_and_right(parts):
     assert (lid - other).volume() < 0.5
 
 
-def test_a_thick_lid_that_would_catch_on_the_knob_is_noticed():
-    c = replace(BASE, lid=4.0)
-    assert "lid cannot be lifted" in complaint("lid_off", c.build(), c)
+def test_a_dial_that_cannot_come_up_with_the_lid_is_noticed(parts):
+    c = BASE
+    over = parts["case"] + raised(c.circle(3).translate((0, -c.centre)), c.height + 0.5, c.height + 2)
+    assert "lid cannot be lifted" in complaint("lid_off", {**parts, "case": over})
+
+
+@pytest.mark.parametrize("stands_out", [3.0, 8.0])
+def test_the_lid_comes_off_however_high_the_dial(stands_out):
+    c = replace(BASE, stands_out=stands_out)
+    assert complaint("lid_off", c.build(), c) == ""
 
 
 def test_a_nail_gets_under_the_lid(parts):

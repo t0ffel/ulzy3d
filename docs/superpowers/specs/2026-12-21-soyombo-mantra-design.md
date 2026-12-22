@@ -10,7 +10,7 @@ this one was picked to plan.
 
 ## What it is
 
-A flat case 83 mm across with the flame on top, 115 mm high in all, 7.6 mm thick, the dial 3 more. On its front the
+A flat case 83 mm across with the flame on top, 115 mm high in all, 7.6 mm thick, the dial 8 more. On its front the
 sun, a dial to turn with a thumb, lies in its moon; above them is a window. One turn of the sun brings
 the next of six syllables into the window: 240 deg of the turn move it, 120 deg hold it still. Sun and
 syllables both turn clockwise, as a prayer wheel should, thanks to an internal Geneva. It turns
@@ -38,7 +38,7 @@ Lay the wheel in the case, set the dial in the wheel, press the lid straight dow
 edge, springy arcs that bend in the plane of the print, snap into the groove; the key, under the flame,
 stops it turning. To open it, lift the lid with a fingernail in the notch
 at 6 o'clock, 12 wide, 1 deep under the lid; it tips about the key. About 10 N either way, by estimate. (Five
-lines would take 21: too much by the dial's 3 mm edge, or by a nail.)
+lines would take 21: too much by a nail.)
 
 A lid twisted on under a rim was tried first. The ratchet blocks the wheel, so the lid could be undone only
 with the dial turned on in step, and in use the pin's push back on the dial may unscrew it.
@@ -60,7 +60,7 @@ A `Mechanism` of parts `case, wheel, dial, lid`. All mm; z from the case's under
 | floor / wheel's plate | z 0 to 1.2 / 1.2 to 3.6 |
 | syllables / dots | up to 4.2 / 4.4: the dots rub on the lid, not the letters |
 | lid | 4.8 to 7.6, radius 39.4 |
-| dial | lock and pin from 1.2; shoulder radius 13.2 at 5.0 to 5.2, then 45 deg in to 12 at 6.4; knob to 10.6 |
+| dial | lock and pin from 1.2; shoulder radius 13.2 at 5.0 to 5.2, then 45 deg in to 12 at 6.4; knob to 15.6 |
 | dial to lid | 0.2 round the knob; 0.3 above the cone, so 0.21 square to it |
 | tabs | six, 28 deg long, 1.68 thick (four lines), the left a mirror of the right, tips down; teeth 0.8 out, 45 deg above and below; bend 0.7, strain 0.5% |
 | case | radius 41.6 |
@@ -89,7 +89,7 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
 | `click` | need the fingers bent between rests, and not at one |
 | `turn_back` | be blocked within 3 deg of the wheel |
 | `lid_on` | come down clear with the tabs bent, and not with them straight |
-| `lid_off` | tilt clear about the key, tabs bent, to 4 deg |
+| `lid_off` | tilt clear about the key, tabs bent, the dial coming along, to 4 deg |
 | `lid_up`, `lid_turn` | be blocked within 0.6 mm and 3 deg |
 | `wheel_up`, `dial_up` | be blocked by the lid within 0.6 mm |
 
@@ -108,8 +108,9 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
   shared plate the change would band the other parts. The flame is one with the case, so of its colour.
 - **Window** 12.2 by 16.4, 0.8 mm clear round the widest and highest letters, its edge bevelled 2.0 so that
   they can be read aslant.
-- **Moon** as `emblem.moon_circles(12)` round the dial, raised 0.8. **Dial** 24 mm across, 3 mm proud,
-  twelve scallops round its edge to pinch it by, and a pit 7.6 mm wide for a fingertip.
+- **Moon** as `emblem.moon_circles(12)` round the dial, raised 0.8. **Dial** 24 mm across, 8 mm proud,
+  a handle of six lobes: the hollows between are 7.4 wide and 3 deep, so that thumb and two fingers push against
+  lobes and need not squeeze. In its front a pit 7.6 mm wide, to turn it with one fingertip.
 - **Flame** from `flame.svg` at 0.19 mm a unit, as thick as the case, so without a step, 4 mm into its edge.
 
 ## Approaches
@@ -129,6 +130,10 @@ an arm of 1.68: drawn back 0.2 a side by us, and 0.15 more by the slicer's own e
 outer lines of the second layer lay on air, 15% of them on plastic, and the arms had little to hold them to the bed.
 Fingers and tabs are no longer drawn back by us: 60% rests on plastic, and the first layer is 40% bigger. The gaps
 beside them, 0.5 and more, or 0.2 at the lid's edge, bear what squash is left. All else is drawn back as before.
+
+It was also very hard to turn. By estimate clean fingers ask some 22 N mm of the dial, 2 N at its edge; bent ones
+drag on the case. And the dial, 3 mm proud with scallops 1 deep, gave little to hold. It is now the handle above.
+If it is still hard, `finger_lines` 3 takes well under half of that, and clicks softer.
 
 ## Known risks, for the test print
 

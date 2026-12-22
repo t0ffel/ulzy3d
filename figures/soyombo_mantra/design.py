@@ -30,6 +30,8 @@ STEP = 360 / len(SYLLABLES)
 THIN = 0.015            # part of the letters that may be thinner than a line: points and corners
 SPECK = 0.01            # mm^2, that is none
 MOST_TILT = 1.5         # deg off upright when hung: more is seen
+FINGERTIP = 7.0         # mm, a hollow at least so wide takes the edge of one ...
+PAD = 4.0               # ... and so high, its slope left out, holds it
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ def _builder(draw: Drawings):
             letter=env["letter_relief_mm"], moon=env["moon_relief_mm"], bevel=env["window_bevel_mm"],
             cord_r=env["cord_hole"] / 2, cord_bevel=env["cord_hole_bevel_mm"],
             scallops=int(env["scallops"]), scallop_r=env["scallop_radius_mm"],
-            scallop_in=env["scallop_depth_mm"], pit_r=env["pit_radius_mm"], pit_at=env["pit_from_middle_mm"]))
+            scallop_in=env["scallop_depth_mm"], scallop_round=env["lobe_round_mm"], pit_r=env["pit_radius_mm"], pit_at=env["pit_from_middle_mm"]))
     return build
 
 
@@ -160,11 +162,18 @@ def _cord_over_case(env, b) -> float:
 
 
 def _grip(env, b) -> list[str]:
-    """The pit, inside the scallops, and what is left under it."""
+    """Hollows that take a fingertip; the pit, inside the lobes, and what is left under it."""
     g, errs = b.geneva, []
-    land = g.sun_r - env["scallop_depth_mm"] - env["pit_from_middle_mm"] - env["pit_radius_mm"]
-    if land < LIMITS.min_bed_contact - 1e-6:
-        errs.append(f"{land:.2f} mm between pit and scallops < {LIMITS.min_bed_contact:g}")
+    deep, r, sun = env["scallop_depth_mm"], env["scallop_radius_mm"], g.sun_r
+    at = sun + r - deep
+    wide = 2 * sun * np.sqrt(max(0.0, 1 - ((sun ** 2 + at ** 2 - r ** 2) / (2 * sun * at)) ** 2))
+    if wide < FINGERTIP:
+        errs.append(f"hollows {wide:.1f} mm wide < {FINGERTIP:g}: a fingertip does not get in")
+    if (high := g.stands_out - 0.4 - deep - g.chamfer) < PAD - 1e-6:
+        errs.append(f"hollows {high:.1f} mm high < {PAD:g}: no hold for a fingertip")
+    pit = disc(env["pit_from_middle_mm"], env["pit_radius_mm"] + LIMITS.min_bed_contact)
+    if (over := (pit - b.knob()).area()) > SPECK:
+        errs.append(f"pit less than {LIMITS.min_bed_contact:g} mm from the dial's edge, {over:.2f} mm^2")
     skin = g.height - env["pit_radius_mm"] - g.shoulder_z
     if skin < LIMITS.min_xy_wall - 1e-6:
         errs.append(f"{skin:.2f} mm under the pit < {LIMITS.min_xy_wall:g}")
@@ -232,12 +241,14 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         "moon_relief_mm": choice(0.8, "mm", "how far it stands out", step=LIMITS.layer),
         "window_bevel_mm": choice(2.0, "mm", "of its edge, most of the lid's thickness: so the letters are read aslant "
                                              "too"),
-        "scallops": choice(12, "", "round the dial's edge, as rays; whole", step=1),
+        "scallops": choice(6, "", "hollows round the dial, so as many rays; thumb and two fingers take every other "
+                                  "one. Whole", step=1),
     }
     feel = {
-        "sun_stands_out_mm": choice(3.0, "mm", "over the lid: to pinch it, and to pull the lid off by"),
+        "sun_stands_out_mm": choice(8.0, "mm", "over the lid: fingertips lie flat against its lobes. At 3 it was very "
+                                              "hard to turn"),
         "pit_radius_mm": choice(3.8, "mm", "for a fingertip, 45 deg, as deep as it is wide"),
-        "pit_from_middle_mm": choice(6.0, "mm", "the further out, the lighter it turns"),
+        "pit_from_middle_mm": choice(5.5, "mm", "the further out, the lighter it turns"),
         "finger_lines": choice(4, "", "how hard it clicks: thickness of the ratchet's fingers, in lines of plastic. "
                                       "3 is soft, 5 firm. Whole", step=1),
         "tab_lines": choice(4, "", "how hard the lid snaps: thickness of its tabs, in lines. Some 10 N to open; 5 "
@@ -262,8 +273,10 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
         "snap_mm": choice(0.8, "mm", "how far their teeth stand out"),
         "line_gap_mm": choice(1.0, "mm", "between Tibetan and Latin"),
         "window_spare_mm": choice(0.8, "mm", "what the window leaves round the widest and the highest"),
-        "scallop_radius_mm": choice(2.0, "mm", "of the hollows in the dial's edge"),
-        "scallop_depth_mm": choice(1.0, "mm", "how far they reach in"),
+        "scallop_radius_mm": choice(4.0, "mm", "of the hollows round the dial: about a fingertip's"),
+        "scallop_depth_mm": choice(3.0, "mm", "how far they reach in: fingers push against the lobes, and need not "
+                                              "squeeze"),
+        "lobe_round_mm": choice(1.0, "mm", "of the corners between the hollows: they are pressed on"),
         "cord_hole_bevel_mm": choice(0.4, "mm", "both its edges: they would wear the cord"),
         "flame_overlap_mm": choice(4.0, "mm", "how far its bulb reaches into the case"),
     }
@@ -323,7 +336,7 @@ def design(*, choices: Mapping[str, float] = {}, draw: Drawings = Drawings()) ->
             "nearer, Tibetan and Latin would print as one"),
         (settled["scallop_depth_mm"] <= settled["scallop_radius_mm"]).named("scallops open out").because(
             "their floor is 45 deg, no undercut"),
-        Constraint("dial's grip", "section", _grip, "room between pit and scallops, and plastic under the pit"),
+        Constraint("dial's grip", "section", _grip, "fingertips fit the hollows; room round the pit, and plastic under it"),
         Constraint("prints without supports", "mesh", prints(LIMITS), "slopes, shelves and islands"),
     ]
     works = [
