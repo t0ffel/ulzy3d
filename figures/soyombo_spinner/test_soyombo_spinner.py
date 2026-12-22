@@ -5,11 +5,12 @@ import numpy as np
 import pytest
 from manifold3d import CrossSection, JoinType, Manifold
 
-from figures.soyombo_spinner import figure, parts
+from figures.soyombo_spinner import figure
 from figures.soyombo_spinner import model as f
 from figures.soyombo_spinner.design import DESIGN, design
-from figures.soyombo_spinner.drawings import DRAWINGS, Drawings
 from ulzy3d import plate
+from ulzy3d.flat import parts
+from ulzy3d.flat.drawings import DRAWINGS, Drawings
 from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL, moon_circles
 from ulzy3d.limits import DEFAULT_LIMITS
 
@@ -23,11 +24,15 @@ R, OUT = E["sun_radius_mm"], f.PIECE.outlines
 # And when the scroll was read from its drawing and bent, its grooves' edges a little other: body
 # (10555.054831, 8245.358743). And when the licks were made to follow the flame's outline: body
 # (10555.759533, 8245.205216); and to end by their distance from it: body (10557.347568,
-# 8243.377594).
+# 8243.377594). And when the races' rails were made 1.4 mm deep, for 1.1, to hold the rollers: body
+# (10557.887285, 8242.298823), inner (1879.46006, 1942.439552), roller0 (142.112464, 202.910164). And
+# when 14 rollers in a cage took the place of 18 without: body (10707.794618, 8309.713151), inner
+# (1998.688202, 2009.592961), roller0 (126.439759, 200.396304).
 SHAPES = {
-    "body": (10557.887285, 8242.298823),
-    "inner": (1879.46006, 1942.439552),
-    "roller0": (142.112464, 202.910164),
+    "body": (10489.202046, 8319.70924),
+    "inner": (1836.193832, 1999.146276),
+    "cage": (1125.301767, 2422.80402),
+    "roller0": (116.9841, 188.450484),
 }
 
 
@@ -213,7 +218,8 @@ SPOILED = [
     (dict(cord_height_in_flame=85), "wall round the cord", "section"),
     (dict(edge_bevel_mm=1.6), "engraving leaves a rim", "section"),
     (dict(small_flame_size=0.15), "engraving leaves no slivers", "section"),
-    (dict(roller_radius_mm=2.0), "no roller-wide hole", "section"),
+    (dict(roller_count=16), "bars thick enough", "algebra"),
+    (dict(roller_step_mm=1.1), "races hold the rollers", "section"),       # as printed: loose
     (dict(flame_distance_mm=-0.5), "apart on the front", "mesh"),
     (dict(roller_step_mm=1.7), "prints without supports", "mesh"),
     (Drawings(moon_scroll=replace(MOON_SCROLL, outline=MOON_SCROLL.outline.offset(-3))),
@@ -228,7 +234,7 @@ SPOILED = [
     (dict(flame_distance_mm=2.9), "webs wide enough", "section"),
     (Drawings(flame=TWO_TONGUES), "flame has three tongues", "algebra"),
     (dict(flame_distance_mm=6.0), "webs join", "mesh"),     # too far for its cloud
-    (dict(most_lean_deg=5), "bearing works", "mesh"),
+    (dict(most_lean_deg=3), "bearing works", "mesh"),
     (Drawings(moon=replace(MOON, outline=MOON.outline.scale((1.05, 1)))), "moon as drawn", "algebra"),
     (Drawings(flame=shifted(FLAME, (0, 3))), "drawings keep what they must", "algebra"),
 ]
@@ -251,7 +257,7 @@ def test_no_rule_is_there_that_nothing_can_break():
 
 
 def test_only_a_choice_can_be_chosen():
-    for name in ("race_wall_mm", "min_gap", "R"):
+    for name in ("cage_bar_mm", "min_gap", "R"):
         with pytest.raises(ValueError, match="is no choice"):
             design(choices={name: 1.0})
 
@@ -278,7 +284,7 @@ def test_lock_is_stale_when_only_the_strip_is_moved():
 
 
 @pytest.mark.parametrize("name, values", [
-    ("sun_radius_mm", (22.9, 23.0, 23.1, 23.2, 23.4, 23.7, 24.0, 24.2, 24.5, 25.0, 26.0)),
+    ("sun_radius_mm", (23.2, 23.4, 23.7, 24.0, 24.2, 24.5, 25.0, 26.0)),
     ("flame_distance_mm", (1.2, 1.4, 1.6, 1.7, 1.9, 2.0)),
     ("flat_thickness_mm", (5.0, 5.5, 7.0)),
     ("cord_height_in_flame", (47, 49, 51)),
@@ -286,6 +292,14 @@ def test_lock_is_stale_when_only_the_strip_is_moved():
 def test_what_is_free_to_change_is(name, values):
     refused = {x: errs for x in values if (errs := design(choices={name: x}).refused("section"))}
     assert refused == {}
+
+
+def test_a_smaller_sun_leaves_the_cages_bars_no_feet():
+    """Unless its rollers are slimmer as well."""
+    small = {"sun_radius_mm": 23.0}
+    assert design(choices=small).refused("section") == [
+        "bearing invariants: bars' feet 0.74 mm < min_bed_contact 0.80 mm"]
+    assert design(choices={**small, "roller_radius_mm": 2.9}).refused("section") == []
 
 
 def test_every_drawing_is_checked_and_hashed():

@@ -18,6 +18,9 @@ Primitives:
   ScrewLattice    -- a twisted extrusion of any section against its outside, with
                      clearance, helical slide sweep and strip widths
   RollerBearing   -- flat cageless roller bearing with spin, capture & lean sweep
+  CagedRollerBearing -- the same with a comb cage that keeps its rollers apart
+  ClickRing       -- flat ring that clicks round a hub on springy fingers, with bend, turn
+                     & capture sweep
   PlanetaryGears  -- flat herringbone planetary gear set with rolling & capture sweep
   BayonetSocket   -- ring round a loose ball, closed by a bayonet cap, with
                      assembly, click & capture sweep
@@ -34,6 +37,8 @@ from ..limits import DEFAULT_LIMITS, PrintLimits
 from .base import BoundJoint, BoundMechanism, Joint, Mechanism, verify_all
 from .bayonet import BayonetSocket
 from .beam import cantilever_strain, max_cantilever_deflection
+from .caged import CagedRollerBearing
+from .click import ClickRing
 from .gimbal import GimbalRings
 from .planetary import PlanetaryGears
 from .roller import RollerBearing
@@ -50,7 +55,9 @@ __all__ = [
     "BayonetSocket",
     "BoundJoint",
     "BoundMechanism",
+    "CagedRollerBearing",
     "CantileverSnap",
+    "ClickRing",
     "DEFAULT_LIMITS",
     "DiamondDetent",
     "GimbalRings",

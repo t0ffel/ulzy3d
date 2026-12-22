@@ -34,10 +34,14 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   runs round the moon's outer dish, raised 0.8 mm, with one whole curl on every wedge. The flame is
   flat and rounded, the flat figures' flame, in one piece on a post through the middle; the
   other wedges slide round the post.
-- **soyombo_spinner**, on a roller bearing, prints flat. Hold the inner ring and flick the flame or
-  the moon round the sun, which is the hole. Clouds join the three, a cloud scroll is engraved
-  along the moon and a small flame in the flame. A drop-shaped hole in the flame takes a cord to
-  hang it by.
+- **soyombo_spinner**, on a caged roller bearing, prints flat, cage and all. Hold the inner ring and
+  flick the flame or the moon round the sun, which is the hole. Clouds join the three, a cloud
+  scroll is engraved along the moon and a small flame in the flame. A drop-shaped hole in the flame
+  takes a cord to hang it by.
+- **soyombo_click** clicks round instead: hold the sun, an open ring with a meander on its face, and
+  turn flame and moon, 36 clicks a turn. Prints flat and in place. The first turn may need a firm
+  twist. For a softer or harder click set `finger_lines` in its `design.py` to 3 or 5. Slice it in
+  plain PLA: matte and silk are too weak for its fingers.
 - **soyombo_gear**, that spinner as a machine, prints flat and in place. Hold the toothed hub, which
   is the sun, and turn flame and moon: six planet gears roll between. The moon is a piece of a cog
   wheel. The hex hole in the flame takes a cord.
@@ -128,6 +132,8 @@ src/ulzy3d/             the engine
     screw.py              ScrewSlideJoint
     lattice.py            ScrewLattice: a twisted extrusion of any section against its outside
     roller.py             RollerBearing
+    caged.py              CagedRollerBearing
+    click.py              ClickRing: a ring that clicks round a hub on springy fingers
     planetary.py          PlanetaryGears
     gimbal.py             GimbalRings
     bayonet.py            BayonetSocket
@@ -141,6 +147,8 @@ src/ulzy3d/             the engine
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's flame, moon and rays from the front, as drawings
   bridges.py            the low bridges that hold flame and moon to the sun's ring; their strength
+  flat/                 the flat Soyombo, for figures that print lying down: flame, moon and clouds as
+                        solids, engraved and balanced, with their variables and rules
   naslakh.py            the түмэн наслах, the round longevity sign, as a drawing; its ring measured
   ball/                 a ball of two parts that screw together, in steps:
     sphere.py             Sphere, and project(): a sign projected onto its top (Top)
@@ -208,8 +216,8 @@ again in the mesh. Any other is judged more bluntly: nothing may slope more than
 vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
-`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `PlanetaryGears`,
-`GimbalRings` and `BayonetSocket`. Each carries closed-form
+`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `CagedRollerBearing`,
+`ClickRing`, `PlanetaryGears`, `GimbalRings` and `BayonetSocket`. Each carries closed-form
 clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any figure
 (or any custom assembly passed to `verify_all(piece)`) exposing bound joints from `.joints()`
 gets full mechanical simulation tests automatically.
