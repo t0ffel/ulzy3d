@@ -161,7 +161,7 @@ class GimbalRings(Mechanism):
             errs.append(f"pins reach only {self.grip:.2f} mm into their sockets when pushed off")
         if self.bore_r <= 0:
             errs.append("no open middle: fewer or thinner rings needed")
-        if self.slope_deg > limits.max_slope_deg:
+        if self.slope_deg > limits.max_slope_deg + 1e-6:
             errs.append(f"innermost ring overhangs {self.slope_deg:.0f} deg > "
                         f"{limits.max_slope_deg:.0f} deg")
         return errs
