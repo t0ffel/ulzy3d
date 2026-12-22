@@ -1,12 +1,13 @@
 """The six syllables, as drawings, in reading order, and under each the same in Latin capitals.
 
-Each is drawn against the circle `ring` about its middle, of half its height. To draw them anew:
+All of a script are at one size, their head-line at one height, and drawn against one circle `ring`: it
+spans from the lowest of them to the highest. To draw them anew:
 
     uv run --with fonttools --with uharfbuzz python figures/soyombo_mantra/letters.py TIBETAN.ttf LATIN.ttf
 
 with Noto Serif Tibetan and Noto Sans, github.com/google/fonts, ofl/notoseriftibetan and ofl/notosans
-(both SIL Open Font License). Heavy weights: at 10 mm the Tibetan's lines, and at 3.4 mm the Latin's, are
-still as wide as a line of plastic.
+(both SIL Open Font License). Heavy weights, so that small letters' lines are still as wide
+as a line of plastic.
 """
 import sys
 from pathlib import Path
@@ -30,6 +31,9 @@ def _contours(glyphs, name, dx, dy) -> list:
             line.append(pts[0])
         elif op == "qCurveTo":
             *offs, end = pts
+            if end is None:             # a round with no point on its line: begin between two
+                end = ((offs[-1][0] + offs[0][0]) / 2, (offs[-1][1] + offs[0][1]) / 2)
+                line = [end]
             for i, (x, y) in enumerate(offs):
                 ex, ey = end if i == len(offs) - 1 else ((x + offs[i + 1][0]) / 2, (y + offs[i + 1][1]) / 2)
                 sx, sy = line[-1]
@@ -55,6 +59,7 @@ def draw(font_file: str, title: str, weight: int, texts: dict[str, str], ending:
     font.save(raw)
     shaper, glyphs, order = hb.Font(hb.Face(raw.getvalue())), font.getGlyphSet(), font.getGlyphOrder()
     HERE.mkdir(exist_ok=True)
+    made = {}
     for name, text in texts.items():
         buf = hb.Buffer()
         buf.add_str(text)
@@ -67,15 +72,18 @@ def draw(font_file: str, title: str, weight: int, texts: dict[str, str], ending:
             lines += _contours(glyphs, order[g.codepoint], x + p.x_offset, p.y_offset)
             x += p.x_advance
         s = CrossSection([c[::-1] for c in lines])       # TrueType winds outlines clockwise
-        x0, y0, x1, y1 = s.bounds()
-        s = s.translate((-(x0 + x1) / 2, -(y0 + y1) / 2))
-        w, h = (x1 - x0) / 2 + 40, (y1 - y0) / 2 + 40
+        x0, _, x1, _ = s.bounds()
+        made[name] = s.translate((-(x0 + x1) / 2, 0))
+    low, high = min(s.bounds()[1] for s in made.values()), max(s.bounds()[3] for s in made.values())
+    for name, s in made.items():
+        s, r = s.translate((0, -(low + high) / 2)), (high - low) / 2
+        w, h = s.bounds()[2] + 40, r + 40
         path = " ".join("M" + " L".join(f"{a:.1f},{-b:.1f}" for a, b in p) + " Z" for p in s.to_polygons())
         (HERE / f"{name}{ending}.svg").write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-w:.0f} {-h:.0f} {2 * w:.0f} {2 * h:.0f}">\n'
-            f"  <desc>{text}, from {title}, weight {weight}, SIL Open Font License. ring: about its "
-            f"middle, half as wide as it is high.</desc>\n"
-            f'  <circle id="ring" cx="0" cy="0" r="{(y1 - y0) / 2:.2f}" fill="none" stroke="#b00"/>\n'
+            f"  <desc>{texts[name]}, from {title}, weight {weight}, SIL Open Font License. ring: the same for all "
+            f"six, from the lowest of them to the highest.</desc>\n"
+            f'  <circle id="ring" cx="0" cy="0" r="{r:.2f}" fill="none" stroke="#b00"/>\n'
             f'  <path id="outline" fill="#000" fill-rule="evenodd" d="{path}"/>\n</svg>\n')
 
 

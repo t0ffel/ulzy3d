@@ -4,7 +4,8 @@ Each has its sound under it in Latin capitals.
 
 An internal Geneva does it: a pin under the dial runs in the slots of a ring round it, which so
 turns the same way; between steps the lock, a crescent beside the pin, stands in a hollow of the ring.
-Four flat parts, put together by hand: wheel in the case, dial in the wheel, lid pressed on six pins.
+Four flat parts, put together by hand: wheel in the case, dial in the wheel, lid over it, turned clockwise
+under the case's rim till it clicks, as the ball's cap does. Turning the dial clockwise tightens it.
 All is worked out from the few numbers at the top.
 
 Run by `make sketch FIG=soyombo_mantra`. Writes build/soyombo_mantra/sketch.png, .gif and .3mf.
@@ -20,6 +21,7 @@ from PIL import Image
 
 from ulzy3d import plate, printcheck, render
 from ulzy3d.emblem import FLAME, SEGMENTS, disc, moon_circles, slab
+from ulzy3d.joints.lathe import lathe
 from ulzy3d.limits import DEFAULT_LIMITS as LIMITS
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -30,14 +32,19 @@ OUT = Path(__file__).resolve().parents[2] / "build" / NAME
 
 # picked, mm; heights are whole layers
 CENTRE = 15.0                       # dial's middle under the wheel's
-PIN_R, SLOT_GAP, GAP, WALL = 1.5, LIMITS.turn_fit, 0.25, LIMITS.min_xy_wall
-WHEEL_R, CASE_R, RIVET_R = 36.0, 42.0, 1.5
+PIN_R, SLOT_GAP, GAP, WALL = 1.5, LIMITS.turn_fit, 0.2, LIMITS.min_xy_wall
+SLOT_SPARE = 0.6                    # the slots are longer than the pin reaches
+RAIL, RAIL_H, RAIL_GAP = 1.5, 0.8, 0.2              # the wheel runs on this, not on its rim
+RIM_GAP = 0.5
 FLOOR, PLATE, LETTER, DOT = 1.2, 2.4, 0.6, 0.8      # the dots rub on the lid, not the letters
-LID_GAP, LID, REBATE = 0.4, 2.8, 1.6
-SUN_R, FLANGE, FLANGE_H, FLANGE_GAP, STANDS_OUT = 10.0, 1.2, 1.2, 0.2, 1.0
-LETTER_H, LATIN_H, BETWEEN = 10.0, 3.4, 1.2         # Tibetan, the Latin under it, and between them
-WINDOW_W, ROUND, BEVEL = 12.0, 0.5, 0.6             # the window, and what it leaves over and under
-FLAME_SCALE, FLAME_IN, FLAME_H = 0.19, 4.0, 6.0
+LID_GAP, LID = 0.4, 2.8
+SUN_R, FLANGE, FLANGE_LOW, DIAL_GAP, STANDS_OUT = 12.0, 1.2, 0.2, 0.2, 3.0
+SCALLOPS, PIT_R, PIT_AT = 12, 3.8, 6.0              # round the dial's edge; for the fingertip
+LETTER_H, LATIN_H, BETWEEN = 10.4, 3.4, 1.0         # Tibetan, lowest to highest; the Latin; between them
+ROUND, BEVEL = 0.8, 1.2                             # what the window leaves round them; its edge
+LEDGE, LUG, LUG_LOW, LID_FIT = 1.5, 1.2, 0.4, 0.2   # lid on the wall; its lugs under the rim, 45 deg on top
+LUG_DEG, ENTRY_DEG, TURN_DEG, BITE = 16.0, 19.0, 24.0, 0.12     # they squeeze past a bump by the bite
+FLAME_SCALE, FLAME_IN = 0.19, 4.0
 MOON_H = 0.8
 
 # worked out
@@ -45,17 +52,25 @@ STEP = 60.0
 CRANK = CENTRE * np.sin(np.radians(STEP / 2))
 MOUTH = CENTRE * np.cos(np.radians(STEP / 2))       # radius the pin enters the slots at
 SLOT = PIN_R + SLOT_GAP
+SLOT_END = CENTRE + CRANK + SLOT_SPARE              # middle of its round end
 LOCK_R = CRANK - SLOT - GAP - WALL
+RAIL_R = SLOT_END + SLOT + 0.8 + RAIL_GAP           # inside
 Z_WHEEL = FLOOR + PLATE
 Z_LID = Z_WHEEL + DOT + LID_GAP
-Z_REBATE = Z_LID + REBATE
-Z_FLANGE = Z_REBATE - FLANGE_GAP - FLANGE_H         # the dial stands on the case's floor
+Z_FLANGE = Z_LID + 0.2                              # the dial stands on the case's floor
+Z_CONE = Z_FLANGE + FLANGE_LOW + FLANGE             # where its 45 deg shoulder ends
 TOP = Z_LID + LID
-LOW = CENTRE + LOCK_R + GAP + 0.15 + ROUND          # how far out the Latin starts: past the hollows
+SUN = (0.0, -CENTRE)
+LOW = CENTRE + LOCK_R + GAP + 0.4 + ROUND           # how far out the Latin starts: past the hollows
 LETTERS_AT = LOW + LATIN_H + BETWEEN + LETTER_H / 2
+WINDOW_W = max(s.place(*s.on_ring(h / 2)).bounds()[2] * 2 for a, h in ((SYLLABLES, LETTER_H), (UNDER, LATIN_H))
+               for s in a) + 2 * ROUND
 WINDOW_H = LATIN_H + BETWEEN + LETTER_H + 2 * ROUND
 WINDOW_AT = LOW - ROUND + WINDOW_H / 2
-SUN = (0.0, -CENTRE)
+WHEEL_R = float(np.ceil(10 * np.hypot(WINDOW_W / 2, WINDOW_AT + WINDOW_H / 2) + 4) / 10)    # past its corners
+WALL_R = WHEEL_R + RIM_GAP
+LID_R = WALL_R + LEDGE
+CASE_R = LID_R + LID_FIT + LUG + 0.25 + WALL
 
 
 def around(s: CrossSection, n=6, start=0.0) -> CrossSection:
@@ -81,8 +96,8 @@ def wheel_turn(q) -> float:
 # ------------------------------------------------------------------ outlines; the dial below the middle
 
 def wheel_outline() -> CrossSection:
-    slot = (CrossSection.square((CENTRE + CRANK - MOUTH + 3, 2 * SLOT)).translate((MOUTH - 3, -SLOT))
-            + at(SLOT, CENTRE + CRANK))
+    slot = (CrossSection.square((SLOT_END - MOUTH + 3, 2 * SLOT)).translate((MOUTH - 3, -SLOT))
+            + at(SLOT, SLOT_END))
     return at(WHEEL_R) - at(MOUTH + GAP) - around(at(LOCK_R + GAP, CENTRE), start=30) - around(slot)
 
 
@@ -107,46 +122,91 @@ def letters() -> CrossSection:
 
 
 def window(more=0.0) -> CrossSection:
-    w, h = WINDOW_W + 2 * more, WINDOW_H + 2 * more
-    return CrossSection.square((w, h)).translate((-w / 2, WINDOW_AT - h / 2))
+    w, h, r = WINDOW_W + 2 * more, WINDOW_H + 2 * more, 0.6 + max(more, 0)
+    return CrossSection.square((w - 2 * r, h - 2 * r)).translate((r - w / 2, WINDOW_AT + r - h / 2)).offset(
+        r, JoinType.Round, 2, 48)
 
 
-def rivets(r) -> CrossSection:
-    return around(at(r, (WHEEL_R + GAP + CASE_R) / 2))
+def sector(deg0, deg1) -> CrossSection:
+    a = np.radians(np.linspace(deg0, deg1, 24))
+    return CrossSection([np.vstack([[0, 0], 99 * np.c_[np.cos(a), np.sin(a)]])])
 
 
 # ------------------------------------------------------------------ parts, each a dict of what has its own colour
 
+LUGS_AT = 30.0                  # their middles, once closed: 30, 150, 270 deg
+
+
+def lug(out, up=0.0) -> Manifold:
+    """All round: what stands out from the lid's edge, `out` more to the side, its slope `up` higher."""
+    r, z = LID_R + LUG + out, Z_LID + LUG_LOW + up
+    return lathe([(LID_R - 2, Z_LID), (r, Z_LID), (r, z), (LID_R - 2, z + r - LID_R + 2)], SEGMENTS)
+
+
+def thirds(deg0, deg1) -> CrossSection:
+    return around(sector(LUGS_AT + deg0, LUGS_AT + deg1), 3)
+
+
+def case_wall() -> Manifold:
+    """With the way the lugs go: down a slot, then clockwise under the rim, past a bump, to a stop."""
+    wall = raised(at(CASE_R) - at(LID_R + LID_FIT), Z_LID, TOP) + raised(at(CASE_R) - at(WALL_R), 0, Z_LID)
+    half, spare = LUG_DEG / 2, 0.4
+    reach = LID_R + LUG + 0.25
+    way = lug(0.25, 0.25) ^ raised(thirds(-half - spare, TURN_DEG + ENTRY_DEG / 2), Z_LID, TOP + 1)
+    slot = raised(at(reach) ^ thirds(TURN_DEG - ENTRY_DEG / 2, TURN_DEG + ENTRY_DEG / 2), Z_LID, TOP + 1)
+    return wall - way - slot + bumps()
+
+
+def bumps() -> Manifold:
+    ring, half = at(LID_R + LUG + 0.35) - at(LID_R + LUG - BITE), LUG_DEG / 2
+    return raised(ring ^ thirds(half + 0.6, half + 2.6), Z_LID, Z_LID + LUG_LOW)
+
+
+def dial() -> Manifold:
+    """About its own middle; at rest the pin is above it, inside the wheel."""
+    stem, top = lock_outline(wheel_outline()) + at(PIN_R, 0, CRANK), TOP + STANDS_OUT
+    knob = lathe([(0, Z_FLANGE), (SUN_R + FLANGE, Z_FLANGE), (SUN_R + FLANGE, Z_FLANGE + FLANGE_LOW),
+                  (SUN_R, Z_CONE), (SUN_R, top - 0.4), (SUN_R - 0.4, top), (0, top)], SEGMENTS)
+    for k in range(SCALLOPS):
+        a = 2 * np.pi * (k + 0.5) / SCALLOPS
+        cut = (Manifold.cylinder(1, 1, 2, 48) + Manifold.cylinder(9, 2, 2, 48).translate((0, 0, 1)))
+        knob -= cut.translate((13 * np.cos(a), 13 * np.sin(a), TOP + 0.4))
+    knob -= Manifold.cylinder(PIT_R, 0, PIT_R, 64).translate((0, PIT_AT, top - PIT_R + 0.01))
+    out = raised(stem, FLOOR, Z_FLANGE + 0.1) + knob
+    for k in range(3):          # wider at the root, over the letters: where they would break
+        out += raised(stem.offset(0.2 * (k + 1), JoinType.Round, 2, 32), Z_FLANGE - 0.6 + 0.2 * k, Z_FLANGE + 0.1)
+    return out
+
+
+def lid() -> Manifold:
+    g = DIAL_GAP
+    body = raised(at(LID_R), Z_LID, TOP) + (lug(0) ^ raised(thirds(-LUG_DEG / 2, LUG_DEG / 2), Z_LID, TOP))
+    hole = lathe([(0, Z_LID - 1), (SUN_R + FLANGE + g, Z_LID - 1), (SUN_R + FLANGE + g, Z_FLANGE + FLANGE_LOW),
+                  (SUN_R + g, Z_CONE), (SUN_R + g, TOP + 1), (0, TOP + 1)], SEGMENTS)
+    body = body - hole.translate((*SUN, 0)) - raised(window(), 0, 20)
+    for k in range(round(BEVEL / 0.1)):
+        body -= raised(window(BEVEL - 0.1 * k), TOP - 0.1 * (k + 1), 20)
+    return body
+
+
 def build() -> dict[str, dict[str, Manifold]]:
-    outline = wheel_outline()
     y = CASE_R + 62 * FLAME_SCALE - FLAME_IN
     cord = FLAME.spot("cord", FLAME_SCALE, (0, y))
-    flame = slab(FLAME.place(FLAME_SCALE, (0, y)), FLAME_H, 0.6)
+    flame = slab(FLAME.place(FLAME_SCALE, (0, y)), TOP, 0.6)        # as high as the rim: no step
     flame -= Manifold.cylinder(20, LIMITS.cord_hole / 2, -1, 48).translate((*map(float, cord), -1))
-    flame -= raised(at(CASE_R + 0.2), Z_LID, 20) + raised(at(CASE_R - 0.05), -1, Z_LID)
-    case = (raised(at(CASE_R), 0, FLOOR) + raised(at(CASE_R) - at(WHEEL_R + GAP), 0, Z_LID)
-            + raised(rivets(RIVET_R), 0, TOP))
-    wheel = raised(outline, FLOOR, Z_WHEEL)
+    flame -= raised(at(CASE_R - 0.05), -1, 20)
+    rail = at(RAIL_R + RAIL) - at(RAIL_R)
+    case = raised(at(CASE_R), 0, FLOOR) + case_wall() + raised(rail, 0, FLOOR + RAIL_H)
+    groove = at(RAIL_R + RAIL + RAIL_GAP) - at(RAIL_R - RAIL_GAP)
+    wheel = raised(wheel_outline(), FLOOR, Z_WHEEL) - raised(groove, 0, FLOOR + RAIL_H + 0.2)
     dots = around(at(1.2, WHEEL_R - 3.5))
-    # the dial about its own middle; at rest the pin is above it, inside the wheel
-    pin = at(PIN_R, 0, CRANK)
-    rays = around(CrossSection.square((0.8, 2.2)).translate((-0.4, 6.9)), 12)
-    knob = (raised(lock_outline(outline) + pin, FLOOR, Z_FLANGE + 0.1)
-            + raised(at(SUN_R + FLANGE), Z_FLANGE, Z_FLANGE + FLANGE_H)
-            + slab(at(SUN_R), TOP + STANDS_OUT - Z_FLANGE, 0.4).translate((0, 0, Z_FLANGE))
-            - raised(rays, TOP + STANDS_OUT - 0.6, 20)
-            - Manifold.cylinder(3, 0, 3, 48).translate((0, 4, TOP + STANDS_OUT - 3 + 0.01)))
-    lid = raised(at(CASE_R) - at(SUN_R + GAP, *SUN) - window() - rivets(RIVET_R + LIMITS.push_fit), Z_LID, TOP)
-    lid -= raised(at(SUN_R + FLANGE + GAP, *SUN), Z_LID - 1, Z_REBATE)
-    for k in range(int(BEVEL / 0.1)):
-        lid -= raised(window(BEVEL - 0.1 * k), TOP - 0.1 * (k + 1), 20)
     (oy, r), (iy, _) = moon_circles(SUN_R)
     moon = disc(oy - CENTRE, r) - disc(iy - CENTRE, r)
     return {"case": {"case": case, "flame": flame},
             "wheel": {"wheel": wheel, "letters": raised(letters(), Z_WHEEL, Z_WHEEL + LETTER),
                       "dots": raised(dots, Z_WHEEL, Z_WHEEL + DOT)},
-            "dial": {"dial": knob.translate((*SUN, 0))},
-            "lid": {"lid": lid, "moon": slab(moon, MOON_H, 0.3).translate((0, 0, TOP))}}
+            "dial": {"dial": dial().translate((*SUN, 0))},
+            "lid": {"lid": lid(), "moon": slab(moon, MOON_H, 0.3).translate((0, 0, TOP))}}
 
 
 def whole(part: dict[str, Manifold]) -> Manifold:
@@ -183,31 +243,53 @@ def hits(a, b) -> bool:
     return (a ^ b).volume() > 1e-3
 
 
+def most_twist(shift=0.0) -> float:
+    """Deg the resting wheel can be turned before the dial stops it, the two `shift` mm closer."""
+    wheel, worst = wheel_outline(), 0.0
+    stem = lock_outline(wheel) + at(PIN_R, 0, CRANK)
+    for q in range(-58, 59, 4):
+        d = stem.rotate(-q).translate((0, shift - CENTRE))
+        for way in (1, -1):
+            worst = max(worst, next((a for a in np.arange(0, 20, 0.1)
+                                     if (d ^ wheel.rotate(way * a)).area() > 1e-4), 99.0))
+    return float(worst)
+
+
 def report(parts):
     s = {k: whole(p) for k, p in parts.items()}
-    print(f"crank {CRANK:.2f}, lock radius {LOCK_R:.2f}, {lock_outline(wheel_outline()).area():.1f} mm^2; "
-          f"lid {Z_LID:.1f} to {TOP:.1f}, dial from {Z_FLANGE:.1f}")
+    names, spin = list(s), lambda m, a: m.rotate((0, 0, float(a)))
+    print(f"case radius {CASE_R:.2f}, wheel {WHEEL_R:.1f}, lid {LID_R:.1f}, rail from {RAIL_R:.2f}; "
+          f"lock {lock_outline(wheel_outline()).area():.1f} mm^2; window {WINDOW_W:.1f} x {WINDOW_H:.1f}")
     print("pieces per part:", {k: len(m.decompose()) for k, m in s.items()})
-    names = list(s)
-    jams = {(a, b) for q in np.arange(-360, 361, 5) for t in [{k: whole(p) for k, p in posed(parts, q).items()}]
-            for i, a in enumerate(names) for b in names[i + 1:] if hits(t[a], t[b])}
+    jams = {(a, b) for q in np.arange(-360, 361, 5)
+            for t in [{**s, "wheel": spin(s["wheel"], -wheel_turn(q)), "dial": dial_at(s["dial"], q)}]
+            for i, a in enumerate(names) for b in names[i + 1:] if (a, b) != ("case", "lid") and hits(t[a], t[b])}
     print("a turn either way:", f"JAMS {jams}" if jams else "clear, all parts")
-    loose = [next((d for d in np.arange(0.1, 10, 0.1)
-                   if hits(dial_at(s["dial"], q), s["wheel"].rotate((0, 0, way * d)))), None)
-             for q in range(-55, 56, 11) for way in (1, -1)]
-    print("held at rest:", "NOT" if None in loose else f"within {max(loose):.1f} deg")
+    print(f"twist at rest: at most {most_twist():.1f} deg, {most_twist(RAIL_GAP + DIAL_GAP):.1f} with all play taken up")
     lifts = [next((d for d in np.arange(0.1, 3, 0.1) if hits(s["lid"], s[k].translate((0, 0, d)))), None)
              for k in ("wheel", "dial")]
     print("wheel and dial lift by, mm:", [None if d is None else round(float(d), 1) for d in lifts])
-    print("lid goes on:", "clear" if not any(hits(s["lid"].translate((0, 0, d)), whole({k: s[k] for k in names[:3]}))
-                                              for d in np.arange(0, 6, 0.25)) else "HITS")
-    seen = letters() ^ window(5)
-    left = (seen - window()).area()
+
+    # the lid: down with all inside, turned as one, then held
+    case, lid_ = s["case"], s["lid"]
+    down = [d for d in np.arange(0, 6, 0.25) if hits(case, spin(lid_, TURN_DEG).translate((0, 0, d)))]
+    turning = [(float(a), (case ^ spin(lid_, a)).volume()) for a in np.arange(0, TURN_DEG + 0.1, 0.5)]
+    touch = [a for a, v in turning if v > 1e-3]
+    rubs = [a for a, _ in turning if hits(case - bumps(), spin(lid_, a))]
+    carried = [a for a in np.arange(0, TURN_DEG + 1, 4) if hits(case, spin(s["wheel"] + s["dial"], a))]
+    off = next((d for d in np.arange(0.05, 3, 0.05) if hits(case, lid_.translate((0, 0, d)))), None)
+    stop = next((a for a in np.arange(0.1, 5, 0.1) if hits(case, spin(lid_, -a))), None)
+    print(f"lid: goes down {'HITS' if down else 'clear'}, turns {'RUBBING' if rubs else 'clear but for the bumps'}, on them from "
+          f"{touch[-1]:.1f} to {touch[0]:.1f} deg "
+          f"(most {max(v for _, v in turning):.2f} mm^3), wheel and dial go with it {'HIT' if carried else 'clear'}, "
+          f"shut lifts {off:.2f} mm, stops after {stop:.1f} deg; strain at the bumps {BITE / LID_R:.2%}")
     all_, line = letters(), 0.42
     wide = all_.offset(-line / 2, JoinType.Round, 2, 32).offset(line / 2 + 0.01, JoinType.Round, 2, 32)
     print(f"letters: {(all_ - wide).area() / all_.area():.1%} thinner than a line, "
           f"{(all_ - wheel_outline()).area():.2f} mm^2 off the wheel")
-    print(f"first syllable outside the window: {left:.2f} mm^2")
+    first = all_ ^ window(3)
+    print(f"in the window at rest: {(first - window()).area():.2f} mm^2 of the syllable hidden, "
+          f"{(window() - wheel_outline()).area():.2f} mm^2 beside the wheel")
     for k, m in as_printed(parts).items():
         p = plate.from_manifold(m)
         bad = printcheck.problems(printcheck.mesh_overhangs(p) + printcheck.floating(p))

@@ -11,6 +11,9 @@ The figure decorates them (syllables, moon, rays, flame) and is a `LoosePiece`. 
 **Tech Stack:** Python, manifold3d, numpy, pytest. fontTools and uharfbuzz only to draw the letters
 once, never as dependencies.
 
+**First draft:** `figures/soyombo_mantra/sketch.py` has every shape below, working. Move it, do not
+reinvent it.
+
 **Spec:** `docs/superpowers/specs/2026-12-21-soyombo-mantra-design.md`
 
 ## Global Constraints
@@ -34,11 +37,12 @@ once, never as dependencies.
 docstring); test `tests/test_geneva.py`.
 
 **Interfaces, produces:**
-- `GenevaRing(Mechanism)`, a frozen dataclass: `n_slots=6, centre=15.0, pin_r=1.5, slot_gap=0.15,
-  gap=0.25, wall=1.2, wheel_r=36.0, case_r=42.0, rivet_r=1.5, push=0.06, knob_r=10.0, flange=1.2,
-  floor=1.2, plate=2.4, dots=0.8, lid_gap=0.4, lid=2.8, rebate=1.6, flange_h=1.2, dial_gap=0.6,
-  raise_=1.0, chamfer=0.4, max_play=0.6, max_twist=3.0, segments=160`
-- properties `crank`, `lock_r`, `mouth_r` (= centre cos(pi/n)), `lid_z`, `height`
+- `GenevaRing(Mechanism)`, a frozen dataclass whose fields are the sketch's picked numbers for the
+  mechanism, by the same names in lower case and with the same values: `centre, pin_r, slot_gap, gap, wall,
+  slot_spare, rail, rail_h, rail_gap, rim_gap, floor, plate, dot, lid_gap, lid, sun_r, flange, flange_low,
+  dial_gap, stands_out, ledge, lug, lug_low, lid_fit, lug_deg, entry_deg, turn_deg, bite`; and `n_slots=6,
+  wheel_r=37.4, max_play=0.8, max_twist=3.0, segments=160`
+- properties `crank`, `lock_r`, `mouth_r` (= centre cos(pi/n)), `bore_r` (= mouth_r + gap), `case_r`, `lid_z`, `height`
 - `wheel_turn(q: float) -> float`: deg the wheel has turned clockwise for a dial turned `q` deg
   clockwise from mid-rest
 - `build() -> dict[str, Manifold]`, assembled, by `part_names() == ("case", "wheel", "dial", "lid")`
@@ -69,21 +73,21 @@ def test_it_is_sound():
     BASE.verify(BASE.build())
 
 def test_the_lock_is_no_sliver():
-    assert BASE.lock().area() > 10 and not BASE.lock().offset(-0.6).is_empty()
+    assert BASE.lock().area() > 10 and not BASE.lock().offset(-0.8).is_empty()
 
 def test_pin_reaches_through_the_wheel_when_it_is_lifted():
     assert BASE.lid_z - (BASE.floor + BASE.plate + BASE.dots) < BASE.plate / 2
 ```
 
   plus, each spoiling one thing and reading the message:
-  `gap=0.1` → "gap"; `wall=0.8` → "between lock and slot"; `case_r=40` → "wall round the rivets";
-  `flange=2.0` → "flange overhangs"; `centre=20` → "slots reach"; dial without its lock → "wheel is
-  not held at rest"; lid without its rebate → "lid_on" collides; no lid over the dial (hole of
-  `knob_r + 2`) → "dial comes off up".
+  `gap=0.05` → "gap"; `wall=0.8` → "between lock and slot"; `slot_spare=0` → "slot ends";
+  `wheel_r=28` → "rail"; `bite=1.0` → "strain"; `lug_low=0.1` → "lugs"; dial without its lock → "wheel is
+  not held at rest"; lid without its cone → "lid_on" collides; hole of `sun_r + 2` →
+  "dial comes off up"; case without bumps → "lid does not click"; lid without lugs → "lid comes off up".
 - [ ] **Step 2:** `uv run pytest tests/test_geneva.py -q`: fails on the import.
 - [ ] **Step 3: implement.** `lock() -> CrossSection` is public. Motions named as in the spec's table.
   `turn` samples -360 to 360 by 3 deg. `hold_*` use twist as the sample, 0.25 to 6 deg, once per dial
-  angle -55, 0, 55 (names `hold_on_-55` and so on). Overlap that counts: 1e-3 mm³. Override
+  angle, -58 to 58 by 4: the worst is near 50, not at the ends (names `hold_on_-58` and so on). Overlap that counts: 1e-3 mm³. Override
   `rest_gaps`: wheel to case and dial to lid at `turn_fit`; the parts are not printed together.
 - [ ] **Step 4:** same command passes; `uv run pytest tests/test_joints.py tests/test_motion.py -q`
   still passes.
@@ -96,8 +100,8 @@ def test_pin_reaches_through_the_wheel_when_it_is_lifted():
 `figures/soyombo_mantra/test_letters.py`.
 
 **Interfaces, produces:** `SYLLABLES: tuple[Drawing, ...]` in `letters.py`, in reading order, read with
-`svg_drawing(path, pieces=None, holes=True)`, each drawn against a circle `ring` about the letter's
-middle, of half its height; so `s.place(*s.on_ring(5.0))` is 10 mm high at the origin. And `UNDER`, likewise, the Latin capitals
+`svg_drawing(path, pieces=None, holes=True)`, all at one size against one circle `ring`, from
+the lowest of them to the highest; so `s.place(*s.on_ring(5.2))` has its head-line where the others do. And `UNDER`, likewise, the Latin capitals
 (`1_om_latin.svg` ..), 3.4 mm high in the figure; the same width-of-line test holds for them.
 
 - [ ] **Step 1: failing tests:**
@@ -108,9 +112,9 @@ def test_six_in_reading_order():
 
 @pytest.mark.parametrize("s", SYLLABLES, ids=lambda s: s.name)
 def test_prints_raised_and_fits_the_window(s):
-    g = s.place(*s.on_ring(5.0))
+    g = s.place(*s.on_ring(5.2))
     x0, y0, x1, y1 = g.bounds()
-    assert s.check() == [] and y1 - y0 == pytest.approx(10, abs=0.01) and x1 - x0 <= 10.6
+    assert s.check() == [] and -5.21 < y0 and y1 < 5.21 and x1 - x0 <= 10.6
     wide = g.offset(-LINE / 2, JoinType.Round, 2, 32).offset(LINE / 2 + 0.01, JoinType.Round, 2, 32)
     assert (g - wide).area() < 0.015 * g.area()
 ```
@@ -143,7 +147,7 @@ def test_syllables_come_in_reading_order():
     """After k turns of the dial clockwise, syllable k is the one upright in the window."""
     for k, s in enumerate(SYLLABLES):
         seen = f.PIECE.in_window(turns=k)                   # CrossSection, at the window's middle
-        want = (s.place(*s.on_ring(5.0)).translate((0, LETTERS_AT))
+        want = (s.place(*s.on_ring(5.2)).translate((0, LETTERS_AT))
                 + UNDER[k].place(*UNDER[k].on_ring(1.7)).translate((0, LATIN_AT)))
         assert (seen - want).area() + (want - seen).area() < 0.05
 
@@ -157,30 +161,29 @@ def test_one_change_of_filament_colours_all_that_stands_on_the_wheel():
 
 def test_size():
     x0, y0, z0, x1, y1, z1 = f.PIECE.assembled()["case"].bounding_box()
-    assert x1 - x0 == pytest.approx(84, abs=0.1) and y1 - y0 == pytest.approx(115.7, abs=0.3)
+    assert x1 - x0 == pytest.approx(84.5, abs=0.1) and y1 - y0 == pytest.approx(116.2, abs=0.3)
 ```
 
   plus `test_every_number_and_rule_says_what_it_rests_on` and `test_lock_meets_every_rule` as in
-  `figures/soyombo_click/test_soyombo_click.py`, and spoiled settings: `letter_height_mm=12` →
+  `figures/soyombo_click/test_soyombo_click.py`, and spoiled settings: `window_width_mm=8` →
   "syllables fit the window"; `letter_height_mm=6` → "syllables wide enough"; `flame_overlap_mm=0` →
-  "flame joined"; `flame_scale=0.1` → "wall round the cord"; `case_radius_mm=40` → "geneva
-  invariants"; free ones: `letter_height_mm=9.5`, `rivet_radius_mm=1.6` with `case_radius_mm=42.3`.
+  "flame joined"; `flame_scale=0.1` → "wall round the cord"; `wheel_radius_mm=28` → "geneva
+  invariants"; free ones: `letter_height_mm=9.5`, `sun_radius_mm=11.5`.
 - [ ] **Step 2:** `uv run pytest figures/soyombo_mantra -q` fails on the import.
 - [ ] **Step 3: implement.** Syllable k stands at 90 + 60k deg, k = 0 in the window. Dots, radius 1.2,
-  at 60k deg from 120, 32.5 from the middle. Flame: `slab` 6 thick, less a cylinder of the lid's radius
-  + 0.2 from `lid_z` up. Rays: twelve grooves 0.8 wide, 0.6 deep, from 7 to 9 from the dial's middle;
-  pit: a 45 deg cone, radius 3, 5 from the middle. Rules: those named in step 1, "geneva works"
-  (mechanics), "moon on the lid" (clear of its edge, the rivets and the window), "prints without
+  between them, 3.5 from the wheel's edge. Flame, scallops, pit, moon and window as in the sketch.
+  Rules: those named in step 1, "geneva works"
+  (mechanics), "moon on the lid" (clear of its edge and the window), "prints without
   supports", "hangs upright" (< 1.5 deg), "drawings keep what they must". `make solve
   FIG=soyombo_mantra` writes the lock.
 - [ ] **Step 4:** `make test FIG=soyombo_mantra` passes, `checks/` included.
 - [ ] **Step 5:** README: what it is, how to put it together, where to change filament (wheel at
-  2.4 mm, lid at 2.8 mm), that the lettering awaits a reader's check.
+  2.4 mm, lid at 2.8 mm, each on a plate of its own), that the lettering awaits a reader's check.
 - [ ] **Step 6:** commit "soyombo_mantra: a Soyombo that turns the mantra".
 
 ### Task 4: see it, slice it
 
-- [ ] `make render FIG=soyombo_mantra`: look at it. Sun in its moon, window, flame, six rivets; the
+- [ ] `make render FIG=soyombo_mantra`: look at it. Sun in its moon, window, flame; the
   first syllable upright and whole in the window.
 - [ ] `uv run pytest checks/test_sliced_figures.py --slicer -k soyombo_mantra`: no fused bodies, no
   supports, no stem dropped. If no slicer is installed, say so; do not call it checked.
