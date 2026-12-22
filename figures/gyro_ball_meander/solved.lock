@@ -1,0 +1,64 @@
+{
+ "base": {
+  "binding": [],
+  "solved_for": {
+   "drawn": {
+    "meander": "'6059d98db383'",
+    "segments": "192"
+   },
+   "limits": {
+    "bead": 0.4,
+    "cord_hole": 3.0,
+    "elephant_foot": 0.3,
+    "finger_catch": 1.0,
+    "layer": 0.2,
+    "load_z_wall": 0.6,
+    "max_bridge": 15.0,
+    "max_cantilever": 1.5,
+    "max_hole_r": 3.0,
+    "max_slope_deg": 45.0,
+    "max_speed": 300.0,
+    "min_bed_contact": 0.8,
+    "min_gap": 0.2,
+    "min_xy_wall": 1.2,
+    "min_z_wall": 0.4,
+    "pin_clearance": 0.35,
+    "pla_max_strain": 0.02,
+    "push_fit": 0.06,
+    "turn_fit": 0.15
+   },
+   "rules": {
+    "meander fits": "algebra plain_edge_mm >= min_xy_wall",
+    "meander lines": "section",
+    "prints without supports": "mesh",
+    "ring invariants": "section",
+    "rings turn": "mesh"
+   },
+   "search": {},
+   "values": {
+    "ball_radius_mm": 25.0,
+    "elephant_foot": 0.3,
+    "height_mm": 20.904372260139567,
+    "inner_ring_edge_mm": 1.6,
+    "inner_ring_radius_mm": 14.781623381592643,
+    "max_slope_deg": 45.0,
+    "meander_depth_mm": 0.7,
+    "meander_height_mm": 10.738474819009841,
+    "meander_repeats": 6,
+    "meander_wall_deg": 50.0,
+    "min_gap": 0.2,
+    "min_xy_wall": 1.2,
+    "open_middle_mm": 17.704372260139568,
+    "pin_gap_mm": 0.3,
+    "pin_grip_mm": 0.6,
+    "pin_length_mm": 1.548528137423857,
+    "pin_play_mm": 0.4242640687119285,
+    "plain_edge_mm": 5.082948720564863,
+    "ring_count": 3,
+    "ring_gap_mm": 0.5242640687119285,
+    "ring_gap_spare_mm": 0.1,
+    "ring_wall_mm": 2.648528137423857
+   }
+  }
+ }
+}

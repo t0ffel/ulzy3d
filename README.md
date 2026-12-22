@@ -54,6 +54,10 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   square to the last, that tumble any way round an open middle. Prints flat, in place, in one go.
   Work the rings loose by hand first. If one sticks, raise `pin_gap_mm` in its `design.py`, then
   `make solve FIG=soyombo_gyro`. The hole in the flame takes a cord.
+- **gyro_ball_meander** is a gyroscope in a 50 mm ball, levelled top and bottom, the meander round
+  its equator: three thin rings that tumble any way round an open middle. Prints flat, in place, in
+  one go. Work the rings loose by hand first. If one sticks, raise `pin_gap_mm` in its `design.py`;
+  if one pops out, raise `pin_grip_mm`; then `make solve FIG=gyro_ball_meander`.
 - **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
   sign: the black part is its strokes, the white part its ground, a hoop round the middle,
