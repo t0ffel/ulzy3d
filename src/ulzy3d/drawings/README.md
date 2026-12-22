@@ -7,7 +7,7 @@ into the `outline`.
 
 | File | What | Used by |
 |---|---|---|
-| `flame.svg` | the Soyombo's flame | `soyombo_ball`, `soyombo_spinner` |
+| `flame.svg` | the Soyombo's flame | `soyombo_ball`, `soyombo_spinner`, `soyombo_mantra` |
 | `moon.svg` | its moon | `soyombo_ball` |
 | `rays.svg` | the sun's rays, and where the groove inside them runs | `soyombo_ball` |
 | `flame_cloud.svg`, `moon_cloud.svg` | the webs that hold flame and moon to a flat figure's sun, and the curls cut into them | `soyombo_spinner` |
