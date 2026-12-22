@@ -10,7 +10,7 @@ this one was picked to plan.
 
 ## What it is
 
-A flat case 84.5 mm across with the flame on top, 116 mm high in all, 7.6 mm thick, the dial 3 more. On its front the
+A flat case 83 mm across with the flame on top, 115 mm high in all, 7.6 mm thick, the dial 3 more. On its front the
 sun, a dial to turn with a thumb, lies in its moon; above them is a window. One turn of the sun brings
 the next of six syllables into the window: 240 deg of the turn move it, 120 deg hold it still. Sun and
 syllables both turn clockwise, as a prayer wheel should, thanks to an internal Geneva. It turns
@@ -29,14 +29,17 @@ So four loose parts, as `soyombo_ball` has five, each lying flat without support
 
 | Part | Lies | What |
 |---|---|---|
-| case | floor down | floor with a rail, wall with the rim the lid locks under, the flame |
+| case | floor down | floor with a rail, wall with a groove for the lid's tabs, the flame |
 | wheel | floor down | ring with six slots; six syllables and six dots stand on it |
 | dial | face down | knob, 45 deg shoulder, lock and pin |
-| lid | underside down | window, dial hole with a cone for the shoulder, three lugs, moon |
+| lid | underside down | window, dial hole with a cone for the shoulder, six springy tabs, a key, moon |
 
-Lay the wheel in the case, set the dial in the wheel, put the lid over it turned 24 deg to the left and
-turn it right till it clicks; wheel and dial go round with it. It is the ball's cap again: lugs under a
-rim, past a bump. Turning the dial clockwise drags the lid shut, not open.
+Lay the wheel in the case, set the dial in the wheel, press the lid straight down over it. Six tabs in its
+edge, springy arcs that bend in the plane of the print, snap into the groove; the key, under the flame,
+stops it turning. To open it, pull the dial: its shoulder lifts the lid. About 21 N either way, by estimate.
+
+A lid twisted on under a rim was tried first. The ratchet blocks the wheel, so the lid could be undone only
+with the dial turned on in step, and in use the pin's push back on the dial may unscrew it.
 
 ## Mechanism: `GenevaRing`, `src/ulzy3d/joints/geneva.py`
 
@@ -51,16 +54,16 @@ A `Mechanism` of parts `case, wheel, dial, lid`. All mm; z from the case's under
 | wheel's bore | radius 15 cos 30 + gap = 13.19 |
 | least wall between lock's hollow and slot | 1.2, so the lock's radius is 4.45 |
 | wheel, outside radius | 37.4, 0.5 clear of the wall |
-| rail in the floor, groove under the wheel | from radius 25.75, 1.5 wide, 0.8 high, 0.2 clear all round |
+| rail in the floor, groove under the wheel | from radius 26.15, 1.5 wide, 0.8 high, 0.2 clear; the groove's roof is 45 deg |
 | floor / wheel's plate | z 0 to 1.2 / 1.2 to 3.6 |
 | syllables / dots | up to 4.2 / 4.4: the dots rub on the lid, not the letters |
 | lid | 4.8 to 7.6, radius 39.4 |
 | dial | lock and pin from 1.2; shoulder radius 13.2 at 5.0 to 5.2, then 45 deg in to 12 at 6.4; knob to 10.6 |
-| dial to lid | 0.2, on the cone too |
-| lugs | three, 16 deg wide, 1.2 out, 45 deg on top; bumps bite 0.12, strain 0.3% |
-| case | radius 42.25 |
+| dial to lid | 0.2 round the knob; 0.3 above the cone, so 0.21 square to it |
+| tabs | six, 28 deg long, 2.1 thick (five lines); teeth 0.8 out, 45 deg above and below; bend 0.7, strain 0.6% |
+| case | radius 41.6 |
 
-The wheel runs on the rail, not on its rim: friction there has half the lever, so it is further from
+The wheel runs on the rail, not on its rim: friction there has 0.7 of the lever, so it is further from
 binding when the pin enters a slot, 13 from the middle. Where they join the shoulder, lock and pin widen
 by 0.6: that is where they would break.
 
@@ -71,12 +74,11 @@ right by construction, and the motions check it on the solids.
 drop into six notches of the case's wall. 34 deg long, 1.68 thick (four lines), their teeth stand 0.8 in
 the notches; they bend 0.8 to pass, strain 0.5%, about 0.8 N each. They land 2 deg before a rest, so before
 the pin lets go. Turned back, the wheel stops after 2.1 deg; the dial itself rocks freely during a rest,
-and a step half done can be undone. The ratchet works against the case, not the lid, so it also keeps the
-lid shut: to open it, turn the dial on by about 160 deg while turning the lid back.
+and a step half done can be undone.
 
 Measured on the sketch's solids: all four parts clear for a whole turn clockwise; the lock 11.1 mm²; at
 rest the wheel can be twisted by 2.4 deg at most, near either end of the rest and not at it, and by
-4.9 deg if wheel and dial are pushed together by all their play; the lid goes on, turns and holds.
+4.9 deg if wheel and dial are pushed together by all their play; the lid goes on with its tabs bent, then lifts 0.35 mm at most.
 
 | Motion | Must |
 |---|---|
@@ -84,8 +86,8 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
 | `hold_on`, `hold_back` | be blocked within 3 deg, the dial every 4 deg of its rest from -58 to 58 |
 | `click` | need the fingers bent between rests, and not at one |
 | `turn_back` | be blocked within 3 deg of the wheel |
-| `lid_on`, `lid_shut` | come down clear, then turn shut touching only the bumps |
-| `lid_up`, `lid_past` | be blocked within 0.8 mm up and 1 deg past shut |
+| `lid_on` | come down clear with the tabs bent, and not with them straight |
+| `lid_up`, `lid_turn` | be blocked within 0.5 mm and 1 deg |
 | `wheel_up`, `dial_up` | be blocked by the lid within 0.6 mm |
 
 ## The figure
@@ -98,9 +100,9 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
   colour, 1 mm under the lowest Tibetan. As spelt; spoken it is *pad me*. It makes the disc 9 mm wider.
 - **Raised, not engraved.** In Noto Serif Tibetan at its heaviest, about 99% of every letter is at
   least one line (0.42 mm) wide; many are not the 0.6 mm a groove needs.
-- **Two colours, each of wheel and lid on a plate of its own,** without a multi-material printer:** all that stands on the wheel starts at one height,
+- **Two colours, wheel and lid each on a plate of its own,** without a multi-material printer: all that stands on the wheel starts at one height,
   so one change of filament there colours syllables and dots; likewise the moon on the lid. On a
-  shared plate the change would band the other parts.
+  shared plate the change would band the other parts. The flame is one with the case, so of its colour.
 - **Window** 12.2 by 16.4, 0.8 mm clear round the widest and highest letters, its edge bevelled 1.2 so that
   they can be read aslant.
 - **Moon** as `emblem.moon_circles(12)` round the dial, raised 0.8. **Dial** 24 mm across, 3 mm proud,
@@ -111,15 +113,17 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
 
 | | For | Against |
 |---|---|---|
-| **Four parts, lid twisted on** | clean front, colours apart, holds without friction | assembly; a rim round the lid |
+| **Four parts, lid snapped on** | goes straight on, colours apart | six slits show in the lid |
+| Four parts, lid twisted on | whole lid | fights the ratchet; nothing to grip it by |
 | Four parts, lid pressed on six pins | simplest | 2.8 mm deep holds by luck: loose, or it splits the wall |
 | Print in place, no lid | nothing to assemble | nothing can hold the dial; no window |
 | External Geneva | sturdier lock | turns sun and syllables opposite ways |
 
 ## Known risks, for the test print
 
-- The lid's click may be too weak or too stiff: change the bite.
+- The lid's snap may be too weak or too stiff: the tabs' thickness, in whole lines, sets it.
 - The ratchet's click may be too soft: the fingers' thickness, in whole lines, sets it.
+- The dial stands on lock and pin alone, so pressed at its edge it rocks, until its cone meets the lid's.
 - Forced backwards, the dial loads its 3 mm pin across the layers. By estimate it takes a firm pinch, some
   25 N at the dial's edge, no more.
 - The syllables' lettering must be checked by a reader of Tibetan before it is printed.

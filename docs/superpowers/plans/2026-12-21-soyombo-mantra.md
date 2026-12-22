@@ -41,7 +41,8 @@ docstring); test `tests/test_geneva.py`.
 - `GenevaRing(Mechanism)`, a frozen dataclass whose fields are the sketch's picked numbers for the
   mechanism, by the same names in lower case and with the same values: `centre, pin_r, slot_gap, gap, wall,
   slot_spare, rail, rail_h, rail_gap, rim_gap, floor, plate, dot, lid_gap, lid, sun_r, flange, flange_low,
-  dial_gap, stands_out, ledge, lug, lug_low, lid_fit, lug_deg, entry_deg, turn_deg, bite,
+  dial_gap, cone_gap, stands_out, ledge, lid_fit, tabs, tab, tab_deg, tab_tooth_deg, snap, snap_z, snap_gap,
+  key_w, key,
   fingers, notches, finger, finger_deg, tooth_deg, catch, notch_gap, slack_deg`; and `n_slots=6,
   wheel_r=37.4, max_play=0.8, max_twist=3.0, segments=160`
 - properties `crank`, `lock_r`, `mouth_r` (= centre cos(pi/n)), `bore_r` (= mouth_r + gap), `case_r`, `lid_z`, `height`
@@ -78,15 +79,15 @@ def test_the_lock_is_no_sliver():
     assert BASE.lock().area() > 10 and not BASE.lock().offset(-0.8).is_empty()
 
 def test_pin_reaches_through_the_wheel_when_it_is_lifted():
-    assert BASE.lid_z - (BASE.floor + BASE.plate + BASE.dots) < BASE.plate / 2
+    assert BASE.lid_z - (BASE.floor + BASE.plate + BASE.dot) < BASE.plate / 2
 ```
 
   plus, each spoiling one thing and reading the message:
   `gap=0.05` → "gap"; `wall=0.8` → "between lock and slot"; `slot_spare=0` → "slot ends";
-  `wheel_r=28` → "rail"; `bite=1.0` → "strain"; `lug_low=0.1` → "lugs"; dial without its lock → "wheel is
+  `wheel_r=28` → "rail"; `tab=5.0` → "strain"; dial without its lock → "wheel is
   not held at rest"; lid without its cone → "lid_on" collides; hole of `sun_r + 2` →
-  "dial comes off up"; case without bumps → "lid does not click"; case without notches → "wheel turns back";
-  `finger=4.0` → "strain"; lid without lugs → "lid comes off up".
+  "dial comes off up"; case without its groove → "lid does not snap in"; case without notches → "wheel turns back";
+  `finger=4.0` → "strain"; lid without its tabs' teeth → "lid comes off up"; without its key → "lid turns".
 - [ ] **Step 2:** `uv run pytest tests/test_geneva.py -q`: fails on the import.
 - [ ] **Step 3: implement.** `lock() -> CrossSection` is public. Motions named as in the spec's table.
   `turn` samples 0 to 360 by 3 deg, `click` has
@@ -165,7 +166,7 @@ def test_one_change_of_filament_colours_all_that_stands_on_the_wheel():
 
 def test_size():
     x0, y0, z0, x1, y1, z1 = f.PIECE.assembled()["case"].bounding_box()
-    assert x1 - x0 == pytest.approx(84.5, abs=0.1) and y1 - y0 == pytest.approx(116.2, abs=0.3)
+    assert x1 - x0 == pytest.approx(83.2, abs=0.1) and y1 - y0 == pytest.approx(114.9, abs=0.3)
 ```
 
   plus `test_every_number_and_rule_says_what_it_rests_on` and `test_lock_meets_every_rule` as in

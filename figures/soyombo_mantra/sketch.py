@@ -4,12 +4,12 @@ Each has its sound under it in Latin capitals.
 
 An internal Geneva does it: a pin under the dial runs in the slots of a ring round it, which so
 turns the same way; between steps the lock, a crescent beside the pin, stands in a hollow of the ring.
-Four flat parts, put together by hand: wheel in the case, dial in the wheel, lid over it, turned clockwise
-under the case's rim till it clicks, as the ball's cap does. Turning the dial clockwise tightens it.
+Four flat parts, put together by hand: wheel in the case, dial in the wheel, lid pressed straight down
+over it till six springy tabs in its edge snap into a groove round the case. A key at the top keeps it
+from turning. To open it, pull the dial: its shoulder lifts the lid.
 
 It turns one way only. Three springy fingers in the wheel's rim trail behind it and drop into notches of
 the case, six of them, one a syllable: that clicks as a syllable lands, and stops the wheel turning back.
-So the lid stays shut too: to open it, turn the dial on, clockwise, while turning the lid back.
 All is worked out from the few numbers at the top.
 
 Run by `make sketch FIG=soyombo_mantra`. Writes build/soyombo_mantra/sketch.png, .gif and .3mf.
@@ -43,11 +43,14 @@ RIM_GAP = 0.5
 FLOOR, PLATE, LETTER, DOT = 1.2, 2.4, 0.6, 0.8      # the dots rub on the lid, not the letters
 LID_GAP, LID = 0.4, 2.8
 SUN_R, FLANGE, FLANGE_LOW, DIAL_GAP, STANDS_OUT = 12.0, 1.2, 0.2, 0.2, 3.0
+CONE_GAP = 0.3                      # up and down, so 0.21 square to the 45 deg cones
 SCALLOPS, PIT_R, PIT_AT = 12, 3.8, 6.0              # round the dial's edge; for the fingertip
 LETTER_H, LATIN_H, BETWEEN = 10.4, 3.4, 1.0         # Tibetan, lowest to highest; the Latin; between them
 ROUND, BEVEL = 0.8, 1.2                             # what the window leaves round them; its edge
-LEDGE, LUG, LUG_LOW, LID_FIT = 1.5, 1.2, 0.4, 0.2   # lid on the wall; its lugs under the rim, 45 deg on top
-LUG_DEG, ENTRY_DEG, TURN_DEG, BITE = 16.0, 19.0, 24.0, 0.12     # they squeeze past a bump by the bite
+LEDGE, LID_FIT = 1.5, 0.2                           # lid on the wall
+TABS, TAB, TAB_DEG, TAB_TOOTH_DEG = 6, 5 * 0.42, 28.0, 6.0          # its springy edge, thickness in whole lines
+SNAP, SNAP_Z, SNAP_GAP = 0.8, 1.4, 0.2              # how far its teeth reach out, their middle's height in the lid
+KEY_W, KEY = 4.0, 0.8
 FINGERS, NOTCHES, FINGER = 3, 6, 4 * 0.42             # the ratchet; the fingers' thickness, whole lines
 FINGER_DEG, TOOTH_DEG = 34.0, 4.5                   # root to tip, and of that the tooth's slope
 CATCH, NOTCH_GAP, SLACK_DEG = 0.8, 0.25, 2.0        # how far it stands in its notch; what it may turn back
@@ -61,7 +64,7 @@ MOUTH = CENTRE * np.cos(np.radians(STEP / 2))       # radius the pin enters the 
 SLOT = PIN_R + SLOT_GAP
 SLOT_END = CENTRE + CRANK + SLOT_SPARE              # middle of its round end
 LOCK_R = CRANK - SLOT - GAP - WALL
-RAIL_R = SLOT_END + SLOT + 0.8 + RAIL_GAP           # inside
+RAIL_R = SLOT_END + SLOT + WALL + RAIL_GAP           # inside
 Z_WHEEL = FLOOR + PLATE
 Z_LID = Z_WHEEL + DOT + LID_GAP
 Z_FLANGE = Z_LID + 0.2                              # the dial stands on the case's floor
@@ -78,7 +81,8 @@ WHEEL_R = float(np.ceil(10 * np.hypot(WINDOW_W / 2, WINDOW_AT + WINDOW_H / 2) + 
 WALL_R = WHEEL_R + RIM_GAP
 LID_R = WALL_R + LEDGE
 BEND = CATCH + 0.1                  # of a finger's tip, to pass from notch to notch
-CASE_R = LID_R + LID_FIT + LUG + 0.25 + WALL
+TAB_BEND = SNAP - LID_FIT + 0.1      # of a tab's tip, to pass the case's edge
+CASE_R = LID_R + SNAP + SNAP_GAP + WALL
 
 
 def around(s: CrossSection, n=6, start=0.0) -> CrossSection:
@@ -172,39 +176,41 @@ def window(more=0.0) -> CrossSection:
         r, JoinType.Round, 2, 48)
 
 
-def sector(deg0, deg1) -> CrossSection:
-    a = np.radians(np.linspace(deg0, deg1, 24))
-    return CrossSection([np.vstack([[0, 0], 99 * np.c_[np.cos(a), np.sin(a)]])])
-
-
 # ------------------------------------------------------------------ parts, each a dict of what has its own colour
 
-LUGS_AT = 30.0                  # their middles, once closed: 30, 150, 270 deg
+def tooth(more=0.0, up=0.0) -> Manifold:
+    """All round, 45 deg above and below: what the tabs' teeth are cut from, or `more` out and `up`
+    higher and lower, the groove for them."""
+    r, z, flat, inner = LID_R + SNAP + more, Z_LID + SNAP_Z, 0.2 + up, 3.0
+    return lathe([(LID_R - inner, z - flat - inner - SNAP - more), (r, z - flat), (r, z + flat),
+                  (LID_R - inner, z + flat + inner + SNAP + more)], SEGMENTS)
 
 
-def lug(out, up=0.0) -> Manifold:
-    """All round: what stands out from the lid's edge, `out` more to the side, its slope `up` higher."""
-    r, z = LID_R + LUG + out, Z_LID + LUG_LOW + up
-    return lathe([(LID_R - 2, Z_LID), (r, Z_LID), (r, z), (LID_R - 2, z + r - LID_R + 2)], SEGMENTS)
-
-
-def thirds(deg0, deg1) -> CrossSection:
-    return around(sector(LUGS_AT + deg0, LUGS_AT + deg1), 3)
+def key(more=0.0) -> CrossSection:
+    """At the top, under the flame."""
+    w = KEY_W + 2 * more
+    return (CrossSection.square((w, LID_R + KEY + more - 30)).translate((-w / 2, 30)))
 
 
 def case_wall() -> Manifold:
-    """With the way the lugs go: down a slot, then clockwise under the rim, past a bump, to a stop."""
     wall = raised(at(CASE_R) - at(LID_R + LID_FIT), Z_LID, TOP) + raised(at(CASE_R) - at(WALL_R) - notches(), 0, Z_LID)
-    half, spare = LUG_DEG / 2, 0.4
-    reach = LID_R + LUG + 0.25
-    way = lug(0.25, 0.25) ^ raised(thirds(-half - spare, TURN_DEG + ENTRY_DEG / 2), Z_LID, TOP + 1)
-    slot = raised(at(reach) ^ thirds(TURN_DEG - ENTRY_DEG / 2, TURN_DEG + ENTRY_DEG / 2), Z_LID, TOP + 1)
-    return wall - way - slot + bumps()
+    groove = tooth(SNAP_GAP, 0.1) ^ raised(at(CASE_R), Z_LID, TOP)
+    return wall - groove - raised(key(LID_FIT), Z_LID, TOP + 1)
 
 
-def bumps() -> Manifold:
-    ring, half = at(LID_R + LUG + 0.35) - at(LID_R + LUG - BITE), LUG_DEG / 2
-    return raised(ring ^ thirds(half + 0.6, half + 2.6), Z_LID, Z_LID + LUG_LOW)
+def tabs(bend=0.0) -> tuple[CrossSection, CrossSection, CrossSection]:
+    """Room for them, the tabs themselves, and where on them the teeth are; tips `bend` in."""
+    a0, a1 = -TAB_DEG / 2, TAB_DEG / 2
+    deg = np.linspace(a0, a1, 60)
+    u = (deg - a0) / TAB_DEG
+    out = LID_R - bend * (3 * u ** 2 - u ** 3) / 2
+    strip = CrossSection([np.vstack([polar(out, deg), polar(out - TAB, deg)[::-1]])])
+    room, back = np.linspace(a0, a1 + 1.8, 60), LID_R - TAB - TAB_BEND - 0.3
+    gap = CrossSection([np.vstack([polar(LID_R + 3, room), polar(back, room)[::-1]])])
+    gap = gap.offset(-0.4, JoinType.Round, 2, 32).offset(0.4, JoinType.Round, 2, 32)
+    end = deg[deg >= a1 - TAB_TOOTH_DEG]
+    teeth = CrossSection([np.vstack([polar(LID_R + 3, end), polar(LID_R - TAB / 2, end)[::-1]])])
+    return around(gap, TABS), around(strip, TABS), around(teeth, TABS)
 
 
 def dial() -> Manifold:
@@ -223,11 +229,16 @@ def dial() -> Manifold:
     return out
 
 
-def lid() -> Manifold:
+def lid(bend=0.0) -> Manifold:
+    """`bend`: of its tabs."""
     g = DIAL_GAP
-    body = raised(at(LID_R), Z_LID, TOP) + (lug(0) ^ raised(thirds(-LUG_DEG / 2, LUG_DEG / 2), Z_LID, TOP))
-    hole = lathe([(0, Z_LID - 1), (SUN_R + FLANGE + g, Z_LID - 1), (SUN_R + FLANGE + g, Z_FLANGE + FLANGE_LOW),
-                  (SUN_R + g, Z_CONE), (SUN_R + g, TOP + 1), (0, TOP + 1)], SEGMENTS)
+    gap, strip, teeth = tabs(bend)
+    snaps = tooth() ^ raised(teeth, Z_LID, TOP)
+    k = 1 - bend / (LID_R + SNAP)               # they go in with the tips
+    snaps = snaps.scale((k, k, 1))
+    body = raised(at(LID_R) - gap + strip, Z_LID, TOP) + snaps + raised(key(), Z_LID, TOP)
+    hole = lathe([(0, Z_LID - 1), (SUN_R + FLANGE + g, Z_LID - 1), (SUN_R + FLANGE + g, Z_CONE - FLANGE - g + CONE_GAP),
+                  (SUN_R + g, Z_CONE - g + CONE_GAP), (SUN_R + g, TOP + 1), (0, TOP + 1)], SEGMENTS)
     body = body - hole.translate((*SUN, 0)) - raised(window(), 0, 20)
     for k in range(round(BEVEL / 0.1)):
         body -= raised(window(BEVEL - 0.1 * k), TOP - 0.1 * (k + 1), 20)
@@ -243,8 +254,11 @@ def build(bend=0.0) -> dict[str, dict[str, Manifold]]:
     flame -= raised(at(CASE_R - 0.05), -1, 20)
     rail = at(RAIL_R + RAIL) - at(RAIL_R)
     case = raised(at(CASE_R), 0, FLOOR) + case_wall() + raised(rail, 0, FLOOR + RAIL_H)
-    groove = at(RAIL_R + RAIL + RAIL_GAP) - at(RAIL_R - RAIL_GAP)
-    wheel = raised(rim(wheel_outline(), bend), FLOOR, Z_WHEEL) - raised(groove, 0, FLOOR + RAIL_H + 0.2)
+    # its roof 45 deg: no bridge, and nothing hangs down on the rail
+    g0, g1, up = RAIL_R - RAIL_GAP, RAIL_R + RAIL + RAIL_GAP, FLOOR + RAIL_H + 0.1
+    half = (g1 - g0) / 2 - 0.2
+    groove = lathe([(g0, 0), (g1, 0), (g1, up), (g1 - half, up + half), (g0 + half, up + half), (g0, up)], SEGMENTS)
+    wheel = raised(rim(wheel_outline(), bend), FLOOR, Z_WHEEL) - groove
     dots = around(at(1.2, WHEEL_R - FINGER - BEND - 2.2))
     (oy, r), (iy, _) = moon_circles(SUN_R)
     moon = disc(oy - CENTRE, r) - disc(iy - CENTRE, r)
@@ -327,28 +341,18 @@ def report(parts):
              for k in ("wheel", "dial")]
     print("wheel and dial lift by, mm:", [None if d is None else round(float(d), 1) for d in lifts])
 
-    # the lid: down with all inside, turned as one, then held
-    case, lid_ = s["case"], s["lid"]
-    down = [d for d in np.arange(0, 6, 0.25) if hits(case, spin(lid_, TURN_DEG).translate((0, 0, d)))]
-    turning = [(float(a), (case ^ spin(lid_, a)).volume()) for a in np.arange(0, TURN_DEG + 0.1, 0.5)]
-    touch = [a for a, v in turning if v > 1e-3]
-    rubs = [a for a, _ in turning if hits(case - bumps(), spin(lid_, a))]
-    carried = [a for a in np.arange(0, TURN_DEG + 1, 4) if hits(case, spin(bent + s["dial"], a))]
-    # to open it the wheel stays, in its notches, and the dial turns on
-    dial_for = {a: float(np.interp(a, [wheel_turn(q) for q in range(60, 301)], range(60, 301)))
-                for a in np.arange(0, TURN_DEG + 1, 2)}
-    opens = [a for a, q in dial_for.items() for d in [spin(dial_at(s["dial"], q), a)]
-             if hits(d, s["wheel"]) or hits(d, case) or hits(d, spin(lid_, a))]
-    alone = next(a for a in np.arange(back, 60, 0.5)
-                 if hits(spin(s["dial"], a), spin(s["wheel"], back)))
+    # the lid goes straight down, its tabs bent, and is held once they are not
+    case, lid_, in_ = s["case"], s["lid"], lid(TAB_BEND)
+    inside = case + s["wheel"] + s["dial"]
+    way = [round(float(d), 1) for d in np.arange(0, 6.1, 0.2) if hits(inside, in_.translate((0, 0, d)))]
     off = next((d for d in np.arange(0.05, 3, 0.05) if hits(case, lid_.translate((0, 0, d)))), None)
-    stop = next((a for a in np.arange(0.1, 5, 0.1) if hits(case, spin(lid_, -a))), None)
-    print(f"lid: goes down {'HITS' if down else 'clear'}, turns {'RUBBING' if rubs else 'clear but for the bumps'}, on them from "
-          f"{touch[-1]:.1f} to {touch[0]:.1f} deg "
-          f"(most {max(v for _, v in turning):.2f} mm^3), wheel and dial go with it {'HIT' if carried else 'clear'}, "
-          f"shut lifts {off:.2f} mm, stops after {stop:.1f} deg; strain at the bumps {BITE / LID_R:.2%}")
-    print(f"opening it: {'HITS' if opens else 'clear'} with the dial turned on {dial_for[TURN_DEG]:.0f} deg; without, "
-          f"the ratchet stops it after {alone:.1f} deg, the bumps hold to {touch[-1]:.0f}")
+    turns = [next((a for a in np.arange(0.1, 5, 0.1) if hits(case, spin(lid_, w * a))), None) for w in (1, -1)]
+    lever = np.radians(TAB_DEG) * (LID_R - TAB / 2)
+    push = 3000 * LID * TAB ** 3 * TAB_BEND / (4 * lever ** 3)
+    pull = TABS * push * np.tan(np.radians(45) + np.arctan(0.25))
+    print(f"lid: goes down {f'HITS at {way}' if way else 'clear, tabs bent'}, at rest {'HITS' if hits(inside, lid_) else 'clear'}, "
+          f"lifts {off:.2f} mm, turns {turns[0]:.1f}/{turns[1]:.1f} deg; tabs' strain {1.5 * TAB * TAB_BEND / lever ** 2:.2%}, "
+          f"about {pull:.0f} N on or off")
     all_, line = letters(), 0.42
     wide = all_.offset(-line / 2, JoinType.Round, 2, 32).offset(line / 2 + 0.01, JoinType.Round, 2, 32)
     print(f"letters: {(all_ - wide).area() / all_.area():.1%} thinner than a line, "
@@ -364,7 +368,8 @@ def report(parts):
     print(f"size {b[3] - b[0]:.1f} x {b[4] - b[1]:.1f} x {b[5] - b[2]:.1f} mm")
 
 
-COLOUR = {"case": (52, 96, 168), "flame": (232, 150, 40), "wheel": (240, 228, 200), "letters": (178, 38, 30),
+# as one nozzle can print them: a part changes colour only at a height, so the flame is the case's
+COLOUR = {"case": (52, 96, 168), "flame": (52, 96, 168), "wheel": (240, 228, 200), "letters": (178, 38, 30),
           "dots": (178, 38, 30), "dial": (214, 60, 44), "lid": (70, 120, 196), "moon": (240, 232, 210)}
 
 
