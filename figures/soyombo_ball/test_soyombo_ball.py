@@ -7,7 +7,7 @@ import pytest
 from manifold3d import CrossSection, Manifold
 
 from balls import wave
-from figures.soyombo_ball import connectors, drawings, figure, parts
+from figures.soyombo_ball import drawings, figure, parts
 from figures.soyombo_ball import model as f
 from figures.soyombo_ball.design import DESIGN, design
 from ulzy3d.band import band_ground_over
@@ -142,7 +142,7 @@ def test_webs_are_strong_enough():
     assert min(f.PIECE.bridges.widths().values()) >= 5 * WALL
 
 
-# ------------------------------------------------------------------ parts and connectors
+# ------------------------------------------------------------------ parts and bridges
 
 def test_sun_is_three_pieces_and_ring_two():
     b = f.PIECE.built
@@ -157,32 +157,6 @@ def test_only_the_bridges_join_the_body():
     for bridge, its, other in ((b.bridges.moon, b.moon, b.flame), (b.bridges.flame, b.flame, b.moon)):
         assert (bridge ^ its).volume() > 1 and (bridge ^ b.ring.hoop).volume() > 1
         assert (bridge ^ other).volume() == 0
-
-
-def test_a_bridge_is_judged_the_weak_way_too():
-    tip = np.array([[0.0, 30.0]])  # straight out: bends, no twist
-    weak, strong = 6 * 25 * 30 / (15 * 3**2), 6 * 25 * 30 / (3 * 15**2)
-    s = connectors.bridge_stress(15, 3, tip, 25)
-    assert s == pytest.approx(np.hypot(weak, strong), rel=0.02) and s > 4 * strong
-    assert connectors.bridge_stress(3, 15, tip, 25) == pytest.approx(s, rel=1e-6)
-
-
-def test_a_bridge_is_judged_by_twist():
-    horn = np.array([[25.0, 0.0]])  # level with the bridge's end, off to the side
-    twist = 25 * 25 * (3 + 1.8 * 3 / 15) / (15 * 3**2)
-    assert connectors.bridge_stress(15, 3, horn, 25) >= np.sqrt(3) * twist * 0.999
-
-
-def test_least_width_is_infinite_where_none_will_do():
-    tip = np.array([[0.0, 37.2]])
-    assert connectors.least_width(0.0, tip, (0.0, 3.2), 25, 25) == np.inf
-    assert connectors.least_width(3.8, tip, (0.0, 3.2), 25, 0) == np.inf
-
-
-def test_least_width_just_holds():
-    tip = np.array([[0.0, 37.2]])
-    w = connectors.least_width(3.8, tip, (0.0, 3.2), 25, 25)
-    assert connectors.bridge_stress(w, 3.8, tip, 25) == pytest.approx(25, rel=1e-4)
 
 
 def test_drawings_follow_the_ring_and_keep_their_distance():
@@ -225,16 +199,6 @@ def test_pieces_are_made_only_when_asked_for():
     p = figure.BallSoyombo(f.PIECE.socket, make, pin_l=16.0, moon_d=51.5, flame_outline=None,
                            hang_at=(0, 0), bridges=None)
     assert p.part_names() and p.summary()
-
-
-def test_stress_on_a_finished_bar_is_the_bridges():
-    """Cut by cut through a plain bar: worst at its foot, by the same formulas."""
-    tip = np.array([[4.0, 30.0]])
-    bar = Manifold.cube((15, 33, 3)).translate((-7.5, 0, 0))
-    for way in (1, -1):
-        s, y = connectors.worst_stress(bar.scale((1, way, 1)), tip * (1, way), 0.2 * way, 29 * way, 25)
-        want = connectors.bridge_stress(15, 3, tip - (0, 0.2), 25)
-        assert (s, y) == (pytest.approx(want, rel=1e-4), 0.2 * way)
 
 
 # ------------------------------------------------------------------ the design

@@ -1,0 +1,77 @@
+{
+ "base": {
+  "binding": [],
+  "solved_for": {
+   "drawn": {
+    "flame": "'519591f763ab'",
+    "moon": "'bc0c8f735e72'",
+    "rays": "'00065ecd3873'",
+    "segments": "160"
+   },
+   "limits": {
+    "bead": 0.4,
+    "cord_hole": 3.0,
+    "elephant_foot": 0.3,
+    "finger_catch": 1.0,
+    "layer": 0.2,
+    "load_z_wall": 0.6,
+    "max_bridge": 15.0,
+    "max_cantilever": 1.5,
+    "max_hole_r": 3.0,
+    "max_slope_deg": 45.0,
+    "max_speed": 300.0,
+    "min_bed_contact": 0.8,
+    "min_gap": 0.2,
+    "min_xy_wall": 1.2,
+    "min_z_wall": 0.4,
+    "pin_clearance": 0.35,
+    "pla_max_strain": 0.02,
+    "push_fit": 0.06,
+    "turn_fit": 0.15
+   },
+   "rules": {
+    "bridges join": "mesh",
+    "drawings keep what they must": "algebra",
+    "hangs upright": "mesh < 1.5",
+    "hoop over the rays": "algebra ray_height_mm < ring_height_mm",
+    "moon stands clear": "mesh",
+    "prints without supports": "mesh",
+    "ring invariants": "section",
+    "rings turn": "mesh",
+    "wall round the cord": "section >= 1.2"
+   },
+   "search": {},
+   "values": {
+    "bead": 0.4,
+    "bridge_thickness_mm": 3.0,
+    "cord_hole": 3.0,
+    "edge_bevel_mm": 0.4,
+    "elephant_foot": 0.3,
+    "flame_bridge_width_mm": 8.0,
+    "flame_distance_mm": 3.666666732142854,
+    "hoop_radius_mm": 22.0,
+    "inner_ring_edge_mm": 1.6,
+    "layer": 0.2,
+    "max_slope_deg": 45.0,
+    "min_gap": 0.2,
+    "min_xy_wall": 1.2,
+    "moon_bridge_width_mm": 16.0,
+    "moon_distance_mm": 3.666666732142854,
+    "open_middle_mm": 13.952195729125577,
+    "pin_gap_mm": 0.3,
+    "pin_length_mm": 2.0,
+    "pin_play_mm": 0.4242640687119285,
+    "ray_height_mm": 4.0,
+    "relief_edge_height_mm": 3.8,
+    "relief_slope": 0.75,
+    "ring_count": 3,
+    "ring_gap_mm": 0.5242640687119285,
+    "ring_gap_spare_mm": 0.1,
+    "ring_height_mm": 10.0,
+    "ring_wall_mm": 3.5,
+    "tip_rounding_mm": 0.6,
+    "wall_behind_socket_mm": 1.6
+   }
+  }
+ }
+}

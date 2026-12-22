@@ -46,6 +46,10 @@ together by hand, are one object per part. No supports, except under naslakh_bal
   front, drop the rayed cap in and turn it clockwise until it clicks; the other way opens it. No
   glue. For two colours, give the parts different filaments, or move the body to a plate of its
   own.
+- **soyombo_gyro** has a gyroscope for its sun: three rings one inside the other, each on two pins
+  square to the last, that tumble any way round an open middle. Prints flat, in place, in one go.
+  Work the rings loose by hand first. If one sticks, raise `pin_gap_mm` in its `design.py`, then
+  `make solve FIG=soyombo_gyro`. The hole in the flame takes a cord.
 - **naslakh_ball_twist**, a 45 mm ball of two parts that screw together. From above, the two
   colours draw the түмэн наслах (tümen naslakh, "live ten thousand years"), the round longevity
   sign: the black part is its strokes, the white part its ground, a hoop round the middle,
@@ -125,6 +129,7 @@ src/ulzy3d/             the engine
     lattice.py            ScrewLattice: a twisted extrusion of any section against its outside
     roller.py             RollerBearing
     planetary.py          PlanetaryGears
+    gimbal.py             GimbalRings
     bayonet.py            BayonetSocket
     lathe.py              lathe(): turned solids, for the round joints
     solids.py             box(), rods, moves and overlaps, for the flat, boxy joints and chains
@@ -135,6 +140,7 @@ src/ulzy3d/             the engine
     motifs.py             curved Buryat motifs (ever_ugalz, uulen_khee, uulen_scroll, ulzy, lotus_petal)
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's flame, moon and rays from the front, as drawings
+  bridges.py            the low bridges that hold flame and moon to the sun's ring; their strength
   naslakh.py            the түмэн наслах, the round longevity sign, as a drawing; its ring measured
   ball/                 a ball of two parts that screw together, in steps:
     sphere.py             Sphere, and project(): a sign projected onto its top (Top)
@@ -202,8 +208,8 @@ again in the mesh. Any other is judged more bluntly: nothing may slope more than
 vertical, so no flat bridges, however short.
 
 Joint primitives (`joints/`): `RevoluteHinge`, `CantileverSnap` (with `RampBarb` or
-`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `PlanetaryGears` and
-`BayonetSocket`. Each carries closed-form
+`DiamondDetent`), `TBarJoint`, `ScrewSlideJoint`, `RollerBearing`, `PlanetaryGears`,
+`GimbalRings` and `BayonetSocket`. Each carries closed-form
 clearance / wall / beam-strain invariants and 3D motion-trajectory collision sweeps. Any figure
 (or any custom assembly passed to `verify_all(piece)`) exposing bound joints from `.joints()`
 gets full mechanical simulation tests automatically.
