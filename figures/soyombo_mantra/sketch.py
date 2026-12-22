@@ -1,5 +1,6 @@
 """Sketch: a pocket prayer wheel. The Soyombo's sun is a dial; one turn of it, clockwise, brings the
 next of the mantra's six syllables to the window over it, and holds it there for a third of the turn.
+Each has its sound under it in Latin capitals.
 
 An internal Geneva does it: a pin under the dial runs in the slots of a ring round it, which so
 turns the same way; between steps the lock, a crescent beside the pin, stands in a hollow of the ring.
@@ -22,7 +23,7 @@ from ulzy3d.emblem import FLAME, SEGMENTS, disc, moon_circles, slab
 from ulzy3d.limits import DEFAULT_LIMITS as LIMITS
 
 sys.path.insert(0, str(Path(__file__).parent))
-from letters import SYLLABLES  # noqa: E402
+from letters import SYLLABLES, UNDER  # noqa: E402
 
 NAME = "soyombo_mantra"
 OUT = Path(__file__).resolve().parents[2] / "build" / NAME
@@ -30,12 +31,12 @@ OUT = Path(__file__).resolve().parents[2] / "build" / NAME
 # picked, mm; heights are whole layers
 CENTRE = 15.0                       # dial's middle under the wheel's
 PIN_R, SLOT_GAP, GAP, WALL = 1.5, LIMITS.turn_fit, 0.25, LIMITS.min_xy_wall
-WHEEL_R, CASE_R, RIVET_R = 31.5, 37.5, 1.5
+WHEEL_R, CASE_R, RIVET_R = 36.0, 42.0, 1.5
 FLOOR, PLATE, LETTER, DOT = 1.2, 2.4, 0.6, 0.8      # the dots rub on the lid, not the letters
 LID_GAP, LID, REBATE = 0.4, 2.8, 1.6
 SUN_R, FLANGE, FLANGE_H, FLANGE_GAP, STANDS_OUT = 10.0, 1.2, 1.2, 0.2, 1.0
-LETTER_H, LETTERS_AT = 10.0, 25.4                   # their height, and how far out their middle is
-WINDOW_W, WINDOW_H, BEVEL = 12.0, 11.0, 0.6
+LETTER_H, LATIN_H, BETWEEN = 10.0, 3.4, 1.2         # Tibetan, the Latin under it, and between them
+WINDOW_W, ROUND, BEVEL = 12.0, 0.5, 0.6             # the window, and what it leaves over and under
 FLAME_SCALE, FLAME_IN, FLAME_H = 0.19, 4.0, 6.0
 MOON_H = 0.8
 
@@ -50,6 +51,10 @@ Z_LID = Z_WHEEL + DOT + LID_GAP
 Z_REBATE = Z_LID + REBATE
 Z_FLANGE = Z_REBATE - FLANGE_GAP - FLANGE_H         # the dial stands on the case's floor
 TOP = Z_LID + LID
+LOW = CENTRE + LOCK_R + GAP + 0.15 + ROUND          # how far out the Latin starts: past the hollows
+LETTERS_AT = LOW + LATIN_H + BETWEEN + LETTER_H / 2
+WINDOW_H = LATIN_H + BETWEEN + LETTER_H + 2 * ROUND
+WINDOW_AT = LOW - ROUND + WINDOW_H / 2
 SUN = (0.0, -CENTRE)
 
 
@@ -95,14 +100,15 @@ def lock_outline(wheel: CrossSection) -> CrossSection:
 
 
 def letters() -> CrossSection:
-    placed = [s.place(*s.on_ring(LETTER_H / 2)).translate((0, LETTERS_AT)).rotate(STEP * k)
-              for k, s in enumerate(SYLLABLES)]
+    placed = [(s.place(*s.on_ring(LETTER_H / 2)).translate((0, LETTERS_AT))
+               + u.place(*u.on_ring(LATIN_H / 2)).translate((0, LOW + LATIN_H / 2))).rotate(STEP * k)
+              for k, (s, u) in enumerate(zip(SYLLABLES, UNDER, strict=True))]
     return CrossSection.batch_boolean(placed, OpType.Add)
 
 
 def window(more=0.0) -> CrossSection:
     w, h = WINDOW_W + 2 * more, WINDOW_H + 2 * more
-    return CrossSection.square((w, h)).translate((-w / 2, LETTERS_AT - h / 2))
+    return CrossSection.square((w, h)).translate((-w / 2, WINDOW_AT - h / 2))
 
 
 def rivets(r) -> CrossSection:
@@ -121,7 +127,7 @@ def build() -> dict[str, dict[str, Manifold]]:
     case = (raised(at(CASE_R), 0, FLOOR) + raised(at(CASE_R) - at(WHEEL_R + GAP), 0, Z_LID)
             + raised(rivets(RIVET_R), 0, TOP))
     wheel = raised(outline, FLOOR, Z_WHEEL)
-    dots = around(at(1.2, 28), start=0)
+    dots = around(at(1.2, WHEEL_R - 3.5))
     # the dial about its own middle; at rest the pin is above it, inside the wheel
     pin = at(PIN_R, 0, CRANK)
     rays = around(CrossSection.square((0.8, 2.2)).translate((-0.4, 6.9)), 12)
@@ -197,6 +203,10 @@ def report(parts):
                                               for d in np.arange(0, 6, 0.25)) else "HITS")
     seen = letters() ^ window(5)
     left = (seen - window()).area()
+    all_, line = letters(), 0.42
+    wide = all_.offset(-line / 2, JoinType.Round, 2, 32).offset(line / 2 + 0.01, JoinType.Round, 2, 32)
+    print(f"letters: {(all_ - wide).area() / all_.area():.1%} thinner than a line, "
+          f"{(all_ - wheel_outline()).area():.2f} mm^2 off the wheel")
     print(f"first syllable outside the window: {left:.2f} mm^2")
     for k, m in as_printed(parts).items():
         p = plate.from_manifold(m)

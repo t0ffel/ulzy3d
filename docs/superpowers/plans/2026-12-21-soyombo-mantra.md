@@ -35,7 +35,7 @@ docstring); test `tests/test_geneva.py`.
 
 **Interfaces, produces:**
 - `GenevaRing(Mechanism)`, a frozen dataclass: `n_slots=6, centre=15.0, pin_r=1.5, slot_gap=0.15,
-  gap=0.25, wall=1.2, wheel_r=31.5, case_r=37.5, rivet_r=1.5, push=0.06, knob_r=10.0, flange=1.2,
+  gap=0.25, wall=1.2, wheel_r=36.0, case_r=42.0, rivet_r=1.5, push=0.06, knob_r=10.0, flange=1.2,
   floor=1.2, plate=2.4, dots=0.8, lid_gap=0.4, lid=2.8, rebate=1.6, flange_h=1.2, dial_gap=0.6,
   raise_=1.0, chamfer=0.4, max_play=0.6, max_twist=3.0, segments=160`
 - properties `crank`, `lock_r`, `mouth_r` (= centre cos(pi/n)), `lid_z`, `height`
@@ -76,7 +76,7 @@ def test_pin_reaches_through_the_wheel_when_it_is_lifted():
 ```
 
   plus, each spoiling one thing and reading the message:
-  `gap=0.1` → "gap"; `wall=0.8` → "between lock and slot"; `case_r=36` → "wall round the rivets";
+  `gap=0.1` → "gap"; `wall=0.8` → "between lock and slot"; `case_r=40` → "wall round the rivets";
   `flange=2.0` → "flange overhangs"; `centre=20` → "slots reach"; dial without its lock → "wheel is
   not held at rest"; lid without its rebate → "lid_on" collides; no lid over the dial (hole of
   `knob_r + 2`) → "dial comes off up".
@@ -97,7 +97,8 @@ def test_pin_reaches_through_the_wheel_when_it_is_lifted():
 
 **Interfaces, produces:** `SYLLABLES: tuple[Drawing, ...]` in `letters.py`, in reading order, read with
 `svg_drawing(path, pieces=None, holes=True)`, each drawn against a circle `ring` about the letter's
-middle, of half its height; so `s.place(*s.on_ring(5.0))` is 10 mm high at the origin.
+middle, of half its height; so `s.place(*s.on_ring(5.0))` is 10 mm high at the origin. And `UNDER`, likewise, the Latin capitals
+(`1_om_latin.svg` ..), 3.4 mm high in the figure; the same width-of-line test holds for them.
 
 - [ ] **Step 1: failing tests:**
 
@@ -142,12 +143,13 @@ def test_syllables_come_in_reading_order():
     """After k turns of the dial clockwise, syllable k is the one upright in the window."""
     for k, s in enumerate(SYLLABLES):
         seen = f.PIECE.in_window(turns=k)                   # CrossSection, at the window's middle
-        want = s.place(*s.on_ring(5.0)).translate((0, WINDOW_MID))
+        want = (s.place(*s.on_ring(5.0)).translate((0, LETTERS_AT))
+                + UNDER[k].place(*UNDER[k].on_ring(1.7)).translate((0, LATIN_AT)))
         assert (seen - want).area() + (want - seen).area() < 0.05
 
 def test_nothing_else_shows_at_rest():
     assert f.PIECE.in_window(turns=0).num_contour() == \
-        SYLLABLES[0].place(*SYLLABLES[0].on_ring(5.0)).num_contour()
+        SYLLABLES[0].outline.num_contour() + UNDER[0].outline.num_contour()
 
 def test_one_change_of_filament_colours_all_that_stands_on_the_wheel():
     w = f.PIECE.solids()["wheel"]
@@ -155,17 +157,17 @@ def test_one_change_of_filament_colours_all_that_stands_on_the_wheel():
 
 def test_size():
     x0, y0, z0, x1, y1, z1 = f.PIECE.assembled()["case"].bounding_box()
-    assert x1 - x0 == pytest.approx(75, abs=0.1) and y1 - y0 == pytest.approx(106.7, abs=0.3)
+    assert x1 - x0 == pytest.approx(84, abs=0.1) and y1 - y0 == pytest.approx(115.7, abs=0.3)
 ```
 
   plus `test_every_number_and_rule_says_what_it_rests_on` and `test_lock_meets_every_rule` as in
   `figures/soyombo_click/test_soyombo_click.py`, and spoiled settings: `letter_height_mm=12` →
   "syllables fit the window"; `letter_height_mm=6` → "syllables wide enough"; `flame_overlap_mm=0` →
-  "flame joined"; `flame_scale=0.1` → "wall round the cord"; `case_radius_mm=36` → "geneva
-  invariants"; free ones: `letter_height_mm=9.5`, `rivet_radius_mm=1.6` with `case_radius_mm=37.8`.
+  "flame joined"; `flame_scale=0.1` → "wall round the cord"; `case_radius_mm=40` → "geneva
+  invariants"; free ones: `letter_height_mm=9.5`, `rivet_radius_mm=1.6` with `case_radius_mm=42.3`.
 - [ ] **Step 2:** `uv run pytest figures/soyombo_mantra -q` fails on the import.
 - [ ] **Step 3: implement.** Syllable k stands at 90 + 60k deg, k = 0 in the window. Dots, radius 1.2,
-  at 60k deg from 120, 28 from the middle. Flame: `slab` 6 thick, less a cylinder of the lid's radius
+  at 60k deg from 120, 32.5 from the middle. Flame: `slab` 6 thick, less a cylinder of the lid's radius
   + 0.2 from `lid_z` up. Rays: twelve grooves 0.8 wide, 0.6 deep, from 7 to 9 from the dial's middle;
   pit: a 45 deg cone, radius 3, 5 from the middle. Rules: those named in step 1, "geneva works"
   (mechanics), "moon on the lid" (clear of its edge, the rivets and the window), "prints without
