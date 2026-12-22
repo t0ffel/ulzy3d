@@ -24,6 +24,8 @@ Primitives:
   PlanetaryGears  -- flat herringbone planetary gear set with rolling & capture sweep
   BayonetSocket   -- ring round a loose ball, closed by a bayonet cap, with
                      assembly, click & capture sweep
+  GenevaRing      -- a dial that steps a ring round it, one slot a turn, one way only, under
+                     a snap-on lid, with turn, rest, ratchet & assembly sweep
   GimbalRings     -- rings one inside the other, each on two cone pins square to the
                      last, with full-turn & capture sweep
 
@@ -39,6 +41,7 @@ from .bayonet import BayonetSocket
 from .beam import cantilever_strain, max_cantilever_deflection
 from .caged import CagedRollerBearing
 from .click import ClickRing
+from .geneva import GenevaRing
 from .gimbal import GimbalRings
 from .planetary import PlanetaryGears
 from .roller import RollerBearing
@@ -60,6 +63,7 @@ __all__ = [
     "ClickRing",
     "DEFAULT_LIMITS",
     "DiamondDetent",
+    "GenevaRing",
     "GimbalRings",
     "Joint",
     "Mechanism",

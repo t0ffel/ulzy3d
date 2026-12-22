@@ -13,7 +13,8 @@ the case, six of them, one a syllable: that clicks as a syllable lands, and stop
 All is worked out from the few numbers at the top.
 
 Run by `make sketch FIG=soyombo_mantra`. Writes build/soyombo_mantra/sketch.png, .gif and .3mf.
-Design: docs/superpowers/specs/2026-12-21-soyombo-mantra-design.md.
+The model is
+`model.py`; this stays as the first draft.
 """
 import sys
 from concurrent.futures import ThreadPoolExecutor

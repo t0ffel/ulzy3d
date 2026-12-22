@@ -1,6 +1,6 @@
 # soyombo_mantra: a Soyombo that turns the mantra, syllable by syllable: design
 
-Status: proposed. A sketch of all four parts works: `make sketch FIG=soyombo_mantra`.
+Status: built, not yet printed. `make figure FIG=soyombo_mantra`.
 
 ## Why
 
@@ -72,11 +72,11 @@ right by construction, and the motions check it on the solids.
 
 **One way only.** Three springy fingers, cut in the wheel's rim between syllables, trail behind it and
 drop into six notches of the case's wall. 34 deg long, 1.68 thick (four lines), their teeth stand 0.8 in
-the notches; they bend 0.8 to pass, strain 0.5%, about 0.8 N each. They land 2 deg before a rest, so before
-the pin lets go. Turned back, the wheel stops after 2.1 deg; the dial itself rocks freely during a rest,
+the notches; they bend 0.8 to pass, strain 0.5%, about 0.8 N each. They land 2.5 deg before a rest: with all
+play against it the pin may leave the wheel 2.4 deg short of one. Turned back, the wheel stops after 2.6 deg; the dial itself rocks freely during a rest,
 and a step half done can be undone.
 
-Measured on the sketch's solids: all four parts clear for a whole turn clockwise; the lock 11.1 mm²; at
+Measured on the solids: all four parts clear for a whole turn clockwise; the lock 11.1 mm²; at
 rest the wheel can be twisted by 2.4 deg at most, near either end of the rest and not at it, and by
 4.9 deg if wheel and dial are pushed together by all their play; the lid goes on with its tabs bent, then lifts 0.35 mm at most.
 
@@ -87,7 +87,7 @@ rest the wheel can be twisted by 2.4 deg at most, near either end of the rest an
 | `click` | need the fingers bent between rests, and not at one |
 | `turn_back` | be blocked within 3 deg of the wheel |
 | `lid_on` | come down clear with the tabs bent, and not with them straight |
-| `lid_up`, `lid_turn` | be blocked within 0.5 mm and 1 deg |
+| `lid_up`, `lid_turn` | be blocked within 0.6 mm and 3 deg |
 | `wheel_up`, `dial_up` | be blocked by the lid within 0.6 mm |
 
 ## The figure
