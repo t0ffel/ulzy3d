@@ -1,6 +1,6 @@
 # soyombo_mantra: a Soyombo that turns the mantra, syllable by syllable: design
 
-Status: proposed, not approved, not built.
+Status: proposed. A sketch of all four parts works: `make sketch FIG=soyombo_mantra`.
 
 ## Why
 
@@ -10,7 +10,7 @@ this one was picked to plan.
 
 ## What it is
 
-A flat case 75 mm across with the flame on top, 108 mm high in all, 7.6 mm thick. On its front the
+A flat case 75 mm across with the flame on top, 107 mm high in all, 7.6 mm thick, the dial 1 more. On its front the
 sun, a dial to turn with a thumb, lies in its moon; above them is a window. One turn of the sun brings
 the next of six syllables into the window: 240 deg of the turn move it, 120 deg hold it still. Sun and
 syllables both turn clockwise, as a prayer wheel should, thanks to an internal Geneva. Turned back, it
@@ -60,8 +60,9 @@ A `Mechanism` of parts `case, wheel, dial, lid`. All mm; z from the case's under
 The lock is a disc less everything the wheel sweeps, grown by the gap, as seen from the dial. So it is
 right by construction, and the motions check it on the solids.
 
-Measured on the outlines in a trial: no overlap in a whole turn; the lock 2.1 mm thick, 10.6 mm²; at
-rest the wheel can be twisted by 1.1 deg in mid-rest and by up to 2.5 deg at its ends.
+Measured on the sketch's solids: all four parts clear for a whole turn either way; the lock 2.1 mm
+thick, 10.6 mm²; at rest the wheel can be twisted by 2.4 deg at most; the lid goes on clear and lets
+wheel and dial lift 0.5 and 0.3 mm; every part prints without supports.
 
 | Motion | Must |
 |---|---|

@@ -91,7 +91,7 @@ def test_pin_reaches_through_the_wheel_when_it_is_lifted():
 
 ### Task 2: the syllables as drawings
 
-**Files:** create `figures/soyombo_mantra/letters.py` and
+**Done with the sketch, but for the test:** `figures/soyombo_mantra/letters.py` and
 `figures/soyombo_mantra/letters/{1_om,2_ma,3_ni,4_pa,5_dme,6_hum}.svg`; test
 `figures/soyombo_mantra/test_letters.py`.
 
@@ -155,7 +155,7 @@ def test_one_change_of_filament_colours_all_that_stands_on_the_wheel():
 
 def test_size():
     x0, y0, z0, x1, y1, z1 = f.PIECE.assembled()["case"].bounding_box()
-    assert x1 - x0 == pytest.approx(75, abs=0.1) and y1 - y0 == pytest.approx(108.4, abs=0.3)
+    assert x1 - x0 == pytest.approx(75, abs=0.1) and y1 - y0 == pytest.approx(106.7, abs=0.3)
 ```
 
   plus `test_every_number_and_rule_says_what_it_rests_on` and `test_lock_meets_every_rule` as in
