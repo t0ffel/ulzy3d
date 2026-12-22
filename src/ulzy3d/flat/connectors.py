@@ -4,8 +4,8 @@ from dataclasses import dataclass
 
 from manifold3d import CrossSection, JoinType, Manifold
 
-from ulzy3d.drawings import Drawing
-from ulzy3d.emblem import disc
+from ..drawings import Drawing
+from ..emblem import disc
 
 from .parts import engrave
 

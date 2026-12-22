@@ -5,9 +5,9 @@ from collections.abc import Callable
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 
-from ulzy3d.drawings import Drawing
-from ulzy3d.emblem import disc, moon_circles
-from ulzy3d.relief import disc_chain, to_edge
+from ..drawings import Drawing
+from ..emblem import disc, moon_circles
+from ..relief import disc_chain, to_edge
 
 BENT_STEP = 0.02        # of the moon's thickness, the straight sides a bent line is made of
 EYE_TIP = (0.35, 2.9)   # mm, the cord's hole is a drop: radius of its tip, and how far up that is

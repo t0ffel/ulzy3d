@@ -4,8 +4,8 @@ from dataclasses import dataclass, fields
 
 from manifold3d import CrossSection
 
-from ulzy3d.drawings import Drawing, fingerprint
-from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL
+from ..drawings import Drawing, fingerprint
+from ..emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL
 
 
 @dataclass(frozen=True)

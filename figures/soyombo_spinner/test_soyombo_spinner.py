@@ -5,11 +5,12 @@ import numpy as np
 import pytest
 from manifold3d import CrossSection, JoinType, Manifold
 
-from figures.soyombo_spinner import figure, parts
+from figures.soyombo_spinner import figure
 from figures.soyombo_spinner import model as f
 from figures.soyombo_spinner.design import DESIGN, design
-from figures.soyombo_spinner.drawings import DRAWINGS, Drawings
 from ulzy3d import plate
+from ulzy3d.flat import parts
+from ulzy3d.flat.drawings import DRAWINGS, Drawings
 from ulzy3d.emblem import FLAME, FLAME_CLOUD, MOON, MOON_CLOUD, MOON_SCROLL, moon_circles
 from ulzy3d.limits import DEFAULT_LIMITS
 

@@ -1,30 +1,13 @@
 """The spinner put together: outer race with flame and moon, inner race, cage, rollers."""
 from collections.abc import Callable
-from dataclasses import dataclass
 from functools import cached_property
 
-from manifold3d import CrossSection, Manifold
+from manifold3d import Manifold
 
 from ulzy3d import printcheck
+from ulzy3d.flat.solids import Outlines
 from ulzy3d.joints import CagedRollerBearing
 from ulzy3d.piece import SolidPiece
-
-from .connectors import Cloud
-
-
-@dataclass(frozen=True)
-class Outlines:
-    """All that is drawn, in mm, where it stands: what quick checks read."""
-    flame: CrossSection
-    moon: CrossSection
-    flame_ornament: CrossSection        # to engrave, as is the scroll
-    scroll: CrossSection
-    eye: CrossSection                   # the cord's hole, without its bevel
-    clouds: tuple[Cloud, Cloud]         # to the flame, to the moon
-
-    @cached_property
-    def web(self) -> CrossSection:
-        return self.clouds[0].web + self.clouds[1].web
 
 
 class SoyomboSpinner(SolidPiece):

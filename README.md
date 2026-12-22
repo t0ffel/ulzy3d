@@ -142,6 +142,8 @@ src/ulzy3d/             the engine
     surface.py            conformal UV charts & 3D SDF wrapping (rings, cuffs, revolved bodies)
   emblem.py             the Soyombo's flame, moon and rays from the front, as drawings
   bridges.py            the low bridges that hold flame and moon to the sun's ring; their strength
+  flat/                 the flat Soyombo, for figures that print lying down: flame, moon and clouds as
+                        solids, engraved and balanced, with their variables and rules
   naslakh.py            the түмэн наслах, the round longevity sign, as a drawing; its ring measured
   ball/                 a ball of two parts that screw together, in steps:
     sphere.py             Sphere, and project(): a sign projected onto its top (Top)
